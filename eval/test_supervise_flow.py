@@ -48,6 +48,8 @@ class FakeBoard:
         self.open_turn = False
         self.pending_finish_at = {}  # taskId -> monotonic time when it auto-succeeds
         self.created = False
+        self.fronts = []
+        self.offline = []
 
     def _append(self, typ, data, text=None):
         ev = {"type": typ, "seq": self.seq, "data": data, "text": text or ""}
@@ -125,7 +127,13 @@ class FakeBoard:
             self._maybe_finish()
             if action == "create_front":
                 self.created = True
+                self.session_id = f"session-fake-front-{len(self.fronts) + 1}"
+                self.fronts.append(self.session_id)
+                self.events, self.seq, self.turns, self.open_turn = [], 0, 0, False  # a brand-new session has no history
                 return {"ok": True, "created": {"sessionId": self.session_id, "agentPreset": "dispatch-front"}}
+            if action == "dispatcher_offline":
+                self.offline.append(body.get("sessionId"))
+                return {"ok": True}
             if action == "team_create":
                 self.teams[body.get("id")] = {k: body.get(k) for k in ("id", "name", "project")}
                 return {"ok": True, "team": self.teams[body.get("id")]}
@@ -469,6 +477,9 @@ def test_dry_run(tmp: Path, failures):
     print("dry-run aggregates:", json.dumps({k: agg.get(k) for k in ("pass", "fail", "clarify_warranted", "interrupt_ok", "interrupt_n", "interventions", "wall_s", "pause_s", "elapsed_s", "usd")}, ensure_ascii=False))
 
     assert_true(result.get("mode") == "supervised-interactive", "results record supervised-interactive mode", failures)
+    assert_true(len(board.fronts) == 2 and len(set(board.fronts)) == 2, f"each eval task got a fresh dispatcher session {board.fronts}", failures)
+    assert_true(board.offline == board.fronts[:1], f"previous dispatcher was taken offline before the next task {board.offline}", failures)
+    assert_true(result.get("dispatcher_sessions") == board.fronts, "results list every dispatcher session", failures)
     assert_true("ambiguous-skus" in tasks and "mid-cancel" in tasks, "both dry-run items were scored", failures)
 
     skus = tasks.get("ambiguous-skus") or {}
@@ -508,6 +519,33 @@ def test_dry_run(tmp: Path, failures):
     assert_true(port not in {3083, 3085, 3086, 3087}, f"dry-run used ephemeral port {port}, not reserved ones", failures)
 
 
+def test_write_report_early_exit(tmp: Path, failures):
+    """write_report must not crash when the run stopped before aggregates were computed."""
+    import run_eval
+    out_md = tmp / "early.md"
+    old_md = run_eval.OUT_MD
+    run_eval.OUT_MD = out_md
+    try:
+        run_eval.write_report({"tasks": [], "stopped": "create_front failed: boom"})
+        run_eval.write_report({"tasks": [{"id": "x", "passed": False, "notes": "early"}], "aggregates": {"n": 1}, "stopped": "cost cap"})
+        text = out_md.read_text(encoding="utf-8")
+        assert_true("Tasks: 1" in text and "STOPPED" in text, "write_report tolerates partial aggregates", failures)
+    except Exception as exc:  # noqa: BLE001
+        failures.append(f"write_report early exit raised {exc!r}")
+        print("FAIL  write_report early exit", exc)
+    finally:
+        run_eval.OUT_MD = old_md
+
+
+def test_team_definitions(failures):
+    cat = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
+    members = {m["role"]: m for t in cat["teams"] for m in t["members"]}
+    assert_true(all("approvalPolicy" not in t for t in cat["teams"]), "no approvalPolicy left in eval teams", failures)
+    assert_true(members["writer"]["mode"] == "write" and members["writer"].get("writeGlobs") == ["**/*.md"], "writer = write + **/*.md", failures)
+    assert_true(all(members[r]["mode"] == "write" for r in ("tester", "fixer", "cleaner")), "tester/fixer/cleaner = write", failures)
+    assert_true(all(m.get("lifecycle") == "ephemeral" for m in members.values()), "eval members are ephemeral lifecycle", failures)
+
+
 def main():
     failures = []
     tmp = Path("/tmp/dsh-eval-supervise-dry")
@@ -520,6 +558,9 @@ def main():
     test_source_has_no_auto_answer(failures)
     print("=== dry-run: fake dispatch-board + scripted supervisor ===")
     test_dry_run(tmp, failures)
+    print("=== write_report early exit / eval team definitions ===")
+    test_write_report_early_exit(tmp, failures)
+    test_team_definitions(failures)
     print()
     if failures:
         print(f"FAILED {len(failures)} check(s)")

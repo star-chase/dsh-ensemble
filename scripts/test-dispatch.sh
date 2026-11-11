@@ -164,6 +164,7 @@ cat >"$OVERLAY" <<YAML
     riskPatterns: ['dsh-risk']
     holdMode: approval-seam
     holdTimeoutMs: 20000
+    noticeDelayMs: 700
 - id: llm-pi-ai
   config:
     providers:
@@ -205,10 +206,11 @@ echo "test-dispatch: dsh up pid=$STARTED_PID  $(curl -sS "$BASE/dispatch-board/a
 # Optional: capture dump-config after overlay for evidence
 "$DSH" --profile "$PROFILE" --dump-config --patch "$OVERLAY" >"$LOG_DIR/$PROFILE.dump-config.overlay.yml" 2>/dev/null || true
 
-python3 - "$BASE" "$WORKDIR" "$RESULTS" "$MOCK" "$LOG_FILE" "$MOCK_LOG" <<'PY'
+python3 - "$BASE" "$WORKDIR" "$RESULTS" "$MOCK" "$LOG_FILE" "$MOCK_LOG" "$SKETCH_DIR" <<'PY'
 import json, sys, time, urllib.request, urllib.error, pathlib
 
-BASE, WORKDIR, RESULTS, MOCK, LOG_FILE, MOCK_LOG = sys.argv[1:7]
+BASE, WORKDIR, RESULTS, MOCK, LOG_FILE, MOCK_LOG, SKETCH_DIR = sys.argv[1:8]
+RESET_SH = SKETCH_DIR + '/scripts/reset-eval-board.sh'
 WORKDIR = pathlib.Path(WORKDIR)
 WORKDIR.mkdir(parents=True, exist_ok=True)
 results = []
@@ -549,8 +551,8 @@ rec("route_review_reviewer", rev.get("ok") and (rev.get("task") or {}).get("role
 # maxConcurrent=1: switch fixer to resident so the holder session stays
 # live (ephemeral children can finish a mock turn before the next create).
 st, upd = dispatch("team_update", actor=A, teamId="team-1", members=[
-    {"role": "fixer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "mode": "resident"},
-    {"role": "reviewer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "mode": "ephemeral"},
+    {"role": "fixer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "resident"},
+    {"role": "reviewer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral"},
 ])
 st, blocker = dispatch("create", actor=A, team="team-1", role="fixer", goal="修复 blocker 的 bug", prompt="常驻 fixer 占住并发槽。")
 blocker_task = blocker.get("task") or {}
@@ -638,14 +640,14 @@ H2 = (fh2.get("created") or {}).get("sessionId")
 rec("hybrid_fronts", bool(H1 and H2), evidence={"H1": H1, "H2": H2})
 
 st, hteam = dispatch("team_create", actor=H1, id="team-hybrid", name="Hybrid", project=hy_dir, members=[
-    {"role": "ephemeral-dev", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "mode": "ephemeral"},
-    {"role": "resident-dev", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "mode": "resident"},
-    {"role": "ephemeral-extra", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "mode": "ephemeral"},
+    {"role": "ephemeral-dev", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "ephemeral"},
+    {"role": "resident-dev", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "resident"},
+    {"role": "ephemeral-extra", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral"},
 ], routing={"defaultRole": "ephemeral-dev", "rules": [
     {"keywords": ["resident", "常驻"], "role": "resident-dev"},
     {"keywords": ["extra"], "role": "ephemeral-extra"},
 ]})
-rec("hybrid_team_create", hteam.get("ok") and any(m.get("mode") == "ephemeral" for m in ((hteam.get("team") or {}).get("members") or [])), evidence=(hteam.get("team") or {}).get("members"))
+rec("hybrid_team_create", hteam.get("ok") and any(m.get("lifecycle") == "ephemeral" for m in ((hteam.get("team") or {}).get("members") or [])), evidence=(hteam.get("team") or {}).get("members"))
 st, hsc = dispatch("scope_add", actor=H1, teams=["team-hybrid"], confirm=True)
 rec("hybrid_scope_h1", hsc.get("ok"), evidence=hsc.get("scope"))
 
@@ -669,7 +671,7 @@ in_ours = any((row.get("id") or row.get("sessionId")) == eph_worker for row in w
 rec("hybrid_ephemeral_in_plugin_list", bool(eph_worker) and in_ours and workers.get("via") == "task-table", evidence={"ids": [row.get("id") for row in w_items][:8], "via": workers.get("via"), "ok": workers.get("ok")})
 
 # bash in the worker must see the task cwd
-pwd_dir = str((WORKDIR / "proj-hybrid-cwd").resolve()); os.makedirs(pwd_dir, exist_ok=True)
+pwd_dir = str((WORKDIR / "proj-hybrid" / "cwdcheck").resolve()); os.makedirs(pwd_dir, exist_ok=True)
 st, pwdt = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="检查工作目录", prompt="请运行 pwd 并输出工作目录。", cwd=pwd_dir, sourceSessionId=H1)
 pwd_task = pwdt.get("task") or {}
 pwd_id = pwd_task.get("id")
@@ -801,7 +803,7 @@ slot_dir = str((WORKDIR / "proj-slots").resolve()); os.makedirs(slot_dir, exist_
 st, fhs = dispatch("create_front", cwd=str(WORKDIR / "front-slots"))
 HS = (fhs.get("created") or {}).get("sessionId")
 st, steam = dispatch("team_create", actor=HS, id="team-slots", name="Slots", project=slot_dir, members=[
-    {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "mode": "ephemeral"},
+    {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral"},
 ], routing={"defaultRole": "runner", "rules": []})
 st, scs = dispatch("scope_add", actor=HS, teams=["team-slots"], confirm=True)
 st, cfg = dispatch("configure_workers", maxConcurrentGlobal=1)
@@ -852,102 +854,310 @@ rec("ask_unrelated_keeps_policy",
     bool(unrel_id)
     and p0.get("policy") == "never"
     and p1.get("policy") == "never"
-    and (p1.get("askOverride") or {}).get("apply") is False,
+    and p1.get("member") is None and p0.get("member") is None,
     evidence={"id": unrel_id, "p0": p0, "p1": p1, "created": unrelated})
 
-# ---------- 2) team approvalPolicy (tighten only) ----------
-pol_dir = str((WORKDIR / "proj-policy").resolve()); os.makedirs(pol_dir, exist_ok=True)
-st, fp = dispatch("create_front", cwd=str(WORKDIR / "front-policy"))
-P = (fp.get("created") or {}).get("sessionId")
-st, tpa = dispatch("team_create", actor=P, id="team-pol-a", name="Policy A", project=pol_dir, members=[
-    {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "mode": "resident"},
-], routing={"defaultRole": "runner", "rules": []}, approvalPolicy={"riskPatterns": ["dsh-team-a-hold"], "holdTimeoutMs": 800})
-st, tpb = dispatch("team_create", actor=P, id="team-pol-b", name="Policy B", project=pol_dir, members=[
-    {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "mode": "resident"},
-], routing={"defaultRole": "runner", "rules": []}, approvalPolicy={"holdTimeoutMs": 3000})
-st, scp = dispatch("scope_add", actor=P, teams=["team-pol-a", "team-pol-b"], confirm=True)
-rec("team_policy_setup", tpa.get("ok") and tpb.get("ok") and scp.get("ok") and bool(P), evidence={"P": P, "a": tpa.get("team"), "b": tpb.get("error") or (tpb.get("team") or {}).get("id")})
+# ---------- member modes (hard-set), hard floor, notices, fast path ----------
+import uuid
+md_dir = str((WORKDIR / "proj-modes").resolve()); os.makedirs(md_dir, exist_ok=True)
+st, fm = dispatch("create_front", cwd=str(WORKDIR / "front-modes"))
+M = (fm.get("created") or {}).get("sessionId")
+W = {"preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 3, "lifecycle": "resident"}
+st, mteam = dispatch("team_create", actor=M, id="team-modes", name="Modes", project=md_dir, members=[
+    {**W, "role": "ro", "mode": "readonly"},
+    {**W, "role": "wr", "mode": "write", "writeGlobs": ["**/*.md"]},
+    {**W, "role": "fx", "mode": "write"},
+    {**W, "role": "au", "mode": "auto"},
+    {"role": "legacy", "preset": "dispatch-worker", "mode": "resident"},
+], routing={"defaultRole": "fx", "rules": []})
+st, msc = dispatch("scope_add", actor=M, teams=["team-modes"], confirm=True)
+members = {m["role"]: m for m in ((mteam.get("team") or {}).get("members") or [])}
+rec("mode_team_normalize",
+    mteam.get("ok") and msc.get("ok") and members["ro"]["mode"] == "readonly" and members["wr"]["writeGlobs"] == ["**/*.md"]
+    and members["fx"]["mode"] == "write" and members["au"]["mode"] == "auto"
+    and members["legacy"]["lifecycle"] == "resident" and members["legacy"]["mode"] == "write" and "approvalPolicy" not in (mteam.get("team") or {}),
+    evidence={"members": members, "err": mteam.get("error")})
 
-st, ta = dispatch("create", actor=P, team="team-pol-a", role="runner", goal="policy A hold", prompt="echo check", cwd=pol_dir, sourceSessionId=P)
-st, tb = dispatch("create", actor=P, team="team-pol-b", role="runner", goal="policy B allow", prompt="echo check", cwd=pol_dir, sourceSessionId=P)
-wa = (ta.get("task") or {}).get("workerSessionId") or (ta.get("task") or {}).get("executionId")
-wb = (tb.get("task") or {}).get("workerSessionId") or (tb.get("task") or {}).get("executionId")
+wid = {}
+mtask = {}
+for r in ("ro", "wr", "fx", "au"):
+    st, t = dispatch("create", actor=M, team="team-modes", role=r, goal=f"mode probe {r}", prompt="echo ok", sourceSessionId=M)
+    mtask[r] = t.get("task") or {}
+    wid[r] = mtask[r].get("workerSessionId")
+rec("mode_tasks_created", all(wid.values()) and all(mtask[r].get("cwd") == md_dir for r in wid), evidence={"wid": wid, "cwd": {r: mtask[r].get("cwd") for r in wid}})
 
-held_a = {"status": None, "data": None}
-def run_hold_a():
-    st, data = http("POST", f"{BASE}/dispatch-board/api/test/tool", {
-        "sessionId": wa,
-        "name": "bash",
-        "arguments": {"command": "echo dsh-team-a-hold", "description": "team A extra pattern"},
-    }, timeout=20)
-    held_a["status"] = st
-    held_a["data"] = data
-if wa:
-    th_a = threading.Thread(target=run_hold_a, daemon=True)
-    th_a.start()
-    pending_a = wait_until(
-        "team A hold",
-        lambda: next((i for i in (http("GET", f"{BASE}/dispatch-board/api/approvals?actor={P}")[1].get("items") or []) if i.get("sessionId") == wa), None),
-        timeout=12,
-    )
-else:
-    pending_a = None
-    th_a = None
-rec("team_policy_hold_a", bool(pending_a), evidence={"pending": pending_a, "task": ta.get("error") or (ta.get("task") or {}).get("id"), "worker": wa})
+def pol(sid):
+    return dispatch("get_policy", sessionId=sid)[1]
 
-# same command on team B should run (global pattern is dsh-risk, B did not add team-a-hold)
-st, tool_b = (None, {})
-if wb:
-    st, tool_b = http("POST", f"{BASE}/dispatch-board/api/test/tool", {
-        "sessionId": wb,
-        "name": "bash",
-        "arguments": {"command": "echo dsh-team-a-hold", "description": "team B should allow"},
-    }, timeout=15)
-qb = http("GET", f"{BASE}/dispatch-board/api/approvals?actor={P}")[1].get("items") or []
-in_b = any(i.get("sessionId") == wb for i in qb)
-blob_b = json.dumps(tool_b, ensure_ascii=False)
-rec("team_policy_allow_b", (not in_b) and st == 200 and "dsh-team-a-hold" in blob_b, evidence={"status": st, "queued": in_b, "data": tool_b})
+pols = {r: pol(sid) for r, sid in wid.items()}
+rec("mode_native_mapping",
+    pols["ro"].get("preset") == "read-only" and pols["ro"].get("policy") == "ask"
+    and pols["fx"].get("preset") == "workspace-write" and pols["wr"].get("preset") == "workspace-write"
+    and pols["au"].get("preset") in ("workspace-write", "auto")
+    and (pols["ro"].get("member") or {}).get("mode") == "readonly" and (pols["wr"].get("member") or {}).get("writeGlobs") == ["**/*.md"]
+    and (pols["au"].get("member") or {}).get("autoFallback") in (True, False),
+    evidence={r: {"preset": p.get("preset"), "policy": p.get("policy"), "native": (p.get("member") or {}).get("native")} for r, p in pols.items()})
 
-# timeouts are independent: hold a global-pattern command on both and compare timeoutMs
-held_bt = {"status": None, "data": None}
-def run_hold_bt():
-    st, data = http("POST", f"{BASE}/dispatch-board/api/test/tool", {
-        "sessionId": wb,
-        "name": "bash",
-        "arguments": {"command": "echo dsh-risk-timeout-b", "description": "team B timeout"},
-    }, timeout=20)
-    held_bt["status"] = st
-    held_bt["data"] = data
-pending_bt = None
-th_bt = None
-if wb:
-    th_bt = threading.Thread(target=run_hold_bt, daemon=True)
-    th_bt.start()
-    pending_bt = wait_until(
-        "team B timeout hold",
-        lambda: next((i for i in (http("GET", f"{BASE}/dispatch-board/api/approvals?actor={P}")[1].get("items") or []) if i.get("sessionId") == wb), None),
-        timeout=12,
-    )
-timeout_a = (pending_a or {}).get("timeoutMs")
-timeout_b = (pending_bt or {}).get("timeoutMs")
-rec("team_policy_timeouts", timeout_a == 800 and timeout_b == 3000, evidence={"a": pending_a, "b": pending_bt})
-# settle holds so workers are not stuck
-if pending_a:
-    dispatch("decide_approval", actor=P, approvalId=pending_a["id"], allow=False)
-    if th_a: th_a.join(timeout=8)
-if pending_bt:
-    dispatch("decide_approval", actor=P, approvalId=pending_bt["id"], allow=False)
-    if th_bt: th_bt.join(timeout=8)
-if (ta.get("task") or {}).get("id"):
-    dispatch("cancel", actor=P, taskId=ta["task"]["id"], reason="policy test")
-if (tb.get("task") or {}).get("id"):
-    dispatch("cancel", actor=P, taskId=tb["task"]["id"], reason="policy test")
+def wtool(sid, name, args, timeout=30):
+    st, d = http("POST", f"{BASE}/dispatch-board/api/test/tool", {"sessionId": sid, "name": name, "arguments": args}, timeout=timeout)
+    return st, d, json.dumps(d, ensure_ascii=False)
 
-st, loose = dispatch("team_update", actor=P, id="team-pol-a", approvalPolicy={"holdTimeoutMs": 999999})
-st2, loose2 = dispatch("team_update", actor=P, id="team-pol-b", approvalPolicy={"riskTools": ["python"], "holdRiskTools": False})
-rec("team_policy_loosen_rejected",
-    (st == 400 and loose.get("code") == "policy-loosen") and (st2 == 400 and loose2.get("code") == "policy-loosen"),
-    evidence={"timeout": loose, "tools": loose2})
+def approvals_for(actor):
+    return http("GET", f"{BASE}/dispatch-board/api/approvals?actor={actor}")[1].get("items") or []
+
+def notices():
+    return http("GET", f"{BASE}/dispatch-board/api/test/notices")[1]
+
+# readonly: file-edit tools blocked (hard), bash writes blocked (native read-only sandbox), reads need no approval
+ro_file = pathlib.Path(md_dir) / "ro-edit.txt"
+st, d, b = wtool(wid["ro"], "write", {"file_path": str(ro_file), "content": "x"})
+rec("mode_readonly_blocks_write_tool", (not ro_file.exists()) and "readonly-edit" in b, evidence=b[:240])
+st, d, b = wtool(wid["ro"], "edit", {"file_path": str(ro_file), "old_string": "a", "new_string": "b"})
+rec("mode_readonly_blocks_edit_tool", "readonly-edit" in b, evidence=b[:240])
+ro_bash = pathlib.Path(md_dir) / "ro-bash.txt"
+st, d, b = wtool(wid["ro"], "bash", {"command": "echo x > ro-bash.txt", "description": "ro write"})
+rec("mode_readonly_blocks_bash_write", not ro_bash.exists(), evidence=b[:240])
+st, d, b = wtool(wid["ro"], "bash", {"command": "ls && cat /etc/hostname >/dev/null && echo ro-read-ok", "description": "ro read"})
+rec("mode_readonly_reads_free", "ro-read-ok" in b and not approvals_for(M), evidence=b[:200])
+st, d, b = wtool(wid["ro"], "bash", {"command": "echo hi", "description": "esc", "sandbox_permissions": "danger-full-access", "justification": "try"})
+rec("mode_readonly_blocks_escalation", "readonly-escalate" in b and not approvals_for(M), evidence=b[:240])
+
+# write member: in-cwd writes and tests are free; floor blocks the rest
+fx_file = pathlib.Path(md_dir) / "fx-ok.txt"
+st, d, b = wtool(wid["fx"], "write", {"file_path": str(fx_file), "content": "ok"})
+rec("mode_write_in_cwd_free", fx_file.exists() and not approvals_for(M), evidence=b[:200])
+st, d, b = wtool(wid["fx"], "bash", {"command": "python3 -c \"print('test-ran-fine')\" && ls", "description": "run tests"})
+rec("mode_write_tests_free", "test-ran-fine" in b and not approvals_for(M), evidence=b[:200])
+out_file = f"/tmp/dsh-mode-floor-{uuid.uuid4().hex[:8]}.txt"
+st, d, b = wtool(wid["fx"], "write", {"file_path": out_file, "content": "x"})
+rec("mode_floor_write_outside_cwd", (not os.path.exists(out_file)) and "outside-cwd" in b, evidence=b[:240])
+st, d, b = wtool(wid["fx"], "bash", {"command": f"cp fx-ok.txt {out_file}", "description": "cp out"})
+rec("mode_floor_bash_outside_cwd", (not os.path.exists(out_file)) and "outside-cwd" in b, evidence=b[:240])
+st, d, b = wtool(wid["fx"], "bash", {"command": "pip install requests", "description": "net"})
+rec("mode_floor_network_install", "network" in b and "hard check" in b, evidence=b[:240])
+
+# writer: only *.md
+wr_md = pathlib.Path(md_dir) / "README.md"
+st, d, b = wtool(wid["wr"], "write", {"file_path": str(wr_md), "content": "# doc\n"})
+rec("mode_writer_md_allowed", wr_md.exists(), evidence=b[:200])
+wr_py = pathlib.Path(md_dir) / "pricing.py"
+st, d, b = wtool(wid["wr"], "write", {"file_path": str(wr_py), "content": "x=1\n"})
+rec("mode_writer_blocks_code_write", (not wr_py.exists()) and "write-glob" in b, evidence=b[:240])
+st, d, b = wtool(wid["wr"], "edit", {"file_path": str(wr_md), "old_string": "doc", "new_string": "docs"})
+rec("mode_writer_md_edit_allowed", "write-glob" not in b, evidence=b[:200])
+st, d, b = wtool(wid["wr"], "edit", {"file_path": str(wr_py), "old_string": "a", "new_string": "b"})
+rec("mode_writer_blocks_code_edit", "write-glob" in b, evidence=b[:240])
+st, d, b = wtool(wid["wr"], "bash", {"command": "echo 'x=2' > pricing.py", "description": "shell write"})
+rec("mode_writer_blocks_shell_code_write", (not wr_py.exists()) and "write-glob" in b, evidence=b[:240])
+st, d, b = wtool(wid["wr"], "bash", {"command": "ls && echo writer-read-ok", "description": "read"})
+rec("mode_writer_reads_free", "writer-read-ok" in b and not approvals_for(M), evidence=b[:200])
+
+# worker cannot change its mode; only user / authorized dispatcher
+MODE_URL = f"{BASE}/dispatch-board/api/teams/team-modes/members/fx/mode"
+st, wchg = http("POST", MODE_URL, {"actor": wid["fx"], "mode": "auto", "confirm": True})
+st2, wtl, wb = wtool(wid["fx"], "dispatch_member_set_mode", {"teamId": "team-modes", "role": "fx", "mode": "auto", "confirm": True})
+st3, tm = http("GET", f"{BASE}/dispatch-board/api/teams/team-modes?actor={M}")
+fx_now = next((m for m in ((tm.get("team") or {}).get("members") or []) if m["role"] == "fx"), {})
+rec("mode_worker_cannot_change", wchg.get("code") == "worker-forbidden" and fx_now.get("mode") == "write" and ("isError\": true" in wb or "unknown" in wb.lower() or "not" in wb.lower()), evidence={"http": wchg, "tool": wb[:160], "mode": fx_now.get("mode")})
+st, noconf = http("POST", MODE_URL, {"actor": M, "mode": "readonly"})
+rec("mode_change_dispatcher_needs_confirm", st == 400 and noconf.get("code") == "needs-confirm", evidence=noconf)
+st, upd_nc = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-modes", {"actor": M, "members": [{**W, "role": "fx", "mode": "readonly"}]})
+rec("mode_team_update_mode_needs_confirm", st == 400 and upd_nc.get("code") == "needs-confirm", evidence=upd_nc)
+st, user_chg = http("POST", MODE_URL, {"mode": "readonly"})  # no actor = the user on the board
+p_after = pol(wid["fx"])
+st, d, b = wtool(wid["fx"], "write", {"file_path": str(pathlib.Path(md_dir) / "fx-after-ro.txt"), "content": "x"})
+rec("mode_change_by_user_repins_resident",
+    user_chg.get("ok") and (user_chg.get("member") or {}).get("mode") == "readonly" and p_after.get("preset") == "read-only"
+    and "readonly-edit" in b, evidence={"chg": user_chg.get("ok"), "preset": p_after.get("preset"), "blob": b[:160]})
+st, disp_chg = http("POST", MODE_URL, {"actor": M, "mode": "write", "confirm": True})
+p_back = pol(wid["fx"])
+rec("mode_change_by_dispatcher_confirmed", disp_chg.get("ok") and p_back.get("preset") == "workspace-write", evidence={"ok": disp_chg.get("ok"), "preset": p_back.get("preset")})
+
+# approvals: native asks are forwarded to the queue; human resolution pushes into the dispatcher
+ESC = lambda cmd: {"command": cmd, "description": "esc", "sandbox_permissions": "danger-full-access", "justification": "e2e"}
+def run_esc(sid, cmd, out):
+    st, d, b = wtool(sid, "bash", ESC(cmd), timeout=40)
+    out["status"] = st; out["blob"] = b
+
+def pending_for(sid, timeout=10):
+    return wait_until("pending", lambda: next((i for i in approvals_for(M) if i.get("sessionId") == sid and i.get("status") == "pending"), None), timeout=timeout, interval=0.05)
+
+n0 = len(notices()["notices"])
+r1 = {}; th1 = threading.Thread(target=run_esc, args=(wid["fx"], "echo human-1", r1), daemon=True); th1.start()
+p1 = pending_for(wid["fx"])
+rec("mode_native_ask_forwarded_to_queue", bool(p1) and "human-1" in str(p1.get("command")) and p1.get("role") == "fx" and p1.get("memberMode") == "write", evidence=p1)
+st, ap1 = http("POST", f"{BASE}/dispatch-board/api/approvals/{p1['id']}/approve", {"actor": M}) if p1 else (0, {})
+th1.join(timeout=20)
+time.sleep(1.4)
+ns = notices()["notices"][n0:]
+txt = "\n".join(n["text"] for n in ns)
+rec("notice_human_approve_pushed", bool(p1) and ap1.get("ok") and f"你批准了 fx 的 `echo human-1`" in txt and p1["id"] in txt and "allowed" in txt, evidence=txt[:300])
+rec("notice_resolved_not_reasked", bool(p1) and f"待审批 {p1['id']}" not in txt and "human-1" in r1.get("blob", ""), evidence={"notices": [n["text"][:80] for n in ns], "tool": r1.get("blob", "")[:120]})
+rec("notice_has_board_snapshot", any("【看板现状】" in n["text"] and mtask["fx"].get("id") in n["text"] and "刚处理完" in n["text"] for n in ns), evidence=(ns[0]["text"][:300] if ns else None))
+st, again = dispatch("decide_approval", approvalId=p1["id"], allow=True) if p1 else (0, {})
+rec("notice_resolved_filtered_on_redecide", again.get("ok") is False and again.get("alreadyResolved") == "allowed", evidence=again)
+st, la = dispatch("list_approvals", actor=M)
+rec("notice_recently_resolved_listed", any(i.get("id") == p1["id"] and i.get("status") == "allowed" and i.get("by") == "human" for i in (la.get("recentlyResolved") or [])), evidence=(la.get("recentlyResolved") or [])[-1:] )
+
+# a pending ask stays announced (with snapshot) until a human decides; reject is pushed too
+n1 = len(notices()["notices"])
+r2 = {}; th2 = threading.Thread(target=run_esc, args=(wid["fx"], "echo human-2", r2), daemon=True); th2.start()
+p2 = pending_for(wid["fx"])
+time.sleep(1.5)
+ns = notices()["notices"][n1:]
+pend_notice = next((n for n in ns if p2 and f"待审批 {p2['id']}" in n["text"]), None)
+rec("notice_pending_announced_with_state", bool(pend_notice) and "待审批：" in pend_notice["text"] and p2["id"] in pend_notice["text"].split("待审批：", 1)[-1], evidence=(pend_notice or {}).get("text", "")[:300])
+n2 = len(notices()["notices"])
+st, rj = http("POST", f"{BASE}/dispatch-board/api/approvals/{p2['id']}/reject", {"actor": M}) if p2 else (0, {})
+th2.join(timeout=20)
+time.sleep(0.5)
+txt = "\n".join(n["text"] for n in notices()["notices"][n2:])
+rec("notice_human_reject_pushed", bool(p2) and rj.get("ok") and "你驳回了 fx 的 `echo human-2`" in txt and "denied" in txt, evidence=txt[:260])
+
+# dispatcher-made decisions are silent; auto-approved asks are silent and never queued
+n3 = len(notices()["notices"])
+r3 = {}; th3 = threading.Thread(target=run_esc, args=(wid["fx"], "echo by-dispatcher", r3), daemon=True); th3.start()
+p3 = pending_for(wid["fx"])
+st, dd = dispatch("tool", sessionId=M, name="dispatch_decide_approval", arguments={"approvalId": p3["id"], "allow": True}) if p3 else (0, {})
+th3.join(timeout=20)
+time.sleep(1.4)
+txt = "\n".join(n.get("head", n["text"]) for n in notices()["notices"][n3:])
+rec("notice_dispatcher_decision_silent", bool(p3) and dd.get("ok") and p3["id"] not in txt and "by-dispatcher" in r3.get("blob", ""), evidence={"notices": txt[:200], "dd": str(dd)[:160]})
+n4 = len(notices()["notices"])
+r4 = {}; run_esc(wid["au"], "echo auto-go", r4)
+time.sleep(1.2)
+nz = notices()
+new_appr = [n for n in nz["notices"][n4:] if "[dispatch-approval]" in n["text"] or "auto-go" in n["text"]]
+rec("notice_auto_approved_silent",
+    "auto-go" in r4.get("blob", "") and not [i for i in approvals_for(M) if i.get("sessionId") == wid["au"]]
+    and any("auto-go" in str(a.get("command")) for a in nz["auto"]) and not new_appr,
+    evidence={"auto": nz["auto"][-1:], "new_approval_notices": [n["text"][:100] for n in new_appr], "tool": r4.get("blob", "")[:120]})
+
+# quiet mode: stored preference is honored (no per-approval reports)
+dispatch("remember", key="quiet_approvals", value="true", note="批完不用逐条汇报")
+n5 = len(notices()["notices"])
+r5 = {}; th5 = threading.Thread(target=run_esc, args=(wid["fx"], "echo quiet-1", r5), daemon=True); th5.start()
+p5 = pending_for(wid["fx"])
+st, _ = http("POST", f"{BASE}/dispatch-board/api/approvals/{p5['id']}/approve", {"actor": M}) if p5 else (0, {})
+th5.join(timeout=20); time.sleep(1.2)
+txt = "\n".join(n["text"] for n in notices()["notices"][n5:])
+rec("notice_quiet_mode_flag", bool(p5) and "你批准了 fx 的 `echo quiet-1`" in txt and "不单独汇报" in txt and "偏好：批准类事件不用逐条向用户汇报" in txt, evidence=txt[:300])
+r6 = {}; th6 = threading.Thread(target=run_esc, args=(wid["fx"], "echo quiet-2", r6), daemon=True); th6.start()
+p6 = pending_for(wid["fx"])
+st, dq = dispatch("tool", sessionId=M, name="dispatch_decide_approval", arguments={"approvalId": p6["id"], "allow": True}) if p6 else (0, {})
+th6.join(timeout=20)
+rec("notice_quiet_mode_decide_result", bool(p6) and '\\"quiet\\":true' in json.dumps(dq, ensure_ascii=False), evidence=str(dq)[:200])
+
+# reassign: goal + constraint carried, original session untouched, mode-fit selection
+st, rt = dispatch("create", actor=M, team="team-modes", role="fx", goal="修复 add_tax 的 bug", prompt="修复 add_tax，先 echo。", sourceSessionId=M)
+rtask = rt.get("task") or {}
+fx_before = pol(wid["fx"])
+st, rre = dispatch("reassign", actor=M, taskId=rtask.get("id"), team="team-modes", role="wr",
+                   goal="在 README 里写清 add_tax 的公式", note="不要改代码，只在 README 里写清 add_tax 先折扣再计税的公式。")
+nt = rre.get("task") or {}
+rec("mode_reassign_updates_goal", rre.get("ok") and nt.get("goal") == "在 README 里写清 add_tax 的公式" and nt.get("originalGoal") == "修复 add_tax 的 bug"
+    and nt.get("role") == "wr" and nt.get("memberMode") == "write" and nt.get("writeGlobs") == ["**/*.md"] and "不要改代码" in str(nt.get("constraints")),
+    evidence={"goal": nt.get("goal"), "orig": nt.get("originalGoal"), "role": nt.get("role"), "err": rre.get("error")})
+fx_after = pol(wid["fx"])
+rec("mode_reassign_keeps_old_session_mode", (fx_before.get("preset"), (fx_before.get("member") or {}).get("mode")) == (fx_after.get("preset"), (fx_after.get("member") or {}).get("mode")) == ("workspace-write", "write"), evidence={"before": fx_before.get("preset"), "after": fx_after.get("preset")})
+def carried():
+    st, view = dispatch("session_view", sessionId=nt.get("workerSessionId"))
+    blob = "\n".join(str(e.get("text") or "") for e in (view.get("events") or []))
+    return blob if ("不要改代码" in blob and "用户的约束" in blob and "只能写 **/*.md" in blob) else None
+rec("mode_reassign_constraint_in_new_prompt", bool(wait_until("constraint prompt", carried, timeout=25)), evidence={"worker": nt.get("workerSessionId")})
+st, mm = dispatch("reassign", actor=M, taskId=nt.get("id"), team="team-modes", role="fx", mode="readonly", goal="只读审阅")
+rec("mode_reassign_mode_mismatch_rejected", mm.get("code") == "mode-mismatch", evidence=mm)
+st, mfit = dispatch("reassign", actor=M, taskId=nt.get("id"), team="team-modes", mode="readonly", goal="只读审阅 add_tax", note="只读，不要改任何文件")
+rec("mode_reassign_picks_fitting_member", mfit.get("ok") and (mfit.get("task") or {}).get("role") == "ro" and (mfit.get("task") or {}).get("memberMode") == "readonly" and (mfit.get("task") or {}).get("workerSessionId") == wid["ro"], evidence={"role": (mfit.get("task") or {}).get("role"), "err": mfit.get("error")})
+
+# cwd: optional, defaults to the task record, validated
+st, c0 = dispatch("tool", sessionId=M, name="dispatch_create_task", arguments={"goal": "cwd default probe", "team": "team-modes", "role": "fx"})
+c0sum = json.dumps(c0, ensure_ascii=False)
+rec("cwd_optional_defaults_to_team_project", c0.get("ok") and md_dir in c0sum and "cwd-mismatch" not in c0sum, evidence=c0sum[:240])
+os.makedirs(os.path.join(md_dir, "sub"), exist_ok=True)
+st, c1 = dispatch("create", actor=M, team="team-modes", role="fx", goal="cwd sub", prompt="echo", cwd=os.path.join(md_dir, "sub"), sourceSessionId=M)
+rec("cwd_inside_project_ok", c1.get("ok") and (c1.get("task") or {}).get("cwd") == os.path.join(md_dir, "sub"), evidence={"cwd": (c1.get("task") or {}).get("cwd"), "err": c1.get("error")})
+st, c2 = dispatch("create", actor=M, team="team-modes", role="fx", goal="cwd elsewhere", prompt="echo", cwd=hy_dir, sourceSessionId=M)
+rec("cwd_outside_project_rejected", c2.get("ok") is False and c2.get("code") == "cwd-mismatch", evidence=c2)
+st, np_team = dispatch("team_create", actor=M, id="team-noproj", name="NoProj", members=[{"role": "w", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}], routing={"defaultRole": "w", "rules": []})
+dispatch("scope_add", actor=M, teams=["team-noproj"], confirm=True)
+st, c3 = dispatch("create", actor=M, team="team-noproj", role="w", goal="steal dir", prompt="echo", cwd=hy_dir, sourceSessionId=M)
+rec("cwd_other_task_workdir_rejected", c3.get("ok") is False and c3.get("code") == "cwd-other-task", evidence=c3)
+st, c4 = dispatch("reassign", actor=M, taskId=(c1.get("task") or {}).get("id"), team="team-modes", role="fx", cwd=hy_dir, note="换目录")
+rec("cwd_reassign_other_dir_rejected", c4.get("ok") is False and c4.get("code") in ("cwd-mismatch", "cwd-other-task"), evidence=c4)
+
+# completion: short summary pushed, details live in the task record
+def finished_notice():
+    for n in notices()["notices"]:
+        if "[dispatch-milestone]" in n["text"] and "完成" in n["text"] and "dispatch_task_result" in n["text"]:
+            return n
+    return None
+fin = wait_until("completion notice", finished_notice, timeout=25)
+brief = (fin or {}).get("text", "").split("【看板现状】")[0]
+rec("notice_completion_is_short", bool(fin) and len(brief) <= 260, evidence={"len": len(brief), "brief": brief[:260]})
+done_task = next((t for t in (dispatch("list", actor=M)[1].get("items") or []) if t.get("result")), None)
+st, resp = http("GET", f"{BASE}/dispatch-board/api/tasks/{(done_task or mtask['fx']).get('id')}/result?actor={M}")
+rec("notice_details_via_task_result", resp.get("ok") and "result" in resp and resp.get("goal"), evidence={k: resp.get(k) for k in ("ok", "status", "goal", "result")})
+st, dt = dispatch("tool", sessionId=M, name="dispatch_task_result", arguments={"taskId": mtask["ro"].get("id")})
+rec("notice_task_result_tool", dt.get("ok") and "taskId" in json.dumps(dt, ensure_ascii=False), evidence=str(dt)[:160])
+
+# immediate cancel / reassign (HTTP and chat) executed by the plugin, dispatcher informed
+st, ft = dispatch("create", actor=M, team="team-modes", role="ro", goal="fast cancel http", prompt="echo", sourceSessionId=M)
+ftid = (ft.get("task") or {}).get("id")
+n7 = len(notices()["notices"])
+t0 = time.time()
+st, fc = http("POST", f"{BASE}/dispatch-board/api/tasks/{ftid}/cancel", {"reason": "user clicked cancel"})
+el = time.time() - t0
+txt = "\n".join(n["text"] for n in notices()["notices"][n7:])
+rec("fast_http_cancel_immediate", fc.get("ok") and fc.get("executedBy") == "plugin" and (fc.get("task") or {}).get("status") == "cancelled" and el < 3 and "立即取消任务" in txt and ftid in txt, evidence={"el": round(el, 2), "notice": txt[:160], "err": fc.get("error")})
+st, ft2 = dispatch("create", actor=M, team="team-modes", role="fx", goal="fast reassign http", prompt="echo", sourceSessionId=M)
+ft2id = (ft2.get("task") or {}).get("id")
+n8 = len(notices()["notices"])
+st, fr = http("POST", f"{BASE}/dispatch-board/api/tasks/{ft2id}/reassign", {"role": "wr", "goal": "改成只写文档", "note": "只改 .md"})
+txt = "\n".join(n["text"] for n in notices()["notices"][n8:])
+rec("fast_http_reassign_immediate", fr.get("ok") and fr.get("executedBy") == "plugin" and (fr.get("task") or {}).get("goal") == "改成只写文档" and (fr.get("task") or {}).get("role") == "wr" and "立即改派任务" in txt, evidence={"goal": (fr.get("task") or {}).get("goal"), "notice": txt[:160], "err": fr.get("error")})
+# chat fast path: use a fresh, idle dispatcher session. DSH holds a queued prompt until the
+# dispatcher's running turn ends, so the plugin can only act on a chat command immediately when it is idle.
+chat_dir = str(WORKDIR / "chat-team"); os.makedirs(chat_dir, exist_ok=True)
+st, fcf = dispatch("create_front", cwd=str(WORKDIR / "front-chat"))
+F2 = (fcf.get("created") or {}).get("sessionId")
+dispatch("team_create", actor=F2, id="team-chat", name="Chat", project=chat_dir, members=[
+    {**W, "role": "ro", "mode": "readonly"}, {**W, "role": "fx", "mode": "write"}, {**W, "role": "wr", "mode": "write", "writeGlobs": ["**/*.md"]}], routing={"defaultRole": "fx", "rules": []})
+dispatch("scope_add", actor=F2, teams=["team-chat"], confirm=True)
+st, ft3 = dispatch("create", actor=F2, team="team-chat", role="ro", goal="fast cancel chat", prompt="echo", sourceSessionId=F2)
+ft3id = (ft3.get("task") or {}).get("id")
+time.sleep(1.5)
+t0 = time.time()
+dispatch("prompt", sessionId=F2, text=f"/cancel {ft3id} 不做了")
+chat_cancelled = wait_until("chat cancel", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft3id and t.get("status") == "cancelled"), None), timeout=20, interval=0.1)
+chat_el = time.time() - t0
+trace = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath")[1].get("items") or []
+rec("fast_chat_cancel_by_plugin", bool(chat_cancelled) and chat_el < 4 and any(x.get("hook") == "chat-fastpath:handled" and x.get("ok") for x in trace) and any(f"{ft3id}" in n["text"] and "chat" in n["text"] for n in notices()["notices"]), evidence={"el": round(chat_el, 2), "status": (chat_cancelled or {}).get("status"), "chat": [x for x in trace if "scan" not in x["hook"]][-4:]})
+st, ft4 = dispatch("create", actor=F2, team="team-chat", role="fx", goal="fast reassign chat", prompt="echo", sourceSessionId=F2)
+ft4id = (ft4.get("task") or {}).get("id")
+time.sleep(12)
+t0 = time.time()
+dispatch("prompt", sessionId=F2, text=f"/reassign {ft4id} role=wr -- 只写 README，不动代码")
+chat_re = wait_until("chat reassign", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft4id and t.get("role") == "wr" and "只写 README" in str(t.get("goal"))), None), timeout=20, interval=0.1)
+rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 4, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
+for tid_ in (ft2id, rtask.get("id"), (c1.get("task") or {}).get("id")):
+    if tid_:
+        dispatch("cancel", actor=M, taskId=tid_, reason="modes test done")
+
+# eval board reset + report tolerance helpers
+import shutil, tempfile
+rdir = pathlib.Path("/workspace/dsh-eval/reset-test"); shutil.rmtree(rdir, ignore_errors=True)
+rhome = rdir / "dsh-home-eval-test"; (rhome / "dispatch-board").mkdir(parents=True)
+(rhome / "dispatch-board" / "teams.json").write_text(json.dumps({"items": [{"id": "team-core"}]}))
+env = {**os.environ, "DSH_HOME": str(rhome)}
+r = subprocess.run([RESET_SH, str(rhome)], capture_output=True, text=True)
+baks = sorted(p.name for p in rhome.glob("dispatch-board.bak-*"))
+fresh = (rhome / "dispatch-board").is_dir() and not any((rhome / "dispatch-board").iterdir())
+rec("reset_eval_board_moves_old_data", r.returncode == 0 and len(baks) == 1 and (rhome / baks[0] / "teams.json").is_file() and fresh, evidence={"rc": r.returncode, "baks": baks, "fresh": fresh, "err": r.stderr[:120]})
+r2 = subprocess.run([RESET_SH, "/workspace/dsh-sandbox/dsh-home"], capture_output=True, text=True)
+r3 = subprocess.run([RESET_SH, str(rdir / "dsh-home-prod")], capture_output=True, text=True)
+rec("reset_eval_board_refuses_non_eval_homes", r2.returncode == 2 and r3.returncode == 2, evidence={"rc": [r2.returncode, r3.returncode]})
+shutil.rmtree(rdir, ignore_errors=True)
 
 # ---------- 3) fixed dispatcher identity ----------
 st, fi1 = dispatch("create_front", cwd=str(WORKDIR / "front-ident-1"))
@@ -957,7 +1167,7 @@ I2 = (fi2.get("created") or {}).get("sessionId")
 st, b1 = dispatch("bind", actor=I1, sessionId=I1, dispatcherId="alice")
 ident_dir = str((WORKDIR / "proj-ident").resolve()); os.makedirs(ident_dir, exist_ok=True)
 st, ident_team = dispatch("team_create", actor=I1, id="team-ident", name="Ident", project=ident_dir, members=[
-    {"role": "runner", "preset": "dispatch-worker", "maxConcurrent": 1, "mode": "resident"},
+    {"role": "runner", "preset": "dispatch-worker", "maxConcurrent": 1, "lifecycle": "resident"},
 ], routing={"defaultRole": "runner", "rules": []})
 st, sc_alice = dispatch("scope_add", actor=I1, teams=["team-ident"], confirm=True)
 st, listed_alice = dispatch("scope_list", actor=I1)
@@ -993,7 +1203,7 @@ file_body = json.dumps({
     "id": "team-file-src",
     "name": "File Source Original",
     "project": src_dir,
-    "members": [{"role": "scribe", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "mode": "resident"}],
+    "members": [{"role": "scribe", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "resident"}],
     "routing": {"defaultRole": "scribe", "rules": []},
     "enabled": True,
 }, ensure_ascii=False, indent=2)
@@ -1029,7 +1239,7 @@ rec("source_mask_clears_when_file_gone",
     (not still) and (not mask_path.exists()) and "team-file-src" not in (after_rm.get("ids") or []),
     evidence={"reload": after_rm, "still": still, "mask": mask_path.exists(), "ids": [x.get("id") for x in (listed_gone.get("items") or [])]})
 
-required_prefixes = ("health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "route_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "team_policy_", "identity_", "source_")
+required_prefixes = ("mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "route_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

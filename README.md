@@ -199,8 +199,8 @@ flowchart LR
   scopeCheck -->|范围内| store[(任务 / 团队 / 范围 / 记忆 KV<br/>$DSH_HOME/dispatch-board)]
   scopeCheck -->|范围外| deny[not-in-scope<br/>不推 SSE、不接手审批]
   store --> teams[Team 与 routing]
-  teams -->|mode=ephemeral| eph[SessionBackend<br/>每任务新建会话，结束后归档]
-  teams -->|mode=resident| sess[SessionBackend<br/>复用 member.sessionId]
+  teams -->|lifecycle=ephemeral| eph[SessionBackend<br/>每任务新建会话，结束后归档]
+  teams -->|lifecycle=resident| sess[SessionBackend<br/>复用 member.sessionId]
   memory[偏好 + 项目约定 + 近期摘要] --> eph
   memory --> sess
   eph --> workerSess[独立 worker 会话<br/>创建时带任务 cwd + approval ask]
@@ -260,9 +260,12 @@ flowchart LR
 Team = {
   id, name,
   project,                          # 工作目录 / 仓库
-  members: [{ role, preset, model, provider, maxConcurrent, mode, sessionId }],
+  members: [{ role, preset, model, provider, maxConcurrent,
+              lifecycle,            # ephemeral(默认) | resident
+              mode,                 # readonly | write(默认) | auto  —— 写死，worker 改不了
+              writeGlobs?,          # 例如 ['**/*.md']；只允许写匹配的文件
+              sessionId }],
   routing: { defaultRole, rules: [{ type, keywords[], role }] },
-  approvalPolicy: { riskTools, riskPatterns, holdTimeoutMs, holdMode },
   enabled,
   createdBy,
   source,                           # file | api
@@ -279,11 +282,11 @@ Dispatcher = {
 
 `source=file` 的团队来自 `$DSH_HOME/dispatch-board/declared/teams`。API 修改只写入 `overlays/teams/<id>.json`，**不回写**声明文件。用删除工具时写入 `blocked/teams/<id>.json` 屏蔽并停用，并提示去改文件；声明文件被删掉后屏蔽会自动清除，团队从目录消失。
 
-`approvalPolicy` 在审批钩子里按「任务 executionId → 团队」生效，缺省回退全局规则。团队只能**收紧**全局（增加风险规则、缩短超时），放宽会被拒绝或在运行时忽略。
+团队不再有 `approvalPolicy`（可配置的审批规则文件已删除）；审批只剩 DSH 原生权限模式 + 插件里写死的硬检查，见下节「成员权限模式」。全局 `holdRiskTools/holdTimeoutMs` 配置仍在（`scripts/test-approval.sh` 用它）。
 
-按团队派单：`dispatch_create_task` 增加 `team` / `type` / `role`。未指定 role 时用 routing（先匹配 type，再匹配 goal/prompt 关键词，否则 defaultRole）。该角色运行中任务达到 `maxConcurrent` 则排队；同时受插件自己的全局并发上限（默认 8，只统计任务表里 `status=running` 的行）。前一个结束或取消后自动开工。改派可换角色、团队或成员模式（短工会话 ⇄ 常驻会话），`reassignChain` 记录原 `workerMode` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
+按团队派单：`dispatch_create_task` 增加 `team` / `type` / `role`。未指定 role 时用 routing（先匹配 type，再匹配 goal/prompt 关键词，否则 defaultRole）。该角色运行中任务达到 `maxConcurrent` 则排队；同时受插件自己的全局并发上限（默认 8，只统计任务表里 `status=running` 的行）。前一个结束或取消后自动开工。改派可换角色、团队或生命周期（短工会话 ⇄ 常驻会话），`reassignChain` 记录原 `workerMode` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
 
-`members[].mode` 默认 `ephemeral`：插件通过 `sessionController.create({ cwd, agentPreset })` 为该任务新建独立会话，显式带上任务工作目录，并在创建时把该会话的 approval 设为 `ask`。任务结束（完成 / 失败 / 取消 / 改派离开）后归档该会话。`resident` 同样走 `sessionController`，把 `sessionId` 写回成员，再次派单复用并续消息，结束时不归档。无团队的 v1 任务也走同一套 SessionBackend。任务表记录 `workerMode` + `executionId` / `workerSessionId`（`backend` 恒为 `session`）。note / cancel / status / 审批都作用在该 worker 会话上。节点汇报仍用 `agent.inject`，不用 `prompt`。调度员会话更换或离线时，未完成的 ephemeral 任务标记 `needs-takeover`，新调度员可 `dispatch_takeover` 或改派。
+`members[].lifecycle` 默认 `ephemeral`（旧数据里的 `mode: ephemeral|resident` 会被当作 lifecycle 读入）：插件通过 `sessionController.create({ cwd, agentPreset })` 为该任务新建独立会话，显式带上任务工作目录，并在开工前按成员 `mode` 设好 DSH 原生权限预设。任务结束（完成 / 失败 / 取消 / 改派离开）后归档该会话。`resident` 同样走 `sessionController`，把 `sessionId` 写回成员，再次派单复用并续消息，结束时不归档。无团队的 v1 任务也走同一套 SessionBackend。任务表记录 `workerMode` + `executionId` / `workerSessionId`（`backend` 恒为 `session`）。note / cancel / status / 审批都作用在该 worker 会话上。节点汇报仍用 `agent.inject`，不用 `prompt`。调度员会话更换或离线时，未完成的 ephemeral 任务标记 `needs-takeover`，新调度员可 `dispatch_takeover` 或改派。
 
 ### Scope（默认不管任何东西）
 
@@ -317,7 +320,7 @@ HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-a
 
 ### Worker 会话（全部由插件管理）
 
-- **短工（ephemeral，默认）**：每个任务新建独立 `sessionController` 会话，`cwd` 为任务工作目录，创建时 approval=`ask`。一轮结束或取消后归档。
+- **短工（ephemeral，默认）**：每个任务新建独立 `sessionController` 会话，`cwd` 为任务工作目录，开工前套用成员 `mode` 对应的原生预设。一轮结束或取消后归档。
 - **常驻（resident）**：成员上的 `sessionId` 持久化，两次派单复用同一会话，结束时不归档。
 - **并发**：角色 `maxConcurrent` + 插件全局上限；只数任务表中正在 `running` 的任务。不再使用官方子代理目录或 `maxActiveSubagents`。
 - **记忆**：开工时注入插件存储里的偏好、项目约定、近期任务摘要（`memoryText` 写在任务上）。
@@ -327,4 +330,55 @@ HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-a
 
 面板任务行显示短工/常驻以及「待接管」。
 
-验证仍用 `./scripts/test-dispatch.sh`（独立 `DSH_HOME`、3085/3086，测完停掉，不用真实/付费模型）。在原回归之外覆盖 hybrid_*（含 worker 会话 `pwd` 等于任务 cwd）、ask 覆盖只作用于本插件 worker 会话、团队审批策略只收紧、固定调度员身份（绑定/重复在线拒绝/接管/迁移）、文件团队 overlay 与屏蔽。
+验证仍用 `./scripts/test-dispatch.sh`（独立 `DSH_HOME`、3085/3086，测完停掉，不用真实/付费模型）。在原回归之外覆盖 hybrid_*（含 worker 会话 `pwd` 等于任务 cwd）、固定调度员身份（绑定/重复在线拒绝/接管/迁移）、文件团队 overlay 与屏蔽，以及下面各节的 `mode_*` / `notice_*` / `cwd_*` / `fast_*` / `reset_*`。
+
+> 当前回归（含本节所有功能）：`./scripts/test-dispatch.sh` **149/149 通过**（mock 模型）；`python3 eval/test_supervise_flow.py` 全部通过。偶发：mock 调度员路径的 `model_send_note` 在一次重跑中因时序失败过一次（非 required，重跑通过）。
+
+## 成员权限模式（写死，不可配置规则文件）
+
+每个团队成员有固定 `mode`，创建 worker 会话时（短工新建、常驻复用都一样）、在第一轮 prompt **之前**映射到 DSH 原生权限预设（`ctx.permissionPresets.set`）：
+
+| 成员 mode | 原生预设 | 含义 |
+|---|---|---|
+| `readonly` | `read-only` | 文件系统沙箱拒绝所有编辑；只读命令、cwd 内的测试照常跑，不需要审批 |
+| `write`（默认） | `workspace-write` | 可写 cwd + tmp；读命令与 cwd 内测试无需审批；要升权的命令走原生审批 |
+| `auto` | `auto`（实验性，若本 profile 没有则回退） | 回退为 `workspace-write`，并由插件对「通过硬检查的升权请求」静默放行（不进队列，不通知） |
+
+worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/teams/:id/members/:role/mode` 对 worker 会话返回 `worker-forbidden`）。只有用户（看板/HTTP，不带 actor）或有范围的调度员（必须 `confirm:true`）能改；改完会重新套用到常驻会话。`dispatch_team_update` 里改 mode 同样需要 confirm。**改派永远不改原会话的 mode**，而是换到 mode 合适的成员（`dispatch_reassign` 可传 `mode`；没有合适成员返回 `mode-mismatch`）。
+
+### 原生模式的缺口与写死的硬检查（`lib/modes.js`，在 `tools/pre-execute` 里最先跑）
+
+原生模式覆盖了 `bash` 与 `write/edit` 类 fs 工具（read-only 沙箱对它们都拒绝编辑），但有缺口，所以插件用一段**写死**的最小检查补上（不读任何规则文件）：
+
+- `readonly` 拦截所有编辑工具和看起来会写文件的 bash；也不允许 `sandbox_permissions` 升权（`readonly-edit` / `readonly-escalate`）。
+- 可选 `writeGlobs`（如 `['**/*.md']`）：写入路径必须匹配，否则 `write-glob`。
+- 全局底线（所有 mode）：不允许联网安装（`pip/npm/pnpm/yarn/apt/brew/cargo/go install` 等，`network`）；不允许写 cwd 之外的路径（`outside-cwd`），原生 workspace-write 对 `/tmp` 仍是放行的，这里补上。
+- 以上命中直接 deny，原因写进 tool result：`dispatch-board hard check (code, member mode X): …`。
+
+诚实的局限：bash 里「会写哪些路径」是启发式（重定向、`tee`、`cp/mv`、`sed -i`、`dd of=` 等），拦不住任意脚本；真正的硬边界仍是原生沙箱。原生要问人的请求照旧进入插件的审批队列（看板 + 调度员），不再有可配置的审批规则。
+
+## 审批通知、静默与看板推送
+
+- **看板现状**：每次给调度员发通知都附【看板现状】——任务（含状态）、待审批、「刚处理完（不要再问）」的审批、以及静默偏好。已处理的审批不会再被当作待办列出，`dispatch_decide_approval` 对已处理项返回 `alreadyResolved`。
+- **人工在看板/HTTP 点批准或驳回** → 插件立即向该任务所属调度员会话 `inject` 一条短消息：`你批准了 fixer 的 \`npm test\`（审批 id，现状：allowed，任务 …）。该项已处理完，不要再向用户求批或重复询问。`驳回同理（`denied`）。超时拒绝也会通知一次。调度员自己做的决定、`auto` 成员的静默放行**不发任何消息**。新的待审批请求会在 `noticeDelayMs`（默认 250ms，若期间已被处理则不发）后通知一次。
+- **静默模式**：调度员记住偏好（如 `dispatch_remember_preference` 存 `quiet_approvals=true`，或带「批完不用逐条汇报」备注）后，决定结果带 `quiet:true`，通知里带「不要向用户复述」，快照里带偏好行。
+- **立即取消 / 改派**：看板按钮或 HTTP `POST /api/tasks/:id/cancel|reassign` 由**插件直接执行**，再通知调度员并**打断它当前这一轮**（`sessionController.cancel` + 带新现状重发）。聊天里发 `/cancel [task-id] [原因]`、`/reassign task-id role=… mode=… -- 新指令`（或单独一句「取消」且只有一个在跑任务）也由插件直接执行；注意 DSH 会把调度员正在跑的一轮期间发来的排队消息留到这一轮结束，所以聊天命令只有在调度员空闲时才是即时的，看板按钮永远即时。自然语言改派仍由调度员模型处理。
+- **改派语义**：任务的 `goal`/`title` 改为新指令（保留 `originalGoal`），用户的约束原话作为【用户的约束（原话，必须遵守）】放进新 worker 的 prompt 最前面，并带上新成员的模式限制。
+- **上下文串扰**：任务结束只给调度员一行短结果 + 「详情用 `dispatch_task_result`」；完整结果在任务记录里（`GET /api/tasks/:id/result`）。`dispatch_create_task` 的 `cwd` 可省略：默认取团队 project，再取任务记录；越出团队 project 返回 `cwd-mismatch`，指向另一个任务的工作目录返回 `cwd-other-task`。
+
+### 新增接口
+
+| 工具 / 路由 | 作用 |
+|---|---|
+| `dispatch_task_result` / `GET /api/tasks/:id/result` | 取任务完整结果 |
+| `dispatch_member_set_mode` / `POST /api/teams/:id/members/:role/mode` | 改成员 mode（worker 禁止，调度员需 confirm） |
+| `POST /api/tasks/:id/cancel` / `…/reassign` | 插件立即执行并通知/打断调度员 |
+| `GET /api/test/notices`（测试用） | 已发给调度员的通知、自动放行记录、已处理审批 |
+
+## 评测（`eval/`）
+
+- 每个评测任务使用**全新的调度员会话**（上一个先 `dispatcher_offline`），重新发简报；ApprovalBook 也按任务新建。
+- `scripts/run-eval.sh` 开跑前调用 `scripts/reset-eval-board.sh`：把评测 home 的 `dispatch-board` 挪到 `dispatch-board.bak-<时间戳>` 再建空目录（只允许 home 名带 `eval` 且不是 `/workspace/dsh-sandbox/dsh-home`）。
+- `write_report` 容忍提前退出（没有 aggregates 时用默认值）。
+- 评测团队用成员 mode：writer = `write` + `['**/*.md']`，tester / fixer / cleaner = `write`；不再有 `approvalPolicy`。
+- 无模型自检：`python3 eval/test_supervise_flow.py`（假看板，不连 DSH、不调模型）。

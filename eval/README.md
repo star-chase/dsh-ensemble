@@ -54,6 +54,12 @@ https://api-docs.deepseek.com/zh-cn/quick_start/pricing
 The leak scanner looks for a leading `sk-` token (word boundary). Task ids
 of the form `task-<uuid>` are not matches.
 
+Each eval task runs in a **fresh dispatcher session** (previous one is taken
+offline, briefing re-sent), and `scripts/run-eval.sh` resets the eval board data
+(`scripts/reset-eval-board.sh`, eval homes only) before the run. Eval team
+members use fixed modes: writer = `write` + `**/*.md`, tester/fixer/cleaner =
+`write`. `write_report` tolerates an early exit (missing aggregates).
+
 Filter items with `EVAL_TASKS=ambiguous-skus,mid-cancel`. Pending/decision
 files live under `eval/supervise/run/` (or `$EVAL_SUPERVISE_DIR`) and are
 not committed.

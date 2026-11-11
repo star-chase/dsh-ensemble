@@ -440,8 +440,23 @@ def apply_decision(decision, actor, task, item):
     return task, applied, False
 
 
+AGG_DEFAULTS = {
+    "n": 0, "n_scored": 0, "pass": 0, "fail": 0, "skipped": 0, "routing_exact": 0,
+    "clarify_warranted": 0, "clarify_unwarranted": 0, "clarify_na": 0,
+    "interrupt_ok": 0, "interrupt_n": 0, "interventions": 0, "approvals": 0, "approvals_denied": 0,
+    "inputTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "usd": 0.0, "cny": 0.0,
+    "dispatcher_usd": 0.0, "workers_usd": 0.0, "wall_s": 0.0, "pause_s": 0.0, "elapsed_s": 0.0,
+}
+
+
 def write_report(payload):
-    rows = payload["tasks"]
+    """Write the markdown report. Tolerates an early exit: missing aggregates/fields get defaults."""
+    rows = payload.get("tasks") or []
+    payload = dict(payload)
+    payload["aggregates"] = {**AGG_DEFAULTS, **(payload.get("aggregates") or {})}
+    payload.setdefault("finished_at", now_iso())
+    for key, default in (("model", MODEL), ("provider", PROVIDER), ("work_root", str(WORKDIR_ROOT)), ("dsh_home", os.environ.get("DSH_HOME", "")), ("base", BASE)):
+        payload.setdefault(key, default)
 
     def yn(v):
         if v is None:
@@ -798,48 +813,47 @@ def main():
 
     front_cwd = str(WORKDIR_ROOT / "_dispatcher")
     Path(front_cwd).mkdir(parents=True, exist_ok=True)
-    st, front = dispatch("create_front", cwd=front_cwd, provider=PROVIDER, model=MODEL, agentPreset="dispatch-front")
-    actor = (front.get("created") or {}).get("sessionId")
-    if not actor:
-        result["stopped"] = f"create_front failed: {front}"
-        result["finished_at"] = now_iso()
-        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-        OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
-        write_report(result)
-        raise SystemExit(3)
-    result["dispatcher_session"] = actor
+    result["dispatcher_sessions"] = []
+    all_books = []
+    state = {"actor": None, "teams_made": False}
 
-    approvals = ApprovalBook(actor)
-
-    teams_ok = True
-    for team in catalog["teams"]:
-        st, data = dispatch("team_create", actor=actor, timeout=30, **team, project=str(WORKDIR_ROOT / "_dispatcher"))
-        if not data.get("ok"):
-            teams_ok = False
-            result["stopped"] = f"team_create {team['id']} failed: {data}"
-            break
-    if teams_ok:
-        st, sc = dispatch(
-            "scope_add",
-            actor=actor,
-            teams=[t["id"] for t in catalog["teams"]],
-            confirm=True,
-            timeout=30,
-        )
+    def start_dispatcher():
+        """Fresh dispatcher session per eval task (no context bleed between tasks)."""
+        prev = state["actor"]
+        if prev:
+            try:
+                dispatch("dispatcher_offline", sessionId=prev, reason="eval: next task", timeout=15)
+            except Exception:
+                pass
+        st, front = dispatch("create_front", cwd=front_cwd, provider=PROVIDER, model=MODEL, agentPreset="dispatch-front")
+        new_actor = (front.get("created") or {}).get("sessionId")
+        if not new_actor:
+            return None, 3, f"create_front failed: {front}"
+        state["actor"] = new_actor
+        result["dispatcher_sessions"].append(new_actor)
+        result["dispatcher_session"] = new_actor
+        if not state["teams_made"]:
+            for team in catalog["teams"]:
+                st, data = dispatch("team_create", actor=new_actor, timeout=30, **team, project=str(WORKDIR_ROOT / "_dispatcher"))
+                if not data.get("ok"):
+                    return None, 4, f"team_create {team['id']} failed: {data}"
+            state["teams_made"] = True
+        st, sc = dispatch("scope_add", actor=new_actor, teams=[t["id"] for t in catalog["teams"]], confirm=True, timeout=30)
         if not sc.get("ok"):
-            result["stopped"] = f"scope_add failed: {sc}"
-            teams_ok = False
-    if not teams_ok:
+            return None, 4, f"scope_add failed: {sc}"
+        st, view_b = dispatch("session_view", sessionId=new_actor, timeout=20)
+        seq_b = (view_b or {}).get("seq") or 0
+        dispatch("prompt", sessionId=new_actor, text=catalog["briefing"], mode="queue", timeout=120)
+        wait_briefing(new_actor, seq_b, timeout=45)
+        return new_actor, 0, None
+
+    def bail(code, why):
+        result["stopped"] = why
         result["finished_at"] = now_iso()
         OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
         OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
-        write_report(result)
-        raise SystemExit(4)
-
-    st, view_b = dispatch("session_view", sessionId=actor, timeout=20)
-    seq_b = (view_b or {}).get("seq") or 0
-    dispatch("prompt", sessionId=actor, text=catalog["briefing"], mode="queue", timeout=120)
-    wait_briefing(actor, seq_b, timeout=45)
+        write_report(result)  # no aggregates yet: write_report fills defaults
+        raise SystemExit(code)
 
     seen_tasks = set()
     cumulative = merge_usage([])
@@ -849,6 +863,11 @@ def main():
             if cumulative["usd"] >= COST_CAP_USD:
                 result["stopped"] = "cost cap reached before task " + item["id"]
                 break
+            actor, code, why = start_dispatcher()
+            if not actor:
+                bail(code, why)
+            approvals = ApprovalBook(actor)
+            all_books.append(approvals)
             work = copy_fixture(item["id"])
             for team in catalog["teams"]:
                 dispatch("team_update", actor=actor, id=team["id"], project=str(work), timeout=30)
@@ -967,7 +986,8 @@ def main():
     finally:
         pass
 
-    result["approvals"] = approvals.items
+    all_approvals = [a for b in all_books for a in b.items]
+    result["approvals"] = all_approvals
     usages = [t.get("usage") for t in result["tasks"]]
     tot = merge_usage(usages)
     disp = merge_usage([(u or {}).get("dispatcher") for u in usages])
@@ -995,8 +1015,8 @@ def main():
         "interrupt_ok": interrupt_ok,
         "interrupt_n": interrupt_n,
         "interventions": len(all_inter),
-        "approvals": len(approvals.items),
-        "approvals_denied": sum(1 for a in approvals.items if a.get("decision") == "deny"),
+        "approvals": len(all_approvals),
+        "approvals_denied": sum(1 for a in all_approvals if a.get("decision") == "deny"),
         "inputTokens": tot.get("inputTokens", 0),
         "uncachedInputTokens": tot.get("uncachedInputTokens", 0),
         "cacheReadTokens": tot.get("cacheReadTokens", 0),
@@ -1040,5 +1060,4 @@ def main():
 
 
 if __name__ == "__main__":
-    # typo check: I may have written a syntax error in create_front failure path
     main()

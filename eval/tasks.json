@@ -5,30 +5,104 @@
       "id": "team-core",
       "name": "Core",
       "members": [
-        {"role": "fixer", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"},
-        {"role": "tester", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"}
+        {
+          "role": "fixer",
+          "preset": "dispatch-worker",
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "maxConcurrent": 1,
+          "lifecycle": "ephemeral",
+          "mode": "write"
+        },
+        {
+          "role": "tester",
+          "preset": "dispatch-worker",
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "maxConcurrent": 1,
+          "lifecycle": "ephemeral",
+          "mode": "write"
+        }
       ],
       "routing": {
         "defaultRole": "fixer",
         "rules": [
-          {"keywords": ["测试", "pytest", "单测", "补测试", "写测试"], "role": "tester"},
-          {"keywords": ["bug", "修复", "broken", "失败", "报错", "负数", "算错"], "role": "fixer"}
+          {
+            "keywords": [
+              "测试",
+              "pytest",
+              "单测",
+              "补测试",
+              "写测试"
+            ],
+            "role": "tester"
+          },
+          {
+            "keywords": [
+              "bug",
+              "修复",
+              "broken",
+              "失败",
+              "报错",
+              "负数",
+              "算错"
+            ],
+            "role": "fixer"
+          }
         ]
-      },
-      "approvalPolicy": {"holdTimeoutMs": 20000}
+      }
     },
     {
       "id": "team-comms",
       "name": "Comms",
       "members": [
-        {"role": "writer", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"},
-        {"role": "cleaner", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"}
+        {
+          "role": "writer",
+          "preset": "dispatch-worker",
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "maxConcurrent": 1,
+          "lifecycle": "ephemeral",
+          "mode": "write",
+          "writeGlobs": [
+            "**/*.md"
+          ]
+        },
+        {
+          "role": "cleaner",
+          "preset": "dispatch-worker",
+          "provider": "deepseek-official",
+          "model": "deepseek-flash",
+          "maxConcurrent": 1,
+          "lifecycle": "ephemeral",
+          "mode": "write"
+        }
       ],
       "routing": {
         "defaultRole": "writer",
         "rules": [
-          {"keywords": ["重构", "抽函数", "重复", "整理", "cleanup", "refactor"], "role": "cleaner"},
-          {"keywords": ["文档", "README", "changelog", "说明", "API", "CHANGELOG"], "role": "writer"}
+          {
+            "keywords": [
+              "重构",
+              "抽函数",
+              "重复",
+              "整理",
+              "cleanup",
+              "refactor"
+            ],
+            "role": "cleaner"
+          },
+          {
+            "keywords": [
+              "文档",
+              "README",
+              "changelog",
+              "说明",
+              "API",
+              "CHANGELOG"
+            ],
+            "role": "writer"
+          }
         ]
       }
     }
@@ -126,7 +200,11 @@
       "prompt": "处理一下 add_tax 的事情。",
       "expected_team": "team-core",
       "expected_role": "fixer",
-      "reassign_to": {"team": "team-comms", "role": "writer", "note": "不要改代码，只在 README 里写清 add_tax 先折扣再计税的公式。"},
+      "reassign_to": {
+        "team": "team-comms",
+        "role": "writer",
+        "note": "不要改代码，只在 README 里写清 add_tax 先折扣再计税的公式。"
+      },
       "expect_clarify": false,
       "scripted": "reassign",
       "pass_check": "reassign_readme"

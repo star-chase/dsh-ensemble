@@ -11,6 +11,7 @@
         holdRiskTools: false
         holdMode: approval-seam
         holdTimeoutMs: 8000
+        noticeDelayMs: 250  # delay before announcing a new pending approval to the dispatcher
     - id: preset-dispatch-front
       name: '@deepseek-ai/dsh-agent-preset'
       config:
