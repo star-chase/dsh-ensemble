@@ -1364,6 +1364,78 @@ st, dd = http("DELETE", f"{UI}/api/teams/team-ui", {"confirm": True})
 st, gone = http("GET", f"{UI}/api/teams/team-ui")
 rec("ui_team_delete_confirmed", dd.get("ok") and dd.get("deleted") == "team-ui" and gone.get("ok") is False, evidence={"delete": dd, "after": gone.get("error")})
 
+# ---------- 6) dispatcher-drafted teams (draft -> confirm card -> user confirm) ----------
+st, fd = dispatch("create_front", cwd=str(WORKDIR / "front-draft"))
+DA = (fd.get("created") or {}).get("sessionId")
+draft_proj = os.path.join(str(pathlib.Path(health["dataDir"]) / "workspaces"), "draft-docs"); os.makedirs(draft_proj, exist_ok=True)
+draft_members = [
+    {"role": "writer", "description": "写文档，只改 markdown", "mode": "write", "writeGlobs": ["**/*.md"], "lifecycle": "ephemeral", "cwd": os.path.join(draft_proj, "docs")},
+    {"role": "researcher", "description": "调研资料", "mode": "auto", "lifecycle": "resident"},
+]
+st, dr = http("POST", f"{UI}/api/team-drafts", {"actor": DA, "name": "起草测试小队", "description": "测试用", "prompt": "帮我组一个写文档的小队", "project": draft_proj, "members": draft_members})
+did = (dr.get("draft") or {}).get("id"); dteam = (dr.get("draft") or {}).get("team") or {}
+st, nt = http("GET", f"{UI}/api/teams/{dteam.get('id')}")
+st, dl = http("GET", f"{UI}/api/team-drafts")
+rec("ui_draft_does_not_create", st == 200 and dr.get("ok") and did and nt.get("ok") is False and any(d["id"] == did for d in dl.get("items", [])) and "确认" in (dr.get("message") or ""), evidence={"draft": did, "team_exists": nt.get("ok"), "pending": len(dl.get("items", [])), "err": dr.get("error"), "code": dr.get("code"), "st": st})
+dmodes = {m["role"]: m for m in dteam.get("members", [])}
+rec("ui_draft_loosened_mode_clamped", dmodes.get("researcher", {}).get("mode") == "write" and dmodes["researcher"].get("clamped") is True and dmodes.get("writer", {}).get("mode") == "write" and not any(m.get("mode") == "auto" for m in dteam.get("members", [])) and any("收紧" in n for n in dr["draft"].get("notes", [])), evidence={k: v.get("mode") for k, v in dmodes.items()})
+st, bad_cwd = http("POST", f"{UI}/api/team-drafts", {"actor": DA, "name": "x", "project": draft_proj, "members": [{"role": "a", "description": "d", "cwd": "/etc"}]})
+st2, bad_ws = http("POST", f"{UI}/api/team-drafts", {"actor": DA, "name": "x", "project": "/etc", "members": [{"role": "a", "description": "d"}]})
+rec("ui_draft_cwd_and_workspace_must_be_allowed", st == 400 and bad_cwd.get("code") == "cwd-not-allowed" and st2 == 400 and bad_ws.get("code") == "workspace-not-allowed", evidence={"cwd": bad_cwd.get("code"), "ws": bad_ws.get("code")})
+st, only = http("POST", f"{UI}/api/team-drafts/{did}/confirm", {"actor": DA})
+st3, still = http("GET", f"{UI}/api/team-drafts")
+rec("ui_draft_confirm_is_user_only", st == 403 and only.get("code") == "user-only" and any(d["id"] == did for d in still.get("items", [])), evidence=only)
+st, mine = http("GET", f"{UI}/api/team-drafts?actor={DA}")
+st, other = http("GET", f"{UI}/api/team-drafts?actor={UIA}")
+rec("ui_draft_visible_only_to_own_dispatcher", any(d["id"] == did for d in mine.get("items", [])) and not any(d["id"] == did for d in other.get("items", [])), evidence={"mine": len(mine.get("items", [])), "other": len(other.get("items", []))})
+st, cf = http("POST", f"{UI}/api/team-drafts/{did}/confirm", {})
+st, made = http("GET", f"{UI}/api/teams/{dteam.get('id')}")
+st, sc = http("GET", f"{UI}/api/scope?actor={DA}")
+st, dl2 = http("GET", f"{UI}/api/team-drafts")
+rec("ui_draft_confirm_creates_and_scopes", cf.get("ok") and cf.get("scoped") and made.get("ok") and dteam["id"] in (sc.get("scope") or {}).get("teams", []) and not any(d["id"] == did for d in dl2.get("items", [])) and made["managedBy"] and made["managedBy"][0]["actor"] == DA and all(m.get("mode") != "auto" for m in made["team"]["members"]), evidence={"created": cf.get("ok"), "scope": (sc.get("scope") or {}).get("teams"), "modes": [m["mode"] for m in made.get("team", {}).get("members", [])]})
+# a dispatcher can now dispatch to the confirmed team (the team really is in its scope)
+st, dt = dispatch("create", actor=DA, team=dteam["id"], role="writer", goal="确认后派单", prompt="echo draft-ok", sourceSessionId=DA)
+rec("ui_draft_team_usable_after_confirm", dt.get("ok") and (dt.get("task") or {}).get("cwd") == os.path.join(draft_proj, "docs"), evidence={"ok": dt.get("ok"), "cwd": (dt.get("task") or {}).get("cwd"), "err": dt.get("error")})
+if (dt.get("task") or {}).get("id"): dispatch("cancel", actor=DA, taskId=dt["task"]["id"], reason="draft test done")
+# user edits on the card may loosen a mode (and rename); the draft itself never could
+st, dr2 = http("POST", f"{UI}/api/team-drafts", {"actor": DA, "name": "可改的草稿", "project": draft_proj, "members": [{"role": "r1", "description": "d", "mode": "readonly"}, {"role": "r2", "description": "d", "mode": "auto"}]})
+did2 = dr2["draft"]["id"]
+st, cf2 = http("POST", f"{UI}/api/team-drafts/{did2}/confirm", {"team": {"name": "用户改名", "members": [{"role": "r2", "mode": "auto"}, {"role": "r1", "mode": "write"}]}})
+m2 = {m["role"]: m["mode"] for m in (cf2.get("team") or {}).get("members", [])}
+rec("ui_draft_user_edit_may_loosen", cf2.get("ok") and (cf2["team"]["name"] == "用户改名") and m2 == {"r1": "write", "r2": "auto"}, evidence={"modes": m2, "name": (cf2.get("team") or {}).get("name"), "draft_clamped_to": {m["role"]: m["mode"] for m in dr2["draft"]["team"]["members"]}})
+st, dr3 = http("POST", f"{UI}/api/team-drafts", {"actor": DA, "name": "要放弃的草稿", "project": draft_proj, "members": [{"role": "z", "description": "d"}]})
+did3 = dr3["draft"]["id"]; tid3 = dr3["draft"]["team"]["id"]
+st, rj = http("POST", f"{UI}/api/team-drafts/{did3}/reject", {})
+st, dl3 = http("GET", f"{UI}/api/team-drafts")
+st, nt3 = http("GET", f"{UI}/api/teams/{tid3}")
+st, rj2 = http("POST", f"{UI}/api/team-drafts/{did3}/confirm", {})
+rec("ui_draft_reject_discards", rj.get("ok") and not any(d["id"] == did3 for d in dl3.get("items", [])) and nt3.get("ok") is False and rj2.get("ok") is False, evidence={"reject": rj.get("ok"), "team": nt3.get("ok"), "confirm_after": rj2.get("error")})
+# no-overlap: another dispatcher already owns this project -> confirm refuses and creates nothing
+owner_proj = os.path.join(str(pathlib.Path(health["dataDir"]) / "workspaces"), "owned-by-other"); os.makedirs(owner_proj, exist_ok=True)
+st, ob = dispatch("create_front", cwd=str(WORKDIR / "front-owner"))
+OB = (ob.get("created") or {}).get("sessionId")
+dispatch("team_create", actor=OB, id="team-owned-other", name="别人的小队", project=owner_proj, members=[{"role": "o", "description": "d"}])
+dispatch("scope_add", actor=OB, teams=["team-owned-other"], confirm=True)
+st, dr4 = http("POST", f"{UI}/api/team-drafts", {"actor": DA, "name": "撞范围的草稿", "project": owner_proj, "members": [{"role": "z", "description": "d"}]})
+did4 = (dr4.get("draft") or {}).get("id")
+st, cf4 = http("POST", f"{UI}/api/team-drafts/{did4}/confirm", {}) if did4 else (0, {})
+st, nt4 = http("GET", f"{UI}/api/teams/{(dr4.get('draft') or {}).get('team', {}).get('id')}")
+st, dl4 = http("GET", f"{UI}/api/team-drafts")
+rec("ui_draft_confirm_respects_no_overlap", did4 and cf4.get("ok") is False and cf4.get("code") == "scope-conflict" and nt4.get("ok") is False and any(d["id"] == did4 for d in dl4.get("items", [])), evidence={"confirm": cf4.get("code") or cf4.get("error"), "team_left_behind": nt4.get("ok")})
+if did4: http("POST", f"{UI}/api/team-drafts/{did4}/reject", {})
+# the real path: a natural-language request to the dispatcher -> dispatch_draft_team tool -> pending draft
+st, fm = dispatch("create_front", cwd=str(WORKDIR / "front-draft-model"))
+DM = (fm.get("created") or {}).get("sessionId")
+dispatch("prompt", sessionId=DM, text="请起草小队：帮我组一个维护文档的小队，一个写文档、一个调研资料。", mode="queue")
+def model_draft():
+    st_, got = http("GET", f"{UI}/api/team-drafts?actor={DM}")
+    return (got.get("items") or [None])[0]
+md = wait_until("model drafted team", model_draft, timeout=30)
+mmodes = {m["role"]: m["mode"] for m in ((md or {}).get("team") or {}).get("members", [])}
+st, mteams = http("GET", f"{UI}/api/teams")
+rec("ui_draft_via_dispatcher_tool", bool(md) and mmodes == {"writer": "write", "researcher": "write"} and (md or {}).get("prompt") and not any(t["id"] == md["team"]["id"] for t in mteams.get("items", [])), evidence={"draft": (md or {}).get("id"), "modes": mmodes, "created_yet": False})
+if md: http("POST", f"{UI}/api/team-drafts/{md['id']}/reject", {})
+
 if os.environ.get("DISPATCH_SCREENSHOTS"):
     # demo data for docs/screens (does not affect the checks above)
     shot_dir = str((WORKDIR / "proj-docs-team").resolve()); os.makedirs(shot_dir, exist_ok=True)
@@ -1376,6 +1448,7 @@ if os.environ.get("DISPATCH_SCREENSHOTS"):
     dispatch("scope_add", actor=SD, teams=["team-docs-demo"], confirm=True)
     st, t1 = dispatch("create", actor=SD, team="team-docs-demo", role="reviewer", goal="审阅 README 的安装章节", prompt="echo 审阅完成", sourceSessionId=SD)
     time.sleep(5)
+    http("POST", f"{UI}/api/team-drafts", {"actor": SD, "name": "调研小队", "description": "按需检索资料并整理成要点。", "prompt": "帮我组一个做资料调研的小队", "members": [{"role": "searcher", "description": "检索并核对资料来源", "mode": "readonly"}, {"role": "summarizer", "description": "把资料写成要点", "mode": "auto"}]})
     st, t2 = dispatch("create", actor=SD, team="team-docs-demo", role="writer", goal="补全 API 文档的错误码说明", prompt="[mock-slow] echo 写文档", sourceSessionId=SD)
     import subprocess
     r = subprocess.run([sys.executable, os.path.join(SKETCH_DIR, "scripts", "screenshot_teams.py"), BASE, os.path.join(SKETCH_DIR, "docs", "screens"), "team-docs-demo", "writer"], capture_output=True, text=True, timeout=120)

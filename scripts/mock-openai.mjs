@@ -211,7 +211,7 @@ function decide(body) {
   // (Board updates used to be spliced mid-turn and ended these loops by accident; they now
   // arrive as their own wake-up turn, so the mock must end the turn itself.)
   const doneTools = toolCallsSinceLastUser(messages)
-  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_remember_preference'].some((n) => doneTools.has(n))) {
+  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_remember_preference', 'dispatch_draft_team'].some((n) => doneTools.has(n))) {
     return textReply(model, '已处理。')
   }
 
@@ -235,6 +235,17 @@ function decide(body) {
     if (approvalId && can('dispatch_decide_approval')) {
       return toolReply(model, 'dispatch_decide_approval', { approvalId, allow: !/拒绝/.test(user) })
     }
+  }
+  if (/起草小队/.test(user) && can('dispatch_draft_team')) {
+    return toolReply(model, 'dispatch_draft_team', {
+      name: '文档小队（模拟起草）',
+      description: '维护文档与做资料调研。',
+      prompt: user.slice(0, 200),
+      members: [
+        { role: 'writer', description: '写文档，只改 markdown', mode: 'write', writeGlobs: ['**/*.md'], lifecycle: 'ephemeral' },
+        { role: 'researcher', description: '调研资料并整理要点', mode: 'auto', lifecycle: 'resident' },
+      ],
+    })
   }
   if (/偏好|记住/.test(user) && can('dispatch_remember_preference')) {
     return toolReply(model, 'dispatch_remember_preference', { key: 'language', value: 'zh', note: 'e2e' })

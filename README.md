@@ -398,6 +398,16 @@ worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/tea
 
 接口（均在既有 HTTP API 上）：`GET /api/options`（工作区、预设、模型候选）、`GET /api/teams[/id]` 增加 `managedBy`，团队增加 `description`，成员增加 `description/cwd/thinking`；创建、编辑、删除沿用 `POST/PATCH/DELETE /api/teams`。截图：`docs/screens/*.png`（`DISPATCH_SCREENSHOTS=1 ./scripts/test-dispatch.sh` 时用演示数据重拍，脚本 `scripts/screenshot_teams.py`，headless chrome）。
 
+## 调度员根据一句话起草小队（只起草，用户确认才创建）
+
+工具 `dispatch_draft_team`（name、description、project、members[…]、prompt）只生成**草稿**：存为 pending（`team-drafts.json`），在看板「智能体小队」页顶部显示确认卡，并把摘要作为工具结果返回，由调度员在聊天里转述。**不会创建任何东西**。
+
+- 草稿权限只能是默认（`write`）或更严（`readonly`）；请求 `auto` 会被收紧为 `write`（卡上标「权限已收紧」，并在 notes 里说明）。只有用户在卡上自己改才能放宽。
+- 工作区和成员 `cwd` 必须落在允许的工作区内（插件默认工作区、配置 `workspaces`、已有小队的 project，成员 cwd 也可在本小队 project 下），否则 `workspace-not-allowed` / `cwd-not-allowed`。
+- 确认 / 放弃只有用户能做：`POST /api/team-drafts/:id/confirm|reject`（卡片和纯 HTTP 不带 actor；带 actor 的会话得到 `user-only`，调度员没有对应工具）。确认可带 `team:{name,description,project,members:[{role,mode,writeGlobs}]}` 作为用户的修改。
+- 确认后创建小队并加入**起草它的调度员**的范围（遵守不重叠：撞别人范围返回 `scope-conflict`，不留下半成品小队，草稿保留），再唤醒该调度员去用它。
+- `GET /api/team-drafts?actor=…` 只返回该调度员自己的草稿；不带 actor（看板）看全部。
+
 ## 评测（`eval/`）
 
 - **每个评测任务各建一套团队** `<base>--<itemId>`（如 `team-core--mid-cancel`）：成员定义里 `cwd` = 该任务的一次性工作目录（成员创建时固定），调度员只被 `scope_add` 这套团队，所以看不到别的任务、也不能改目录；上一个调度员先 `dispatcher_offline` + `scope_remove`。打分时用 `base_team()` 去掉后缀再比对预期团队。简报只说「先 `dispatch_team_list` 再自己选 team/role」，成员带 `description`。
