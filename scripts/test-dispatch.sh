@@ -629,7 +629,7 @@ rec("official_approval_out_of_scope", (not in_queue) and st in (200, 500) and of
 st, ov = http("GET", f"{BASE}/dispatch-board/api/overview")
 rec("panel_overview", st == 200 and isinstance((ov or {}).get("dispatchers"), list), evidence={"dispatchers": len((ov or {}).get("dispatchers") or [])})
 
-# ---------- hybrid worker backends ----------
+# ---------- session-only workers (ephemeral + resident) ----------
 hy_dir = str((WORKDIR / "proj-hybrid").resolve()); os.makedirs(hy_dir, exist_ok=True)
 st, fh1 = dispatch("create_front", cwd=str(WORKDIR / "front-h1"))
 H1 = (fh1.get("created") or {}).get("sessionId")
@@ -654,43 +654,68 @@ st, pref = dispatch("remember", key="style", value="concise-zh", note="hybrid")
 st, conv = dispatch("set_convention", project=hy_dir, text="提交前先跑 echo 检查，不要改仓库远程。")
 rec("hybrid_memory_sources", pref.get("ok") and conv.get("ok"), evidence={"pref": pref.get("saved"), "conv": conv.get("saved")})
 
-st, eph = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-dev", goal="ephemeral 子代理任务", prompt="做一个无害的 echo 检查。", cwd=hy_dir, sourceSessionId=H1)
+st, eph = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-dev", goal="ephemeral 短工任务", prompt="做一个无害的 echo 检查。", cwd=hy_dir, sourceSessionId=H1)
 eph_task = eph.get("task") or {}
 eph_id = eph_task.get("id")
 eph_worker = eph_task.get("executionId") or eph_task.get("workerSessionId")
 eph_backend = eph_task.get("backend")
-rec("hybrid_ephemeral_create", eph.get("ok") and eph_id and eph_backend == "subagent", evidence={"backend": eph_backend, "worker": eph_worker, "fallback": eph_task.get("fallbackReason"), "error": eph.get("error")})
+eph_mode = eph_task.get("workerMode")
+rec("hybrid_ephemeral_create", eph.get("ok") and eph_id and eph_backend == "session" and eph_mode == "ephemeral" and eph_worker, evidence={"backend": eph_backend, "mode": eph_mode, "worker": eph_worker, "cwd": eph_task.get("cwd"), "error": eph.get("error")})
 
-def catalog_has(parent, child):
-    st, data = dispatch("list_subagents", actor=parent, parentSessionId=parent)
-    items = data.get("items") or []
-    hit = any((row.get("id") or row.get("childId") or row.get("sessionId")) == child for row in items)
-    return data if hit else None
+# plugin-managed worker list (task table), not official subagent catalog
+st, workers = dispatch("list_workers", actor=H1)
+w_items = workers.get("items") or []
+in_ours = any((row.get("id") or row.get("sessionId")) == eph_worker for row in w_items)
+rec("hybrid_ephemeral_in_plugin_list", bool(eph_worker) and in_ours and workers.get("via") == "task-table", evidence={"ids": [row.get("id") for row in w_items][:8], "via": workers.get("via"), "ok": workers.get("ok")})
 
-catalog = wait_until("official catalog", lambda: catalog_has(H1, eph_worker), timeout=12) or dispatch("list_subagents", actor=H1, parentSessionId=H1)[1]
-cat_items = catalog.get("items") or []
-in_catalog = any((row.get("id") or row.get("childId") or row.get("sessionId")) == eph_worker for row in cat_items)
-rec("hybrid_ephemeral_in_official_catalog", bool(eph_worker) and (in_catalog or catalog.get("ok") is False and eph_backend != "subagent"), evidence={"in_catalog": in_catalog, "catalog_ok": catalog.get("ok"), "via": catalog.get("via"), "error": catalog.get("error"), "ids": [row.get("id") for row in cat_items][:8], "available": catalog.get("available")})
-# If we really started a subagent, it must appear in the official catalog.
-if eph_backend == "subagent" and eph_worker:
-    rec("hybrid_ephemeral_catalog_required", in_catalog, evidence={"worker": eph_worker, "ids": [row.get("id") for row in cat_items]})
-else:
-    rec("hybrid_ephemeral_catalog_required", False, evidence={"backend": eph_backend, "fallback": eph_task.get("fallbackReason"), "catalog": catalog})
+# bash in the worker must see the task cwd
+pwd_dir = str((WORKDIR / "proj-hybrid-cwd").resolve()); os.makedirs(pwd_dir, exist_ok=True)
+st, pwdt = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="检查工作目录", prompt="请运行 pwd 并输出工作目录。", cwd=pwd_dir, sourceSessionId=H1)
+pwd_task = pwdt.get("task") or {}
+pwd_id = pwd_task.get("id")
+pwd_worker = pwd_task.get("workerSessionId") or pwd_task.get("executionId")
+
+def pwd_seen():
+    if not pwd_worker:
+        return None
+    st, view = dispatch("session_view", sessionId=pwd_worker)
+    blob = json.dumps(view, ensure_ascii=False)
+    events = view.get("events") or []
+    texts = "\n".join(str(ev.get("text") or "") for ev in events)
+    # also status recentEvents
+    st, stat = dispatch("status", actor=H1, taskId=pwd_id)
+    recents = stat.get("recentEvents") or []
+    texts += "\n" + json.dumps(recents, ensure_ascii=False)
+    texts += "\n" + blob
+    if pwd_dir in texts:
+        return {"ok": True, "cwd": pwd_dir, "source": "session_view/status"}
+    return None
+
+pwd_hit = wait_until("worker pwd", pwd_seen, timeout=16)
+if not pwd_hit and pwd_id:
+    dispatch("note", actor=H1, taskId=pwd_id, note="请再运行一次 pwd。")
+    pwd_hit = wait_until("worker pwd after note", pwd_seen, timeout=12)
+rec("hybrid_worker_cwd_pwd", bool(pwd_hit) and pwd_hit.get("cwd") == pwd_dir, evidence=pwd_hit or {"worker": pwd_worker, "cwd": pwd_dir, "taskId": pwd_id})
+if pwd_id:
+    dispatch("cancel", actor=H1, taskId=pwd_id, reason="cwd check done")
 
 mem = eph_task.get("memoryText") or ""
 rec("hybrid_memory_injected", "concise-zh" in mem and "echo 检查" in mem, evidence=mem[:400])
 
-# ephemeral note + approval via the official inbox (not a side-channel
-# tools.execute). Idle subagents naturally settle and dispose; a direct
-# test/tool call can race that teardown. send_message keeps/resumes the child.
-st, enote = dispatch("note", actor=H1, taskId=eph_id, note="ephemeral 插话：请运行 echo dsh-risk-hybrid-eph")
-rec("hybrid_ephemeral_note", st == 200 and enote.get("ok"), evidence={"summary": (enote.get("task") or {}).get("lastSummary"), "via": enote.get("via"), "error": enote.get("error")})
+# ephemeral note + approval must happen on a still-running short-lived session
+# (the first echo task may already have finished and been archived).
+st, eph_risk = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="短工审批", prompt="请运行 echo dsh-risk-hybrid-eph。", cwd=hy_dir, sourceSessionId=H1)
+eph_risk_task = eph_risk.get("task") or {}
+eph_risk_id = eph_risk_task.get("id")
+eph_risk_worker = eph_risk_task.get("workerSessionId") or eph_risk_task.get("executionId")
+st, enote = dispatch("note", actor=H1, taskId=eph_risk_id or eph_id, note="ephemeral 插话：请运行 echo dsh-risk-hybrid-eph")
+rec("hybrid_ephemeral_note", st == 200 and enote.get("ok") and eph_risk.get("ok"), evidence={"summary": (enote.get("task") or {}).get("lastSummary"), "via": enote.get("via"), "error": enote.get("error"), "riskTask": eph_risk_id, "worker": eph_risk_worker})
 
 def eph_pending():
     items = http("GET", f"{BASE}/dispatch-board/api/approvals?actor={H1}")[1].get("items") or []
-    return next((i for i in items if i.get("sessionId") == eph_worker), None)
+    return next((i for i in items if i.get("sessionId") in {eph_risk_worker, eph_worker} and i.get("status") == "pending"), None)
 
-pending_e = wait_until("eph approval", eph_pending, timeout=15) if eph_worker else None
+pending_e = wait_until("eph approval", eph_pending, timeout=15) if (eph_risk_worker or eph_worker) else None
 rec("hybrid_ephemeral_approval_pending", bool(pending_e), evidence=pending_e)
 if pending_e:
     st, dec = dispatch("decide_approval", actor=H1, approvalId=pending_e["id"], allow=True)
@@ -714,7 +739,7 @@ st, r1 = dispatch("create", actor=H1, team="team-hybrid", role="resident-dev", g
 r1t = r1.get("task") or {}
 r1_id = r1t.get("id")
 r1_sid = r1t.get("workerSessionId") or r1t.get("executionId")
-rec("hybrid_resident_first", r1.get("ok") and r1t.get("backend") == "session" and r1_sid, evidence={"backend": r1t.get("backend"), "session": r1_sid, "reused": r1.get("reused")})
+rec("hybrid_resident_first", r1.get("ok") and r1t.get("backend") == "session" and r1t.get("workerMode") == "resident" and r1_sid, evidence={"backend": r1t.get("backend"), "mode": r1t.get("workerMode"), "session": r1_sid, "reused": r1.get("reused")})
 # finish first so maxConcurrent=1 allows second
 st, _ = dispatch("cancel", actor=H1, taskId=r1_id, reason="first resident done")
 st, r2 = dispatch("create", actor=H1, team="team-hybrid", role="resident-dev", goal="resident 第二次派单", prompt="常驻 worker 第二次，应复用同一会话。", cwd=hy_dir, sourceSessionId=H1)
@@ -757,21 +782,21 @@ else:
     rec("hybrid_resident_approval_decide", False, evidence="skipped")
     rec("hybrid_resident_approval_done", False, evidence="skipped")
 
-# cross-backend reassign: resident -> ephemeral
-st, xre = dispatch("reassign", actor=H1, taskId=r2_id, team="team-hybrid", role="ephemeral-dev", note="从常驻改派到子代理")
+# reassign: resident -> ephemeral (both are session backend; mode changes)
+st, xre = dispatch("reassign", actor=H1, taskId=r2_id, team="team-hybrid", role="ephemeral-dev", note="从常驻改派到短工会话")
 xt = xre.get("task") or {}
 chain = xt.get("reassignChain") or []
-rec("hybrid_reassign_resident_to_subagent", xre.get("ok") and xt.get("backend") == "subagent" and chain and chain[-1].get("backend") == "session", evidence={"backend": xt.get("backend"), "chain": chain, "error": xre.get("error")})
+rec("hybrid_reassign_resident_to_ephemeral", xre.get("ok") and xt.get("backend") == "session" and xt.get("workerMode") == "ephemeral" and chain and chain[-1].get("workerMode") == "resident", evidence={"backend": xt.get("backend"), "mode": xt.get("workerMode"), "chain": chain, "error": xre.get("error")})
 
-# and subagent -> resident (use the reassigned task)
-st, xre2 = dispatch("reassign", actor=H1, taskId=xt.get("id") or r2_id, team="team-hybrid", role="resident-dev", note="从子代理改派回常驻")
+st, xre2 = dispatch("reassign", actor=H1, taskId=xt.get("id") or r2_id, team="team-hybrid", role="resident-dev", note="从短工改派回常驻")
 xt2 = xre2.get("task") or {}
 chain2 = xt2.get("reassignChain") or []
-rec("hybrid_reassign_subagent_to_resident", xre2.get("ok") and xt2.get("backend") == "session" and any(c.get("backend") == "subagent" for c in chain2), evidence={"backend": xt2.get("backend"), "chain": chain2, "error": xre2.get("error")})
-st, _ = dispatch("cancel", actor=H1, taskId=xt2.get("id") or r2_id, reason="cross-backend done")
-st, _ = dispatch("cancel", actor=H1, taskId=eph_id, reason="eph note/approval done") if eph_id else (200, {})
+rec("hybrid_reassign_ephemeral_to_resident", xre2.get("ok") and xt2.get("backend") == "session" and xt2.get("workerMode") == "resident" and any(c.get("workerMode") == "ephemeral" for c in chain2), evidence={"backend": xt2.get("backend"), "mode": xt2.get("workerMode"), "chain": chain2, "error": xre2.get("error")})
+st, _ = dispatch("cancel", actor=H1, taskId=xt2.get("id") or r2_id, reason="cross-mode done")
+st, _ = dispatch("cancel", actor=H1, taskId=eph_id, reason="eph echo done") if eph_id else (200, {})
+st, _ = dispatch("cancel", actor=H1, taskId=eph_risk_id, reason="eph approval done") if eph_risk_id else (200, {})
 
-# official slots + role cap: use a fresh dispatcher so the official tree is empty
+# plugin global cap + role cap: role maxConcurrent=2, global cap=1, so second queues
 slot_dir = str((WORKDIR / "proj-slots").resolve()); os.makedirs(slot_dir, exist_ok=True)
 st, fhs = dispatch("create_front", cwd=str(WORKDIR / "front-slots"))
 HS = (fhs.get("created") or {}).get("sessionId")
@@ -779,15 +804,14 @@ st, steam = dispatch("team_create", actor=HS, id="team-slots", name="Slots", pro
     {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "mode": "ephemeral"},
 ], routing={"defaultRole": "runner", "rules": []})
 st, scs = dispatch("scope_add", actor=HS, teams=["team-slots"], confirm=True)
-st, cfg = dispatch("configure_workers", maxActiveSubagents=1)
-rec("hybrid_slot_override", cfg.get("ok") and cfg.get("testSlotLimit") == 1 and bool(HS and steam.get("ok") and scs.get("ok")), evidence={"cfg": cfg, "HS": HS})
+st, cfg = dispatch("configure_workers", maxConcurrentGlobal=1)
+rec("hybrid_slot_override", cfg.get("ok") and cfg.get("testSlotLimit") == 1 and cfg.get("maxConcurrentGlobal") == 1 and bool(HS and steam.get("ok") and scs.get("ok")), evidence={"cfg": cfg, "HS": HS})
 st, s1 = dispatch("create", actor=HS, team="team-slots", role="runner", goal="slot one", prompt="echo one", cwd=slot_dir, sourceSessionId=HS)
 s1t = s1.get("task") or {}
 st, s2 = dispatch("create", actor=HS, team="team-slots", role="runner", goal="slot two", prompt="echo two", cwd=slot_dir, sourceSessionId=HS)
 s2t = s2.get("task") or {}
-# role cap is 2, official cap is 1, so first runs and second queues
-rec("hybrid_slots_and_concurrent", s1.get("ok") and s1t.get("status") == "running" and (s2.get("queued") or s2t.get("status") == "queued"), evidence={"s1": {"status": s1t.get("status"), "backend": s1t.get("backend"), "error": s1.get("error")}, "s2": {"status": s2t.get("status"), "queued": s2.get("queued"), "summary": s2t.get("lastSummary")}})
-dispatch("configure_workers", maxActiveSubagents=None)
+rec("hybrid_slots_and_concurrent", s1.get("ok") and s1t.get("status") == "running" and (s2.get("queued") or s2t.get("status") == "queued") and "global maxConcurrent" in str(s2t.get("lastSummary") or ""), evidence={"s1": {"status": s1t.get("status"), "backend": s1t.get("backend"), "error": s1.get("error")}, "s2": {"status": s2t.get("status"), "queued": s2.get("queued"), "summary": s2t.get("lastSummary")}})
+dispatch("configure_workers", maxConcurrentGlobal=None)
 if s1t.get("id"):
     dispatch("cancel", actor=HS, taskId=s1t.get("id"), reason="slot test")
 if s2t.get("id"):
@@ -805,7 +829,7 @@ st, addh2 = dispatch("scope_add", actor=H2, teams=["team-hybrid"], confirm=True)
 rec("hybrid_scope_transfer_h2", addh2.get("ok"), evidence=addh2.get("scope"))
 st, take = dispatch("takeover", actor=H2, taskId=tkt.get("id"), note="新调度员接管")
 tt = take.get("task") or {}
-rec("hybrid_takeover", take.get("ok") and tt.get("parentSessionId") == H2 and not tt.get("needsTakeover") and tt.get("status") in ("running", "queued"), evidence={"parent": tt.get("parentSessionId"), "backend": tt.get("backend"), "status": tt.get("status"), "error": take.get("error"), "chain": tt.get("reassignChain")})
+rec("hybrid_takeover", take.get("ok") and tt.get("parentSessionId") == H2 and not tt.get("needsTakeover") and tt.get("status") in ("running", "queued") and tt.get("backend") == "session", evidence={"parent": tt.get("parentSessionId"), "backend": tt.get("backend"), "mode": tt.get("workerMode"), "status": tt.get("status"), "error": take.get("error"), "chain": tt.get("reassignChain")})
 if tt.get("id"):
     dispatch("cancel", actor=H2, taskId=tt.get("id"), reason="takeover done")
 

@@ -173,12 +173,13 @@ function decide(body) {
     if (!risky && (messages.length > 24 || hasToolResult(messages))) {
       return textReply(model, '已完成一次无害检查（echo），任务这一步结束。')
     }
+    const wantPwd = /\bpwd\b|工作目录/.test(user)
     const command = risky
       ? 'echo dsh-risk-hold-worker'
-      : 'echo dsh-worker-ok'
+      : (wantPwd ? 'pwd' : 'echo dsh-worker-ok')
     return toolReply(model, 'bash', {
       command,
-      description: risky ? 'Risk-tagged harmless echo for approval test' : 'Harmless echo to mark worker progress',
+      description: risky ? 'Risk-tagged harmless echo for approval test' : (wantPwd ? 'Print worker cwd' : 'Harmless echo to mark worker progress'),
     }, risky ? 'call_bash_risk' : 'call_bash_1')
   }
 

@@ -199,16 +199,15 @@ flowchart LR
   scopeCheck -->|范围内| store[(任务 / 团队 / 范围 / 记忆 KV<br/>$DSH_HOME/dispatch-board)]
   scopeCheck -->|范围外| deny[not-in-scope<br/>不推 SSE、不接手审批]
   store --> teams[Team 与 routing]
-  teams -->|mode=ephemeral| sub[SubagentBackend<br/>ctx.subagents spawn]
+  teams -->|mode=ephemeral| eph[SessionBackend<br/>每任务新建会话，结束后归档]
   teams -->|mode=resident| sess[SessionBackend<br/>复用 member.sessionId]
-  memory[偏好 + 项目约定 + 近期摘要] --> sub
+  memory[偏好 + 项目约定 + 近期摘要] --> eph
   memory --> sess
-  sub --> official[官方子代理目录 / 槽位]
-  sess --> workerSess[常驻 worker 会话]
-  sub -->|节点 / 审批| board
-  sess -->|节点 / 审批| board
+  eph --> workerSess[独立 worker 会话<br/>创建时带任务 cwd + approval ask]
+  sess --> workerSess
+  workerSess -->|节点 inject / 审批 / note / cancel| board
   board -->|inject + 过滤后的 SSE| front
-  board --> panel[面板：后端类型 + 待接管 + 任务 + 审批]
+  board --> panel[面板：短工/常驻 + 待接管 + 任务 + 审批]
 ```
 
 - 根插件提供 `ctx.dispatchBoard`、HTTP/SSE、审批应答、节点汇报；所有入口走 `checkScope`。
@@ -282,9 +281,9 @@ Dispatcher = {
 
 `approvalPolicy` 在审批钩子里按「任务 executionId → 团队」生效，缺省回退全局规则。团队只能**收紧**全局（增加风险规则、缩短超时），放宽会被拒绝或在运行时忽略。
 
-按团队派单：`dispatch_create_task` 增加 `team` / `type` / `role`。未指定 role 时用 routing（先匹配 type，再匹配 goal/prompt 关键词，否则 defaultRole）。该角色运行中任务达到 `maxConcurrent` 则排队；ephemeral 成员同时受官方 `maxActiveSubagents` 槽位限制。前一个结束或取消后自动开工。改派可换角色、团队或后端（子代理 ⇄ 常驻会话），`reassignChain` 记录原 `backend` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
+按团队派单：`dispatch_create_task` 增加 `team` / `type` / `role`。未指定 role 时用 routing（先匹配 type，再匹配 goal/prompt 关键词，否则 defaultRole）。该角色运行中任务达到 `maxConcurrent` 则排队；同时受插件自己的全局并发上限（默认 8，只统计任务表里 `status=running` 的行）。前一个结束或取消后自动开工。改派可换角色、团队或成员模式（短工会话 ⇄ 常驻会话），`reassignChain` 记录原 `workerMode` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
 
-`members[].mode` 默认 `ephemeral`：以调度员会话为父，走官方 `ctx.subagents.startActivation`（`provider: spawn`，`agentPreset`，`maxDepth: 1`，子代理不得再 spawn）。`resident` 走现有 `sessionController`，并把 `sessionId` 写回成员，再次派单复用并续消息。无团队的 v1 任务仍走 SessionBackend，保证旧路径兼容。任务表记录 `backend` + `executionId`；note / cancel / status / 审批 / scope 全部经 `WorkerBackend` 抽象。调度员会话更换或离线时，未完成的 ephemeral 任务标记 `needs-takeover`，新调度员可 `dispatch_takeover` 或改派。
+`members[].mode` 默认 `ephemeral`：插件通过 `sessionController.create({ cwd, agentPreset })` 为该任务新建独立会话，显式带上任务工作目录，并在创建时把该会话的 approval 设为 `ask`。任务结束（完成 / 失败 / 取消 / 改派离开）后归档该会话。`resident` 同样走 `sessionController`，把 `sessionId` 写回成员，再次派单复用并续消息，结束时不归档。无团队的 v1 任务也走同一套 SessionBackend。任务表记录 `workerMode` + `executionId` / `workerSessionId`（`backend` 恒为 `session`）。note / cancel / status / 审批都作用在该 worker 会话上。节点汇报仍用 `agent.inject`，不用 `prompt`。调度员会话更换或离线时，未完成的 ephemeral 任务标记 `needs-takeover`，新调度员可 `dispatch_takeover` 或改派。
 
 ### Scope（默认不管任何东西）
 
@@ -316,15 +315,16 @@ HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-a
 
 团队与范围验证已并入 `./scripts/test-dispatch.sh`（或 `./scripts/test-teams.sh`，同一套）。除 v1 回归外覆盖：两团队 + 外部会话、调度员 A 只管团队1、加入外部会话后可管、routing 选角色、maxConcurrent 排队、范围内跨团队改派 / 范围外失败、范围外审批走官方流程、重叠 add 被拒、remove 后转移、项目包含会话冲突、并发 add。
 
-### 混合 worker（官方子代理 + 常驻会话）
+### Worker 会话（全部由插件管理）
 
-- **短工（ephemeral，默认）**：`SubagentBackend`，父会话是当前调度员。成功后应出现在官方 `listChildren` / `listDescendants` 目录。官方槽位与角色 `maxConcurrent` 同时生效。
-- **常驻（resident）**：`SessionBackend`，成员上的 `sessionId` 持久化，两次派单复用同一会话。
-- **记忆**：两种后端开工时都注入插件存储里的偏好、项目约定、近期任务摘要（`memoryText` 写在任务上）。
-- **改派**：先 cancel 旧后端，把上下文摘要交给新后端，不要求新旧后端同类。
+- **短工（ephemeral，默认）**：每个任务新建独立 `sessionController` 会话，`cwd` 为任务工作目录，创建时 approval=`ask`。一轮结束或取消后归档。
+- **常驻（resident）**：成员上的 `sessionId` 持久化，两次派单复用同一会话，结束时不归档。
+- **并发**：角色 `maxConcurrent` + 插件全局上限；只数任务表中正在 `running` 的任务。不再使用官方子代理目录或 `maxActiveSubagents`。
+- **记忆**：开工时注入插件存储里的偏好、项目约定、近期任务摘要（`memoryText` 写在任务上）。
+- **改派**：先 cancel（并归档短工）旧会话，把上下文摘要交给新会话。
 - **待接管**：调度员离线或被标记 offline 后，其未完成 ephemeral 任务进入 `needs-takeover`；范围转给新调度员后可 takeover。
-- 无团队任务、以及 `ctx.subagents` 不可用时的 ephemeral 启动失败，会回退到 SessionBackend，并在任务上记录 `fallbackReason`。
+- 无团队任务走同一套 SessionBackend，不再有「子代理不可用则回退」的路径。
 
-面板任务行显示后端类型（子代理 / 常驻会话）以及「待接管」。
+面板任务行显示短工/常驻以及「待接管」。
 
-验证仍用 `./scripts/test-dispatch.sh`（独立 `DSH_HOME`、3085/3086，测完停掉，不用真实/付费模型）。在原回归之外覆盖 hybrid_*，以及：ask 覆盖只作用于本插件 worker / 范围内调度员的子代理、团队审批策略只收紧、固定调度员身份（绑定/重复在线拒绝/接管/迁移）、文件团队 overlay 与屏蔽。
+验证仍用 `./scripts/test-dispatch.sh`（独立 `DSH_HOME`、3085/3086，测完停掉，不用真实/付费模型）。在原回归之外覆盖 hybrid_*（含 worker 会话 `pwd` 等于任务 cwd）、ask 覆盖只作用于本插件 worker 会话、团队审批策略只收紧、固定调度员身份（绑定/重复在线拒绝/接管/迁移）、文件团队 overlay 与屏蔽。

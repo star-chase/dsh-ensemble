@@ -105,6 +105,8 @@ def usd_cost(usage):
 def merge_usage(rows):
     acc = {"inputTokens": 0, "uncachedInputTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "events": 0}
     for row in rows or []:
+        if not isinstance(row, dict):
+            continue
         inp = int(row.get("inputTokens") or row.get("prompt_tokens") or 0)
         hit = int(row.get("cacheReadTokens") or row.get("prompt_cache_hit_tokens") or 0)
         miss = int(row.get("uncachedInputTokens") or row.get("prompt_cache_miss_tokens") or max(0, inp - hit))
@@ -119,22 +121,40 @@ def merge_usage(rows):
     return acc
 
 
-def collect_usage(session_ids, since=None):
+def collect_usage(session_ids, since=None, dispatcher_id=None):
+    """Sum token usage from every session, including archived workers via session_view inspect."""
     rows = []
     turns = 0
     views = []
+    dispatcher_rows = []
+    worker_rows = []
+    seen = set()
     for sid in [s for s in session_ids if s]:
+        if sid in seen:
+            continue
+        seen.add(sid)
         marker = (since or {}).get(sid, 0)
         st, data = dispatch("session_view", sessionId=sid, since=marker)
         if st != 200 or not data.get("ok"):
+            views.append({"sessionId": sid, "ok": False, "status": st, "error": (data or {}).get("error")})
             continue
-        views.append({"sessionId": sid, "seq": data.get("seq"), "turns": data.get("turns")})
+        role = "dispatcher" if dispatcher_id and sid == dispatcher_id else "worker"
+        views.append({
+            "sessionId": sid,
+            "role": role,
+            "seq": data.get("seq"),
+            "turns": data.get("turns"),
+            "source": data.get("source") or "live",
+        })
         turns += int(data.get("turns") or 0)
         for item in data.get("usage") or []:
             rows.append(item)
+            (dispatcher_rows if role == "dispatcher" else worker_rows).append(item)
     usage = merge_usage(rows)
     usage["sessions"] = views
     usage["turns_reported"] = turns
+    usage["dispatcher"] = merge_usage(dispatcher_rows)
+    usage["workers"] = merge_usage(worker_rows)
     return usage
 
 
@@ -287,7 +307,9 @@ def write_report(payload):
         f"- Scripted interrupt correct: {payload['aggregates']['interrupt_ok']}/{payload['aggregates']['interrupt_n']}",
         f"- Approvals auto-decided: {payload['aggregates']['approvals']} (denied {payload['aggregates']['approvals_denied']})",
         f"- Tokens: input {payload['aggregates']['inputTokens']}, cache hit {payload['aggregates']['cacheReadTokens']}, output {payload['aggregates']['outputTokens']}",
-        f"- Cost: ${payload['aggregates']['usd']:.4f} (CNY {payload['aggregates']['cny']:.3f})" + (" — STOPPED at cap" if payload.get("stopped") else ""),
+        f"- Cost (dispatcher+workers, peak list prices): ${payload['aggregates']['usd']:.4f} (CNY {payload['aggregates']['cny']:.3f})"
+        + f" — dispatcher ${payload['aggregates'].get('dispatcher_usd', 0):.4f}, workers ${payload['aggregates'].get('workers_usd', 0):.4f}"
+        + (" — STOPPED at cap" if payload.get("stopped") else ""),
         f"- Wall time: {payload['aggregates']['wall_s']:.1f}s",
         "",
         "## Per-task",
@@ -548,7 +570,7 @@ def main():
 
             sessions = [actor, (task or {}).get("workerSessionId"), (task or {}).get("executionId")]
             since = {actor: seq0}
-            usage = collect_usage(sessions, since=since)
+            usage = collect_usage(sessions, since=since, dispatcher_id=actor)
             cumulative = merge_usage([
                 cumulative,
                 usage,
@@ -635,6 +657,8 @@ def main():
     result["approvals"] = watcher.items
     usages = [t.get("usage") for t in result["tasks"]]
     tot = merge_usage(usages)
+    disp = merge_usage([(u or {}).get("dispatcher") for u in usages])
+    work = merge_usage([(u or {}).get("workers") for u in usages])
     n = len(result["tasks"])
     scored = [t for t in result["tasks"] if t.get("got_team") or t.get("routing_ok") is not None]
     result["aggregates"] = {
@@ -657,8 +681,15 @@ def main():
         "outputTokens": tot.get("outputTokens", 0),
         "usd": tot.get("usd", 0),
         "cny": tot.get("cny", 0),
+        "dispatcher_usd": disp.get("usd", 0),
+        "dispatcher_cny": disp.get("cny", 0),
+        "workers_usd": work.get("usd", 0),
+        "workers_cny": work.get("cny", 0),
+        "dispatcher_tokens": {k: disp.get(k, 0) for k in ("inputTokens", "uncachedInputTokens", "cacheReadTokens", "outputTokens")},
+        "workers_tokens": {k: work.get(k, 0) for k in ("inputTokens", "uncachedInputTokens", "cacheReadTokens", "outputTokens")},
         "wall_s": round(time.time() - started, 2),
     }
+    result["cost_parts"] = {"dispatcher": disp, "workers": work, "total": tot}
     suggestions = []
     if any(not t.get("routing_ok") for t in result["tasks"]):
         suggestions.append("在调度员 persona 里明确要求：一句话任务必须带 team，并优先用 type/关键词走 routing，而不是默认角色硬猜。")
