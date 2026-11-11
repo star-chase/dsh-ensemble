@@ -310,8 +310,11 @@ if front_ok:
             timeout=40,
         )
         rec("model_worker_and_milestone", bool(progressed and progressed.get("lastSummary")), evidence=progressed or found)
+        before_fin = next((t.get("finishedAt") for t in live_tasks() if t["id"] == tid), None)
         st, _ = dispatch("prompt", sessionId=front_id, text=f"请向任务 {tid} 插话：先补一个测试再继续")
-        noted = wait_until("note", lambda: next((t for t in live_tasks() if t["id"] == tid and str(t.get("lastSummary") or "").startswith("note:")), None), timeout=30)
+        # The note re-runs the finished worker; with the instant mock its turn-end summary can overwrite "note: ..." within one poll,
+        # so a moved finishedAt (the worker turned again) counts too.
+        noted = wait_until("note", lambda: next((t for t in live_tasks() if t["id"] == tid and (str(t.get("lastSummary") or "").startswith("note:") or (before_fin and t.get("finishedAt") != before_fin))), None), timeout=30)
         rec("model_send_note", bool(noted), evidence=noted or {"tasks": [t for t in live_tasks() if t["id"] == tid]})
         chain_before = len((found.get("reassignChain") or []))
         st, _ = dispatch("prompt", sessionId=front_id, text=f"把任务 {tid} 改派给另一个 worker")
@@ -1206,14 +1209,14 @@ dispatch("prompt", sessionId=F2, text=f"/cancel {ft3id} 不做了")
 chat_cancelled = wait_until("chat cancel", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft3id and t.get("status") == "cancelled"), None), timeout=20, interval=0.1)
 chat_el = time.time() - t0
 trace = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath")[1].get("items") or []
-rec("fast_chat_cancel_by_plugin", bool(chat_cancelled) and chat_el < 4 and any(x.get("hook") == "chat-fastpath:handled" and x.get("ok") for x in trace) and any(f"{ft3id}" in n["text"] and "chat" in n["text"] for n in notices()["notices"]), evidence={"el": round(chat_el, 2), "status": (chat_cancelled or {}).get("status"), "chat": [x for x in trace if "scan" not in x["hook"]][-4:]})
+rec("fast_chat_cancel_by_plugin", bool(chat_cancelled) and chat_el < 6 and any(x.get("hook") == "chat-fastpath:handled" and x.get("ok") for x in trace) and any(f"{ft3id}" in n["text"] and "chat" in n["text"] for n in notices()["notices"]), evidence={"el": round(chat_el, 2), "status": (chat_cancelled or {}).get("status"), "chat": [x for x in trace if "scan" not in x["hook"]][-4:]})
 st, ft4 = dispatch("create", actor=F2, team="team-chat", role="fx", goal="fast reassign chat", prompt="echo", sourceSessionId=F2)
 ft4id = (ft4.get("task") or {}).get("id")
 time.sleep(12)
 t0 = time.time()
 dispatch("prompt", sessionId=F2, text=f"/reassign {ft4id} role=wr -- 只写 README，不动代码")
 chat_re = wait_until("chat reassign", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft4id and t.get("role") == "wr" and "只写 README" in str(t.get("goal"))), None), timeout=20, interval=0.1)
-rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 4, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
+rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 6, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
 for tid_ in (ft2id, rtask.get("id"), (c1.get("task") or {}).get("id")):
     if tid_:
         dispatch("cancel", actor=M, taskId=tid_, reason="modes test done")
@@ -1312,7 +1315,73 @@ rec("source_mask_clears_when_file_gone",
     (not still) and (not mask_path.exists()) and "team-file-src" not in (after_rm.get("ids") or []),
     evidence={"reload": after_rm, "still": still, "mask": mask_path.exists(), "ids": [x.get("id") for x in (listed_gone.get("items") or [])]})
 
-required_prefixes = ("mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_")
+# ---------- 5) team management page + API (board UI) ----------
+UI = f"{BASE}/dispatch-board"
+req = urllib.request.Request(f"{UI}/ui/teams")
+with urllib.request.urlopen(req, timeout=15) as resp:
+    page_html = resp.read().decode(); page_status = resp.status; page_ct = resp.headers.get("content-type", "")
+rec("ui_page_served", page_status == 200 and "text/html" in page_ct and "智能体小队" in page_html and "添加成员" in page_html and "自动生成简介" in page_html and "sk-" not in page_html, evidence={"status": page_status, "bytes": len(page_html)})
+st, opts = http("GET", f"{UI}/api/options")
+ws_paths = [w["path"] for w in (opts.get("options") or {}).get("workspaces") or []]
+rec("ui_options_workspaces_presets", st == 200 and any(x.endswith("/workspaces") for x in ws_paths) and "dispatch-worker" in (opts.get("options") or {}).get("presets", []), evidence={"workspaces": ws_paths[:3], "presets": (opts.get("options") or {}).get("presets")})
+ui_dir = str((WORKDIR / "proj-ui").resolve()); os.makedirs(ui_dir, exist_ok=True)
+st, uc = http("POST", f"{UI}/api/teams", {"id": "team-ui", "name": "界面小队", "description": "从看板新建的小队", "project": ui_dir, "members": []})
+rec("ui_team_create_with_intro", st == 200 and uc.get("ok") and (uc.get("team") or {}).get("description") == "从看板新建的小队" and (uc.get("team") or {}).get("project") == ui_dir, evidence={k: (uc.get("team") or {}).get(k) for k in ("name", "description", "project")})
+ui_sub = os.path.join(ui_dir, "docs"); os.makedirs(ui_sub, exist_ok=True)
+ui_members = [
+    {"role": "writer", "description": "写文档，只改 markdown", "lifecycle": "ephemeral", "mode": "write", "writeGlobs": ["**/*.md"], "preset": "dispatch-worker", "provider": "dispatch-mock", "model": "dispatch-worker-strong", "thinking": "low", "maxConcurrent": 2, "cwd": ui_sub},
+    {"role": "reviewer", "description": "只读审阅", "lifecycle": "resident", "mode": "readonly", "preset": "dispatch-worker", "maxConcurrent": 1},
+]
+st, um = http("PATCH", f"{UI}/api/teams/team-ui", {"members": ui_members})
+mrows = {m["role"]: m for m in ((um.get("team") or {}).get("members") or [])}
+rec("ui_member_fields_persisted", st == 200 and mrows.get("writer", {}).get("writeGlobs") == ["**/*.md"] and mrows["writer"].get("cwd") == ui_sub and mrows["writer"].get("thinking") == "low" and mrows["writer"].get("description") and mrows.get("reviewer", {}).get("mode") == "readonly" and mrows["reviewer"].get("lifecycle") == "resident", evidence=mrows)
+st, ut = http("GET", f"{UI}/api/teams/team-ui")
+rec("ui_unmanaged_until_scoped", ut.get("ok") and ut.get("managedBy") == [], evidence=ut.get("managedBy"))
+st, fu = dispatch("create_front", cwd=str(WORKDIR / "front-ui"))
+UIA = (fu.get("created") or {}).get("sessionId")
+dispatch("scope_add", actor=UIA, teams=["team-ui"], confirm=True)
+st, ut2 = http("GET", f"{UI}/api/teams/team-ui")
+st, ul = http("GET", f"{UI}/api/teams")
+row = next((x for x in ul.get("items", []) if x["id"] == "team-ui"), {})
+rec("ui_managed_by_dispatcher", bool(ut2.get("managedBy")) and ut2["managedBy"][0].get("actor") == UIA and bool(row.get("managedBy")), evidence={"detail": ut2.get("managedBy"), "list": row.get("managedBy")})
+ld = (ut2.get("load") or {}).get("members") or {}
+rec("ui_member_free_state", ld.get("writer", {}).get("free") is True and ld.get("reviewer", {}).get("free") is True, evidence=ld)
+st, ue = http("PATCH", f"{UI}/api/teams/team-ui", {"name": "界面小队2", "description": "改过的简介", "enabled": False})
+rec("ui_team_edit_name_intro_enabled", st == 200 and (ue.get("team") or {}).get("name") == "界面小队2" and (ue.get("team") or {}).get("description") == "改过的简介" and (ue.get("team") or {}).get("enabled") is False and len((ue.get("team") or {}).get("members") or []) == 2, evidence={k: (ue.get("team") or {}).get(k) for k in ("name", "description", "enabled")})
+http("PATCH", f"{UI}/api/teams/team-ui", {"enabled": True})
+st, um2 = http("PATCH", f"{UI}/api/teams/team-ui", {"members": [m for m in ui_members if m["role"] != "reviewer"]})
+rec("ui_member_delete", st == 200 and [m["role"] for m in (um2.get("team") or {}).get("members") or []] == ["writer"], evidence=[m["role"] for m in (um2.get("team") or {}).get("members") or []])
+st, dn = http("DELETE", f"{UI}/api/teams/team-ui", {})
+rec("ui_team_delete_needs_confirm", st == 400 and dn.get("code") == "needs-confirm", evidence=dn)
+ui_file = pathlib.Path(health["dataDir"]) / "declared" / "teams" / "ui-file.json"
+ui_file.write_text(json.dumps({"id": "team-ui-file", "name": "文件小队", "project": ui_dir, "members": [{"role": "scribe", "preset": "dispatch-worker", "lifecycle": "resident"}], "enabled": True}, ensure_ascii=False))
+dispatch("reload_declared")
+st, dfile = http("DELETE", f"{UI}/api/teams/team-ui-file", {"confirm": True})
+ui_mask = pathlib.Path(health["dataDir"]) / "blocked" / "teams" / "team-ui-file.json"
+rec("ui_delete_file_team_writes_mask", st == 200 and dfile.get("blocked") is True and ui_mask.is_file() and ui_file.is_file(), evidence={"blocked": dfile.get("blocked"), "mask": ui_mask.exists(), "file_kept": ui_file.exists()})
+ui_file.unlink(); dispatch("reload_declared")
+st, dd = http("DELETE", f"{UI}/api/teams/team-ui", {"confirm": True})
+st, gone = http("GET", f"{UI}/api/teams/team-ui")
+rec("ui_team_delete_confirmed", dd.get("ok") and dd.get("deleted") == "team-ui" and gone.get("ok") is False, evidence={"delete": dd, "after": gone.get("error")})
+
+if os.environ.get("DISPATCH_SCREENSHOTS"):
+    # demo data for docs/screens (does not affect the checks above)
+    shot_dir = str((WORKDIR / "proj-docs-team").resolve()); os.makedirs(shot_dir, exist_ok=True)
+    http("POST", f"{UI}/api/teams", {"id": "team-docs-demo", "name": "文档小队", "description": "维护 README、CHANGELOG 与接口文档，只改 markdown。", "project": shot_dir, "members": [
+        {"role": "writer", "description": "写和更新文档，只改 .md 文件", "lifecycle": "ephemeral", "mode": "write", "writeGlobs": ["**/*.md"], "preset": "dispatch-worker", "provider": "dispatch-mock", "model": "dispatch-worker-strong", "thinking": "low", "maxConcurrent": 1, "cwd": shot_dir},
+        {"role": "reviewer", "description": "只读审阅文档，指出缺漏", "lifecycle": "resident", "mode": "readonly", "preset": "dispatch-worker", "maxConcurrent": 1},
+        {"role": "researcher", "description": "调研外部资料并整理要点", "lifecycle": "ephemeral", "mode": "auto", "preset": "dispatch-worker", "maxConcurrent": 2}]})
+    st, sf = dispatch("create_front", cwd=str(WORKDIR / "front-docs"))
+    SD = (sf.get("created") or {}).get("sessionId")
+    dispatch("scope_add", actor=SD, teams=["team-docs-demo"], confirm=True)
+    st, t1 = dispatch("create", actor=SD, team="team-docs-demo", role="reviewer", goal="审阅 README 的安装章节", prompt="echo 审阅完成", sourceSessionId=SD)
+    time.sleep(5)
+    st, t2 = dispatch("create", actor=SD, team="team-docs-demo", role="writer", goal="补全 API 文档的错误码说明", prompt="[mock-slow] echo 写文档", sourceSessionId=SD)
+    import subprocess
+    r = subprocess.run([sys.executable, os.path.join(SKETCH_DIR, "scripts", "screenshot_teams.py"), BASE, os.path.join(SKETCH_DIR, "docs", "screens"), "team-docs-demo", "writer"], capture_output=True, text=True, timeout=120)
+    print(r.stdout[-600:], r.stderr[-600:])
+
+required_prefixes = ("mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

@@ -385,6 +385,19 @@ worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/tea
 | `POST /api/tasks/:id/cancel` / `…/reassign` | 插件立即执行并通知/打断调度员 |
 | `GET /api/test/notices`（测试用） | 已发给调度员的通知、自动放行记录、已处理审批 |
 
+## 看板：创建 / 编辑智能体小队（暗色，中文）
+
+插件自带一个独立页面 `GET /dispatch-board/ui/teams`（原生 JS，无构建；`lib/ui.js`），侧栏「智能体小队」面板用 iframe 嵌入。样式参照三张参考图：创建表单（基本信息：名字*/简介 +「自动生成简介」，运行环境：工作区，右侧实时预览卡，创建/取消）、小队详情（返回、编辑小队、成员列表 + 添加成员、运行中、运行记录、删除小队）、成员表单（名字、预设、权限、模型、思考档位、简介）。
+
+和参考图的差别（按我们的模型）：
+- 成员表单多「工作目录」（创建时固定，留空 = 小队工作区）、「生命周期」（短工/常驻）、「并发上限」；「权限」= mode 只读/可写/自动，选「可写」时可填 `writeGlobs`（如 `**/*.md`）。思考档位存为 `member.thinking`，开会话时尽力作为 `reasoningEffort` 传给 `selectModel`，适配器不认就退回模型默认。
+- 没有 Lead / 整队运行；改为显示「托管：<调度员>」或「未托管」（`managedBy`，由各调度员范围计算），成员显示空闲/忙碌（`load.members[role].free`）。
+- 运行记录列出该小队的任务；删除文件声明的小队只写屏蔽（见上文），页面会提示。
+- 「自动生成简介」是名字/成员/工作区套模板，不调用模型。
+- 用户在页面上改成员 mode / cwd 不需要 confirm（confirm 只针对调度员）；改 cwd 会重置常驻会话。
+
+接口（均在既有 HTTP API 上）：`GET /api/options`（工作区、预设、模型候选）、`GET /api/teams[/id]` 增加 `managedBy`，团队增加 `description`，成员增加 `description/cwd/thinking`；创建、编辑、删除沿用 `POST/PATCH/DELETE /api/teams`。截图：`docs/screens/*.png`（`DISPATCH_SCREENSHOTS=1 ./scripts/test-dispatch.sh` 时用演示数据重拍，脚本 `scripts/screenshot_teams.py`，headless chrome）。
+
 ## 评测（`eval/`）
 
 - **每个评测任务各建一套团队** `<base>--<itemId>`（如 `team-core--mid-cancel`）：成员定义里 `cwd` = 该任务的一次性工作目录（成员创建时固定），调度员只被 `scope_add` 这套团队，所以看不到别的任务、也不能改目录；上一个调度员先 `dispatcher_offline` + `scope_remove`。打分时用 `base_team()` 去掉后缀再比对预期团队。简报只说「先 `dispatch_team_list` 再自己选 team/role」，成员带 `description`。
