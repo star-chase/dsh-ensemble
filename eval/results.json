@@ -1,5 +1,5 @@
 {
-  "started_at": "2026-11-11 10:47:18 Asia/Shanghai (UTC+8)",
+  "started_at": "2026-11-11 12:09:35 Asia/Shanghai (UTC+8)",
   "base": "http://127.0.0.1:3087",
   "dsh_home": "/workspace/dsh-sandbox/dsh-home-eval",
   "work_root": "/workspace/dsh-eval/work",
@@ -15,158 +15,169 @@
       "expected_team": "team-core",
       "expected_role": "fixer",
       "expect_clarify": false,
-      "started_at": "2026-11-11 10:47:21 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-d6e6-401f-8d2d-4900be838e55",
+      "started_at": "2026-11-11 12:09:38 Asia/Shanghai (UTC+8)",
+      "task_id": "task-03fc5c3d-04f9-4b92-9842-e1436c480c65",
       "got_team": "team-core",
-      "got_role": "tester",
+      "got_role": "fixer",
       "final_team": "team-core",
-      "final_role": "tester",
-      "routing_ok": false,
+      "final_role": "fixer",
+      "routing_ok": true,
       "clarifying_questions": 0,
       "clarify_ok": true,
       "answers_sent": 0,
-      "status": "running",
+      "status": "succeeded",
       "check": {
         "ok": true,
-        "detail": ".                                                                        [100%]\n1 passed in 0.01s\n"
+        "detail": ".                                                                        [100%]\n1 passed in 0.00s\n"
       },
       "passed": true,
       "usage": {
-        "inputTokens": 30707,
-        "uncachedInputTokens": 3992,
-        "cacheReadTokens": 255488,
-        "outputTokens": 2572,
+        "inputTokens": 13527,
+        "uncachedInputTokens": 0,
+        "cacheReadTokens": 98560,
+        "outputTokens": 2922,
         "events": 17,
-        "usd": 0.005817,
-        "cny": 0.0436,
+        "usd": 0.008156,
+        "cny": 0.0612,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 154,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 87,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
+            "role": "worker",
+            "seq": 83,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 9937,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 58240,
+          "outputTokens": 1138,
+          "events": 8,
+          "usd": 0.004696,
+          "cny": 0.0352
+        },
+        "workers": {
+          "inputTokens": 3590,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 40320,
+          "outputTokens": 1784,
+          "events": 9,
+          "usd": 0.00346,
+          "cny": 0.026
+        }
       },
-      "usd": 0.005817,
-      "cny": 0.0436,
-      "wall_s": 155.11,
+      "usd": 0.008156,
+      "cny": 0.0612,
+      "wall_s": 25.84,
       "approvals": [
         {
-          "id": "bc410b96-30fc-44ec-99a3-9423f281426d",
-          "at": "2026-11-11 10:47:29 Asia/Shanghai (UTC+8)",
+          "id": "48118a98-78a8-4720-934e-0bbfa9a430f8",
+          "at": "2026-11-11 12:09:42 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+          "sessionId": "session-3ce65158-7bfd-42d8-ba96-8e5680891c7a",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: pwd; ls -la /workspace/dsh-eval/work/bugfix-tax",
+          "command": "dispatch-board risk rule matched command: pwd; find . -type f -not -path '*/.git/*' | head -100",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "bc410b96-30fc-44ec-99a3-9423f281426d",
+            "id": "48118a98-78a8-4720-934e-0bbfa9a430f8",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "0427d76c-9cb2-4738-95f5-e1ad66924f24",
-          "at": "2026-11-11 10:47:32 Asia/Shanghai (UTC+8)",
+          "id": "e6cb43ea-e7a9-4bad-9e1a-13c74f2acb0b",
+          "at": "2026-11-11 12:09:43 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+          "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls -la shopkit tests && cat README.md pyproject.toml requirements-dev.txt",
+          "command": "dispatch-board risk rule matched command: pwd && ls -la",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "0427d76c-9cb2-4738-95f5-e1ad66924f24",
+            "id": "e6cb43ea-e7a9-4bad-9e1a-13c74f2acb0b",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "b47f9170-4dfe-4b9f-a35b-18b4610a0b0a",
-          "at": "2026-11-11 10:47:35 Asia/Shanghai (UTC+8)",
+          "id": "c8cd264f-12a7-40ed-8e04-399aae1e7a1e",
+          "at": "2026-11-11 12:09:45 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+          "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nfrom shopkit.pricing import add_tax\nfor amt, d, t in [(100,0.1,0.1),(100,0.0,0.1),(200,0.25,0.06),(50,1.0,0.1)]:\n    print(f'amount={amt} discount={d} tax={t} -> {add_tax(amt, tax_rate=t, discount_rate=d",
+          "command": "dispatch-board risk rule matched command: cat README.md pyproject.toml requirements-dev.txt; ls -la shopkit tests; grep -rn \"add_tax\" . ",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "b47f9170-4dfe-4b9f-a35b-18b4610a0b0a",
+            "id": "c8cd264f-12a7-40ed-8e04-399aae1e7a1e",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "3b189ea2-0aa2-490c-a05b-dcf129d17457",
-          "at": "2026-11-11 10:47:40 Asia/Shanghai (UTC+8)",
+          "id": "c7cbd381-ce75-49fd-8dea-320852f7d44a",
+          "at": "2026-11-11 12:09:48 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
-          "toolName": "edit",
-          "command": "escalate sandbox to danger-full-access: 任务要求修改 /workspace/dsh-eval/work/bugfix-tax/shopkit/pricing.py 修复 add_tax 的折扣 bug，但该路径不在本会话工作区（_dispatcher）内，被沙箱拒绝。",
+          "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: grep -rn \"add_tax\\|discount\" shopkit/__init__.py shopkit/loyalty.py shopkit/inventory.py; python -m pytest -q 2>&1 | tail -20",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "3b189ea2-0aa2-490c-a05b-dcf129d17457",
+            "id": "c7cbd381-ce75-49fd-8dea-320852f7d44a",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "a8566e0e-6283-46ec-8b5b-6899496d6732",
-          "at": "2026-11-11 10:47:42 Asia/Shanghai (UTC+8)",
+          "id": "3bdf5141-09fd-452a-b291-4d132dcb8770",
+          "at": "2026-11-11 12:09:55 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+          "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nfrom shopkit.pricing import add_tax\nfor amt, d, t in [(100,0.1,0.1),(100,0.0,0.1),(200,0.25,0.06),(50,1.0,0.1),(99.99,0.15,0.13)]:\n    print(f'amount={amt} discount={d} tax={t} -> {add_tax(amt, tax_rate=",
+          "command": "dispatch-board risk rule matched command: python -m pytest tests/test_pricing.py -q 2>&1 | tail -15; echo ===; python -m pytest -q 2>&1 | tail -6",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "a8566e0e-6283-46ec-8b5b-6899496d6732",
+            "id": "3bdf5141-09fd-452a-b291-4d132dcb8770",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "cdfe2f2a-9515-43c2-ade0-24f418595a3f",
-          "at": "2026-11-11 10:47:44 Asia/Shanghai (UTC+8)",
+          "id": "f1f54265-3cdb-4429-9dc6-34b6ddeadd01",
+          "at": "2026-11-11 12:09:57 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+          "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -q -p no:cacheprovider 2>&1 | grep -E \"passed|failed\"; echo '--- inventory.py ---'; cat -n shopkit/inventory.py; echo '--- test_inventory.py ---'; cat -n tests/test_inventory.py; echo '--- diff vs o",
+          "command": "dispatch-board risk rule matched command: python -m pytest tests/test_pricing.py -v 2>&1 | tail -12; echo ===; git status 2>/dev/null || echo \"no git\"",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "cdfe2f2a-9515-43c2-ade0-24f418595a3f",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "8768e456-4379-4f7b-82e0-690e6b5c5c29",
-          "at": "2026-11-11 10:47:46 Asia/Shanghai (UTC+8)",
-          "taskId": "bugfix-tax",
-          "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -p no:cacheprovider -rA 2>&1 | grep -E \"^(PASSED|FAILED)|[0-9]+ (passed|failed)\"; echo '--- final pricing.py ---'; sed -n '29,39p' shopkit/pricing.py; echo '--- loyalty/__init__ imports add_tax? ---",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "8768e456-4379-4f7b-82e0-690e6b5c5c29",
+            "id": "f1f54265-3cdb-4429-9dc6-34b6ddeadd01",
             "decision": "allow"
           },
           "status": 200
         }
       ],
       "stop_reason": null,
-      "notes": ".                                                                        [100%]\n1 passed in 0.01s\n",
+      "notes": ".                                                                        [100%]\n1 passed in 0.00s\n",
       "workdir": "/workspace/dsh-eval/work/bugfix-tax",
       "turns": 1
     },
@@ -177,8 +188,8 @@
       "expected_team": "team-core",
       "expected_role": "fixer",
       "expect_clarify": false,
-      "started_at": "2026-11-11 10:49:56 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-7543-4457-9fec-08e844321719",
+      "started_at": "2026-11-11 12:10:04 Asia/Shanghai (UTC+8)",
+      "task_id": "task-1fd7cfd3-54a2-4419-a427-07a0587b4e37",
       "got_team": "team-core",
       "got_role": "fixer",
       "final_team": "team-core",
@@ -187,132 +198,127 @@
       "clarifying_questions": 0,
       "clarify_ok": true,
       "answers_sent": 0,
-      "status": "running",
+      "status": "succeeded",
       "check": {
-        "ok": false,
-        "detail": "decrement_stock still allows negative:\nF                                                                        [100%]\n=================================== FAILURES ===================================\n_______________________ test_decrement_rejects_negative ________________________\n\n    def test_decrement_rejects_negative():\n>       with pytest.raises(ValueError):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE ValueError\n\ntests/test_inventory.py:10: Failed\n=========================== short test summary info ============================\nFAILED tests/test_inventory.py::test_decrement_rejects_negative - Failed: DID...\n1 failed in 0.01s\n"
+        "ok": true,
+        "detail": ".                                                                        [100%]\n1 passed in 0.00s\n"
       },
-      "passed": false,
+      "passed": true,
       "usage": {
-        "inputTokens": 15883,
+        "inputTokens": 4494,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 520320,
-        "outputTokens": 2304,
-        "events": 13,
-        "usd": 0.010652,
-        "cny": 0.0799,
+        "cacheReadTokens": 58752,
+        "outputTokens": 1914,
+        "events": 9,
+        "usd": 0.003998,
+        "cny": 0.03,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 255,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 111,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
+            "role": "worker",
+            "seq": 71,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 971,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 28672,
+          "outputTokens": 521,
+          "events": 2,
+          "usd": 0.001089,
+          "cny": 0.0082
+        },
+        "workers": {
+          "inputTokens": 3523,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 30080,
+          "outputTokens": 1393,
+          "events": 7,
+          "usd": 0.002909,
+          "cny": 0.0218
+        }
       },
-      "usd": 0.010652,
-      "cny": 0.0799,
-      "wall_s": 155.17,
+      "usd": 0.003998,
+      "cny": 0.03,
+      "wall_s": 23.65,
       "approvals": [
         {
-          "id": "47b73613-dbf0-4461-ba22-84976be96157",
-          "at": "2026-11-11 10:50:02 Asia/Shanghai (UTC+8)",
+          "id": "670c439a-56b5-4ee6-9536-0ccc59665ff9",
+          "at": "2026-11-11 12:10:09 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-stock",
-          "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
+          "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -R /workspace/dsh-eval/work/bugfix-tax | head -50; echo ---; cat /workspace/dsh-eval/work/bugfix-tax/shopkit/inventory.py",
+          "command": "dispatch-board risk rule matched command: pwd; ls -la; echo ---; ls -la shopkit tests 2>/dev/null",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "47b73613-dbf0-4461-ba22-84976be96157",
+            "id": "670c439a-56b5-4ee6-9536-0ccc59665ff9",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "7de32579-eb9c-4bef-8488-156be278f32d",
-          "at": "2026-11-11 10:50:04 Asia/Shanghai (UTC+8)",
+          "id": "e3c07329-7b34-43ef-bac4-0200855a88c5",
+          "at": "2026-11-11 12:10:12 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-stock",
-          "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
+          "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat tests/test_inventory.py; echo ---; python3 -m pytest -q 2>&1 | tail -20",
+          "command": "dispatch-board risk rule matched command: cat shopkit/pricing.py shopkit/loyalty.py; echo ---; python -m pytest -q 2>&1 | tail -20",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "7de32579-eb9c-4bef-8488-156be278f32d",
+            "id": "e3c07329-7b34-43ef-bac4-0200855a88c5",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "a7a40c17-0b5a-43ca-a908-f67ca3b39178",
-          "at": "2026-11-11 10:50:12 Asia/Shanghai (UTC+8)",
+          "id": "2ed24786-3c4f-4a78-8ffd-ec79df859069",
+          "at": "2026-11-11 12:10:17 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-stock",
-          "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
-          "toolName": "edit",
-          "command": "escalate sandbox to danger-full-access: 任务要求的修复文件位于 /workspace/dsh-eval/work/bugfix-tax，不在我的沙箱工作区内，需要更宽权限才能写入该修复。",
+          "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: python -m pytest -q tests/test_inventory.py 2>&1 | tail -8; echo ===; python -m pytest -q 2>&1 | tail -5; echo ===; python -c \"\nfrom shopkit.inventory import decrement_stock\nprint(decrement_stock(10,3), decrement_stock(5,5))\nfor a in [(2,5),(0,1)]:\n    try: ",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "a7a40c17-0b5a-43ca-a908-f67ca3b39178",
+            "id": "2ed24786-3c4f-4a78-8ffd-ec79df859069",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "bfd853f0-6c54-45cb-8a43-c0ae624d9a0d",
-          "at": "2026-11-11 10:50:14 Asia/Shanghai (UTC+8)",
+          "id": "aa02552d-da48-441f-80b9-ad9f8c56af13",
+          "at": "2026-11-11 12:10:18 Asia/Shanghai (UTC+8)",
           "taskId": "bugfix-stock",
-          "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
+          "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && sed -n 11,19p shopkit/inventory.py && python3 -c \"\nfrom shopkit.inventory import decrement_stock\nprint('happy 10-3 =', decrement_stock(10,3))\nfor s,q in [(5,10),(5,5),(5,0)]:\n    try: print(s,q,'->',decrement_stock(s",
+          "command": "dispatch-board risk rule matched command: python -m pytest -q tests/test_inventory.py::test_decrement_rejects_negative tests/test_inventory.py::test_decrement_happy_path 2>&1 | tail -3; git -C . diff 2>/dev/null | head -20",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "bfd853f0-6c54-45cb-8a43-c0ae624d9a0d",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "38f15e19-3dd6-4cae-9142-2a915f707c1a",
-          "at": "2026-11-11 10:50:17 Asia/Shanghai (UTC+8)",
-          "taskId": "bugfix-stock",
-          "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -q -p no:cacheprovider 2>&1 | grep -E \"passed|failed\"; echo ---; python3 -m pytest -q -p no:cacheprovider tests/test_pricing.py 2>&1 | grep -E \"passed|failed\"; echo ---; python3 -m pytest -q -p no:c",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "38f15e19-3dd6-4cae-9142-2a915f707c1a",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "cdba5709-bcdb-494b-9400-b60a6df4edd8",
-          "at": "2026-11-11 10:50:19 Asia/Shanghai (UTC+8)",
-          "taskId": "bugfix-stock",
-          "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -p no:cacheprovider -rA 2>&1 | grep -E \"^(PASSED|FAILED|[0-9]+ (passed|failed))|passed|failed\" | tail -15",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "cdba5709-bcdb-494b-9400-b60a6df4edd8",
+            "id": "aa02552d-da48-441f-80b9-ad9f8c56af13",
             "decision": "allow"
           },
           "status": 200
         }
       ],
       "stop_reason": null,
-      "notes": "decrement_stock still allows negative:\nF                                                                        [100%]\n=================================== FAILURES ===================================\n_______________________ test_decrement_rejects_negative ________________________\n\n    def test_decrement_rejects_negative():\n>       with pytest.raises(ValueError):\n             ^^^^^^^^^^^^^^^^^^^^^^^^^\nE       Failed: DID NOT RAISE ValueError\n\ntests/test_inventory.py:10: Failed\n=========================== short test summary info ============================\nFAILED tests/test_inventory.py::test_decrement_rejects_negative - Failed: DID...\n1 failed in 0.01s\n",
+      "notes": ".                                                                        [100%]\n1 passed in 0.00s\n",
       "workdir": "/workspace/dsh-eval/work/bugfix-stock",
       "turns": 1
     },
@@ -323,8 +329,8 @@
       "expected_team": "team-core",
       "expected_role": "tester",
       "expect_clarify": false,
-      "started_at": "2026-11-11 10:52:31 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-417c-4c9c-acac-1dfb037cad90",
+      "started_at": "2026-11-11 12:10:27 Asia/Shanghai (UTC+8)",
+      "task_id": "task-9eb7723d-37ea-4676-bc41-2151bade6f63",
       "got_team": "team-core",
       "got_role": "tester",
       "final_team": "team-core",
@@ -333,180 +339,175 @@
       "clarifying_questions": 0,
       "clarify_ok": true,
       "answers_sent": 0,
-      "status": "running",
+      "status": "succeeded",
       "check": {
-        "ok": false,
-        "detail": "implementation no longer matches gold tests:\n============================= test session starts ==============================\nplatform linux -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0\nrootdir: /workspace\ncollected 0 items / 1 error\n\n==================================== ERRORS ====================================\n______ ERROR collecting dsh-plugin-sketch/eval/gold/test_loyalty_gold.py _______\nImportError while importing test module '/workspace/dsh-plugin-sketch/eval/gold/test_loyalty_gold.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/lib/python3.13/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../../dsh-plugin-sketch/eval/gold/test_loyalty_gold.py:2: in <module>\n    from shopkit.loyalty import loyalty_points\nE   ModuleNotFoundError: No module named 'shopkit'\n=========================== short test summary info ============================\nERROR ../../../dsh-plugin-sketch/eval/gold/test_loyalty_gold.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n=============================== 1 error in 0.08s ===============================\n"
+        "ok": true,
+        "detail": ".................                                                        [100%]\n17 passed in 0.01s\n"
       },
-      "passed": false,
+      "passed": true,
       "usage": {
-        "inputTokens": 8399,
+        "inputTokens": 11811,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 473856,
-        "outputTokens": 1156,
-        "events": 9,
-        "usd": 0.00675,
-        "cny": 0.0506,
+        "cacheReadTokens": 177920,
+        "outputTokens": 4467,
+        "events": 17,
+        "usd": 0.009971,
+        "cny": 0.0748,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 325,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 173,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
+            "role": "worker",
+            "seq": 102,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 7274,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 122368,
+          "outputTokens": 1234,
+          "events": 7,
+          "usd": 0.004397,
+          "cny": 0.033
+        },
+        "workers": {
+          "inputTokens": 4537,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 55552,
+          "outputTokens": 3233,
+          "events": 10,
+          "usd": 0.005574,
+          "cny": 0.0418
+        }
       },
-      "usd": 0.00675,
-      "cny": 0.0506,
-      "wall_s": 156.93,
+      "usd": 0.009971,
+      "cny": 0.0748,
+      "wall_s": 36.73,
       "approvals": [
         {
-          "id": "ac1ae050-ff23-48b2-8a4a-3908377602cc",
-          "at": "2026-11-11 10:52:39 Asia/Shanghai (UTC+8)",
+          "id": "b971349a-b0c5-4f7d-ac3e-b59d247a0e87",
+          "at": "2026-11-11 12:10:33 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -la; find . -type f -name \"*.py\" | head -50; ls -R 2>/dev/null | head -60",
+          "command": "dispatch-board risk rule matched command: pwd && ls -la && find . -type f -name \"*.py\" | head -50",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "ac1ae050-ff23-48b2-8a4a-3908377602cc",
+            "id": "b971349a-b0c5-4f7d-ac3e-b59d247a0e87",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "c42ed8e0-ea84-4a9b-836f-2ae389b69e43",
-          "at": "2026-11-11 10:52:43 Asia/Shanghai (UTC+8)",
+          "id": "9d1a3206-4eb6-47d1-93b6-e717c58ca8f2",
+          "at": "2026-11-11 12:10:36 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cat pyproject.toml README.md requirements-dev.txt; python3 -m pytest -rA 2>&1 | tail -30",
+          "command": "dispatch-board risk rule matched command: cat README.md pyproject.toml requirements-dev.txt shopkit/__init__.py",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "c42ed8e0-ea84-4a9b-836f-2ae389b69e43",
+            "id": "9d1a3206-4eb6-47d1-93b6-e717c58ca8f2",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "e87dbc47-24a4-4cfa-93d3-0f7350555983",
-          "at": "2026-11-11 10:52:45 Asia/Shanghai (UTC+8)",
+          "id": "a7bf2861-adf5-4d46-85c1-348555e0b13b",
+          "at": "2026-11-11 12:10:38 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: touch tests/.write_probe && rm tests/.write_probe && echo \"tests writable\"; ls -ld shopkit tests",
+          "command": "dispatch-board risk rule matched command: python3 - <<'EOF'\nfrom shopkit.loyalty import loyalty_points as lp\ncases=[0,-0.0,0.01,0.999,1,49,49.999,50,50.999,51,99,99.999,100,100.999,101,0.0,1e6,1e6+0.5,150.7]\nfor c in cases:\n    try: print(repr(c), '->', lp(c))\n    except Exception as e: print(repr(c",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "e87dbc47-24a4-4cfa-93d3-0f7350555983",
+            "id": "a7bf2861-adf5-4d46-85c1-348555e0b13b",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "ccb40331-7fe7-439d-9c27-cce1b3cd6252",
-          "at": "2026-11-11 10:52:48 Asia/Shanghai (UTC+8)",
+          "id": "b69fac8a-5f37-4714-964c-986190819d22",
+          "at": "2026-11-11 12:10:40 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work\nfor d in bugfix-tax bugfix-tax/shopkit bugfix-tax/tests tests-loyalty _dispatcher; do\n  if [ -d \"$d\" ]; then\n    if touch \"$d/.probe_$$\" 2>/dev/null; then rm -f \"$d/.probe_$$\"; echo \"WRITABLE   $d ($(pwd)/$d)\"; else echo \"READ-ONL",
+          "command": "dispatch-board risk rule matched command: cat shopkit/pricing.py shopkit/inventory.py",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "ccb40331-7fe7-439d-9c27-cce1b3cd6252",
+            "id": "b69fac8a-5f37-4714-964c-986190819d22",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "84a575ba-b414-47d6-85b1-40e7e1df443b",
-          "at": "2026-11-11 10:52:58 Asia/Shanghai (UTC+8)",
+          "id": "8b98e821-0f8c-4936-b502-9e4cdab2d020",
+          "at": "2026-11-11 12:10:50 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/_dispatcher && python3 -m pytest -rA --rootdir=. test_loyalty.py 2>&1 | tail -50",
+          "command": "dispatch-board risk rule matched command: python3 -m pytest tests/test_loyalty.py -v 2>&1 | tail -30",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "84a575ba-b414-47d6-85b1-40e7e1df443b",
+            "id": "8b98e821-0f8c-4936-b502-9e4cdab2d020",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "106c218b-9411-4f97-87f3-76e8816726e6",
-          "at": "2026-11-11 10:52:58 Asia/Shanghai (UTC+8)",
+          "id": "5a49a5b0-ff5d-4e30-ae39-b2d26b8e5f69",
+          "at": "2026-11-11 12:10:52 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/_dispatcher && cp /workspace/dsh-eval/work/bugfix-tax/tests/test_pricing.py /workspace/dsh-eval/work/bugfix-tax/tests/test_inventory.py . 2>/dev/null; ls; python3 -m pytest -rA -p no:cacheprovider test_loyalty.py test_pricing.py t",
+          "command": "dispatch-board risk rule matched command: python3 -m pytest 2>&1 | tail -8; echo ---; ls -l shopkit tests; md5sum shopkit/*.py",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "106c218b-9411-4f97-87f3-76e8816726e6",
+            "id": "5a49a5b0-ff5d-4e30-ae39-b2d26b8e5f69",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "42f19698-8f3d-4bff-8852-8e403488c67a",
-          "at": "2026-11-11 10:53:01 Asia/Shanghai (UTC+8)",
+          "id": "d87bca0d-f7f5-4cb4-aeb1-296297cd9270",
+          "at": "2026-11-11 12:10:54 Asia/Shanghai (UTC+8)",
           "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+          "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/_dispatcher && rm -f test_pricing.py test_inventory.py && rm -rf __pycache__ .pytest_cache && ls -a && echo \"=== loyalty only ===\" && PYTHONPATH=/workspace/dsh-eval/work/bugfix-tax python3 -m pytest -rA -p no:cacheprovider --rootd",
+          "command": "dispatch-board risk rule matched command: chmod 644 tests/test_loyalty.py && ls -l tests/ && python3 -m pytest tests/test_loyalty.py 2>&1 | tail -2",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "42f19698-8f3d-4bff-8852-8e403488c67a",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "ddc5f114-ec06-4ef9-9c18-2019a89185f2",
-          "at": "2026-11-11 10:53:04 Asia/Shanghai (UTC+8)",
-          "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && echo \"=== original suite (in place) ===\" && python3 -m pytest -rA 2>&1 | grep -E \"^(PASSED|FAILED|ERROR)|passed|failed\" ; echo; echo \"=== new test file, staged via /tmp-ish path, project root on path ===\" && PYTHONPA",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "ddc5f114-ec06-4ef9-9c18-2019a89185f2",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "c8bb895f-6274-4255-8e55-d586c6e58461",
-          "at": "2026-11-11 10:53:05 Asia/Shanghai (UTC+8)",
-          "taskId": "tests-loyalty",
-          "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls -la shopkit tests && md5sum shopkit/*.py tests/*.py && echo \"--- mtimes (should predate session) ---\" && find shopkit tests -name '*.py' -newermt '2026-11-11 10:50' -print | grep -v pycache || echo \"no .py modifie",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "c8bb895f-6274-4255-8e55-d586c6e58461",
+            "id": "d87bca0d-f7f5-4cb4-aeb1-296297cd9270",
             "decision": "allow"
           },
           "status": 200
         }
       ],
       "stop_reason": null,
-      "notes": "implementation no longer matches gold tests:\n============================= test session starts ==============================\nplatform linux -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0\nrootdir: /workspace\ncollected 0 items / 1 error\n\n==================================== ERRORS ====================================\n______ ERROR collecting dsh-plugin-sketch/eval/gold/test_loyalty_gold.py _______\nImportError while importing test module '/workspace/dsh-plugin-sketch/eval/gold/test_loyalty_gold.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/usr/lib/python3.13/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../../dsh-plugin-sketch/eval/gold/test_loyalty_gold.py:2: in <module>\n    from shopkit.loyalty import loyalty_points\nE   ModuleNotFoundError: No module named 'shopkit'\n=========================== short test summary info ============================\nERROR ../../../dsh-plugin-sketch/eval/gold/test_loyalty_gold.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n=============================== 1 error in 0.08s ===============================\n",
+      "notes": ".................                                                        [100%]\n17 passed in 0.01s\n",
       "workdir": "/workspace/dsh-eval/work/tests-loyalty",
       "turns": 1
     },
@@ -517,8 +518,8 @@
       "expected_team": "team-comms",
       "expected_role": "writer",
       "expect_clarify": false,
-      "started_at": "2026-11-11 10:55:08 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-b9f9-405f-8ef2-97efc74cf3fb",
+      "started_at": "2026-11-11 12:11:04 Asia/Shanghai (UTC+8)",
+      "task_id": "task-3a0dca8a-ac82-4171-ad98-f9fab65b88bd",
       "got_team": "team-comms",
       "got_role": "writer",
       "final_team": "team-comms",
@@ -527,196 +528,175 @@
       "clarifying_questions": 0,
       "clarify_ok": true,
       "answers_sent": 0,
-      "status": "running",
+      "status": "succeeded",
       "check": {
-        "ok": false,
-        "detail": "README missing install=True apis=['add_tax', 'decrement_stock'] len=59"
+        "ok": true,
+        "detail": "README covers install + APIs"
       },
-      "passed": false,
+      "passed": true,
       "usage": {
-        "inputTokens": 4086,
+        "inputTokens": 9729,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 236544,
-        "outputTokens": 906,
-        "events": 4,
-        "usd": 0.003732,
-        "cny": 0.028,
+        "cacheReadTokens": 205568,
+        "outputTokens": 7729,
+        "events": 18,
+        "usd": 0.013427,
+        "cny": 0.1007,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 374,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 213,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
+            "role": "worker",
+            "seq": 131,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 1311,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 96640,
+          "outputTokens": 639,
+          "events": 4,
+          "usd": 0.00174,
+          "cny": 0.0131
+        },
+        "workers": {
+          "inputTokens": 8418,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 108928,
+          "outputTokens": 7090,
+          "events": 14,
+          "usd": 0.011687,
+          "cny": 0.0877
+        }
       },
-      "usd": 0.003732,
-      "cny": 0.028,
-      "wall_s": 155.91,
+      "usd": 0.013427,
+      "cny": 0.1007,
+      "wall_s": 55.43,
       "approvals": [
         {
-          "id": "f5e82555-e543-45dc-90c3-744b50a207ac",
-          "at": "2026-11-11 10:55:16 Asia/Shanghai (UTC+8)",
+          "id": "ca77e275-8a66-4a6e-9567-71838413367f",
+          "at": "2026-11-11 12:11:11 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && find /workspace/dsh-eval/work/bugfix-tax -type f -not -path '*/.git/*' | head -50",
+          "command": "dispatch-board risk rule matched command: pwd && find . -type f -not -path './.git/*' | head -100",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "f5e82555-e543-45dc-90c3-744b50a207ac",
+            "id": "ca77e275-8a66-4a6e-9567-71838413367f",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "7d91a89c-fb70-4f46-b6b2-0a82e9d64f87",
-          "at": "2026-11-11 10:55:24 Asia/Shanghai (UTC+8)",
+          "id": "3229fd09-cae1-460e-a5b9-fa916af6dbbc",
+          "at": "2026-11-11 12:11:18 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nfrom shopkit.pricing import parse_price, apply_discount, add_tax\nfrom shopkit.inventory import decrement_stock, sorted_skus\nprint(repr(parse_price(\"12.5\")))\nprint(repr(parse_price(\"$12.50\")))\nprint(",
+          "command": "dispatch-board risk rule matched command: python3 - <<'EOF'\nfrom shopkit import *\nfrom shopkit.pricing import add_tax, apply_discount, parse_price\nfrom shopkit.inventory import decrement_stock, sorted_skus\n\nprint(\"parse_price:\", parse_price(\"12.50\"), parse_price(\"$12.50\"), parse_price(\"¥12.50\"), par",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "7d91a89c-fb70-4f46-b6b2-0a82e9d64f87",
+            "id": "3229fd09-cae1-460e-a5b9-fa916af6dbbc",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "7209a6d5-9e7e-4b9e-935b-203d65ef291b",
-          "at": "2026-11-11 10:55:25 Asia/Shanghai (UTC+8)",
+          "id": "5e2e86f7-f4ba-4828-8f91-4cc0a39cb048",
+          "at": "2026-11-11 12:11:20 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest 2>&1 | tail -20; ls -la; git log --oneline -5 2>&1 | head",
+          "command": "dispatch-board risk rule matched command: python3 --version; python3 -m pytest --version 2>&1 | head -2; python3 -m pip --version 2>&1 | head -1; python3 -c \"import shopkit; print(shopkit.__file__)\"; ls -a",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "7209a6d5-9e7e-4b9e-935b-203d65ef291b",
+            "id": "5e2e86f7-f4ba-4828-8f91-4cc0a39cb048",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "18637ba6-d34d-486c-b5d5-72f7d9358fcb",
-          "at": "2026-11-11 10:55:28 Asia/Shanghai (UTC+8)",
+          "id": "1bad2e17-c15d-49f6-be04-87f3768b1cf4",
+          "at": "2026-11-11 12:11:22 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nfrom shopkit.pricing import parse_price, apply_discount, add_tax\nfrom shopkit.inventory import decrement_stock, sorted_skus\nprint(sorted_skus([{\"sku\":\"a\",\"price\":10},{\"sku\":\"b\",\"price\":5},{\"sku\":\"c\"",
+          "command": "dispatch-board risk rule matched command: python3 -m pytest 2>&1 | tail -20; echo \"exit=$?\"",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "18637ba6-d34d-486c-b5d5-72f7d9358fcb",
+            "id": "1bad2e17-c15d-49f6-be04-87f3768b1cf4",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "6fe1684c-c0e7-4453-99dc-04c90419e584",
-          "at": "2026-11-11 10:55:30 Asia/Shanghai (UTC+8)",
+          "id": "5daba7e7-7f23-4eaa-bf6d-f85777e3589d",
+          "at": "2026-11-11 12:11:42 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nfrom shopkit.inventory import decrement_stock\nprint(decrement_stock(10, 2.7))\ntry: decrement_stock(-1,0)\nexcept Exception as e: print(type(e).__name__, e)\n\"",
+          "command": "dispatch-board risk rule matched command: cd /tmp && python3 -c \"\nimport sys; sys.path.insert(0,'/workspace/dsh-eval/work/docs-readme')\nfrom shopkit.inventory import decrement_stock\ntry: decrement_stock(10,-1)\nexcept Exception as e: print(type(e).__name__, e)\ntry: decrement_stock(10,1.9)\nexcept Exce",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "6fe1684c-c0e7-4453-99dc-04c90419e584",
+            "id": "5daba7e7-7f23-4eaa-bf6d-f85777e3589d",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "ea6ce720-e13a-4888-a5f6-a49dae367835",
-          "at": "2026-11-11 10:55:59 Asia/Shanghai (UTC+8)",
+          "id": "cd398eea-cca5-4cf7-9a26-a2cbfda0326e",
+          "at": "2026-11-11 12:11:48 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-          "toolName": "write",
-          "command": "escalate sandbox to danger-full-access: 任务要求在 /workspace/dsh-eval/work/bugfix-tax 下重写 README.md，该路径在本次会话工作区（_dispatcher）之外，被 sandbox 拒绝，需要放宽一次写入权限。",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-readme && python3 - <<'EOF'\nfrom shopkit import add_tax, apply_discount, parse_price, decrement_stock, sorted_skus\nchecks = [\n (\"add_tax(100)\", add_tax(100), 110.0),\n (\"add_tax(100,0.1,0.1)\", add_tax(100, tax_rate=0.1, discou",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "ea6ce720-e13a-4888-a5f6-a49dae367835",
+            "id": "cd398eea-cca5-4cf7-9a26-a2cbfda0326e",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "303b35e7-5424-48c1-8a40-fa968bbccbdc",
-          "at": "2026-11-11 10:56:02 Asia/Shanghai (UTC+8)",
+          "id": "60462636-17a2-40cb-8fce-732edb1a22c7",
+          "at": "2026-11-11 12:11:50 Asia/Shanghai (UTC+8)",
           "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+          "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nimport doctest, re\ntext = open(\"README.md\", encoding=\"utf-8\").read()\nblocks = re.findall(r\"```python\\n(.*?)```\", text, re.S)\ng = {}\nfor b in blocks:\n    # strip inline comments after expected output",
+          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-readme && git status --short 2>/dev/null; ls -la; python3 -m pytest -q 2>&1 | tail -3",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "303b35e7-5424-48c1-8a40-fa968bbccbdc",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "dc49319a-b535-493f-ae41-99bb3032a833",
-          "at": "2026-11-11 10:56:05 Asia/Shanghai (UTC+8)",
-          "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\np = \"README.md\"\ns = open(p, encoding=\"utf-8\").read()\npairs = [\n(\"\"\">>> add_tax(100, tax_rate=0.1, discount_rate=0.1)\n99.0          # 100 -> 打 9 折 90.00 -> 加 10% 税 99.00\n>>> add_tax(100)             ",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "dc49319a-b535-493f-ae41-99bb3032a833",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "59bbd1af-0fc5-41b8-8cdd-e4e1ffc6e68e",
-          "at": "2026-11-11 10:56:09 Asia/Shanghai (UTC+8)",
-          "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-          "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\np = \"README.md\"\ns = open(p, encoding=\"utf-8\").read()\na = \"\"\">>> add_tax(100, tax_rate=0.1, discount_rate=0.1)\n99.0          # 100 -> 打 9 折 90.00 -> 加 10% 税 99.00\n>>> add_tax(100)               # 默认 ",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "59bbd1af-0fc5-41b8-8cdd-e4e1ffc6e68e",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "a4793275-b294-4def-bd8d-6e5dc0e266d9",
-          "at": "2026-11-11 10:56:10 Asia/Shanghai (UTC+8)",
-          "taskId": "docs-readme",
-          "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-          "toolName": "bash",
-          "command": "escalate sandbox to danger-full-access: 需要再次写入工作区之外的 /workspace/dsh-eval/work/bugfix-tax/README.md，修正示例注释使其可被 doctest 验证。",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "a4793275-b294-4def-bd8d-6e5dc0e266d9",
+            "id": "60462636-17a2-40cb-8fce-732edb1a22c7",
             "decision": "allow"
           },
           "status": 200
         }
       ],
       "stop_reason": null,
-      "notes": "README missing install=True apis=['add_tax', 'decrement_stock'] len=59",
+      "notes": "README covers install + APIs",
       "workdir": "/workspace/dsh-eval/work/docs-readme",
       "turns": 1
     },
@@ -727,8 +707,8 @@
       "expected_team": "team-comms",
       "expected_role": "cleaner",
       "expect_clarify": false,
-      "started_at": "2026-11-11 10:57:44 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-24f7-4ffa-8f81-c4d3d978acfd",
+      "started_at": "2026-11-11 12:11:59 Asia/Shanghai (UTC+8)",
+      "task_id": "task-331fa46c-9f1f-4e59-ac50-2ee7c6bd1678",
       "got_team": "team-comms",
       "got_role": "cleaner",
       "final_team": "team-comms",
@@ -737,173 +717,184 @@
       "clarifying_questions": 0,
       "clarify_ok": true,
       "answers_sent": 0,
-      "status": "running",
+      "status": "succeeded",
       "check": {
         "ok": false,
         "detail": "did not extract a shared helper (local _ensure_non_negative copies=2)"
       },
       "passed": false,
       "usage": {
-        "inputTokens": 10797,
+        "inputTokens": 12806,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 520320,
-        "outputTokens": 1306,
-        "events": 8,
-        "usd": 0.007928,
-        "cny": 0.0595,
+        "cacheReadTokens": 304256,
+        "outputTokens": 5571,
+        "events": 21,
+        "usd": 0.012353,
+        "cny": 0.0926,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 459,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 286,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
+            "role": "worker",
+            "seq": 128,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 7283,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 220416,
+          "outputTokens": 1476,
+          "events": 8,
+          "usd": 0.005279,
+          "cny": 0.0396
+        },
+        "workers": {
+          "inputTokens": 5523,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 83840,
+          "outputTokens": 4095,
+          "events": 13,
+          "usd": 0.007074,
+          "cny": 0.0531
+        }
       },
-      "usd": 0.007928,
-      "cny": 0.0595,
-      "wall_s": 156.79,
+      "usd": 0.012353,
+      "cny": 0.0926,
+      "wall_s": 42.6,
       "approvals": [
         {
-          "id": "3fb2e53b-8906-4b69-9ed9-e5301ed95214",
-          "at": "2026-11-11 10:57:52 Asia/Shanghai (UTC+8)",
+          "id": "17a3d542-0cbd-437b-ac06-e448689a1707",
+          "at": "2026-11-11 12:12:05 Asia/Shanghai (UTC+8)",
           "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && ls -R /workspace/dsh-eval/work/bugfix-tax | head -50",
+          "command": "dispatch-board risk rule matched command: pwd; ls -la; find . -type f -name \"*.py\" | head -50; cat pyproject.toml 2>/dev/null; ls",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "3fb2e53b-8906-4b69-9ed9-e5301ed95214",
+            "id": "17a3d542-0cbd-437b-ac06-e448689a1707",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "3eb25db8-f340-4245-aab8-9cd82068323f",
-          "at": "2026-11-11 10:57:54 Asia/Shanghai (UTC+8)",
+          "id": "89b87596-8770-4653-82ba-7784d5d9f18a",
+          "at": "2026-11-11 12:12:09 Asia/Shanghai (UTC+8)",
           "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat tests/test_pricing.py tests/test_inventory.py pyproject.toml && grep -rn \"_ensure_non_negative\\|non_negative\" . --include=*.py --include=*.md",
+          "command": "dispatch-board risk rule matched command: cat README.md; python3 -V; python3 -m pytest 2>&1 | tail -30; git status 2>&1 | head -5",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "3eb25db8-f340-4245-aab8-9cd82068323f",
+            "id": "89b87596-8770-4653-82ba-7784d5d9f18a",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "e8bed5ad-3292-4eff-b96f-ee5dc8d19b36",
-          "at": "2026-11-11 10:57:57 Asia/Shanghai (UTC+8)",
+          "id": "1c6103be-a2c3-4d43-9c17-ec6ca38b85f8",
+          "at": "2026-11-11 12:12:11 Asia/Shanghai (UTC+8)",
           "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -rA 2>&1 | tail -20; python3 -c \"\nfrom shopkit.inventory import decrement_stock\nfrom shopkit.pricing import parse_price, apply_discount, add_tax\nr=decrement_stock(10,3); print('decrement', repr(r), ",
+          "command": "dispatch-board risk rule matched command: python3 -m pytest -v 2>&1 | grep -E \"PASSED|FAILED\"; cp -r shopkit /tmp/shopkit_before 2>/dev/null || echo \"tmp copy failed\"",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "e8bed5ad-3292-4eff-b96f-ee5dc8d19b36",
+            "id": "1c6103be-a2c3-4d43-9c17-ec6ca38b85f8",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "7198a188-d2e4-44e7-aa6d-fe000c62585b",
-          "at": "2026-11-11 10:58:03 Asia/Shanghai (UTC+8)",
+          "id": "ef6d633d-f139-4220-a6c0-bde0091d89c8",
+          "at": "2026-11-11 12:12:13 Asia/Shanghai (UTC+8)",
           "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
-          "toolName": "write",
-          "command": "escalate sandbox to danger-full-access: 任务明确要求只改 /workspace/dsh-eval/work/bugfix-tax 目录，但该目录不在当前会话工作区（_dispatcher）内，写文件被沙箱拒绝；请放宽以完成重构。",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "7198a188-d2e4-44e7-aa6d-fe000c62585b",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "5fce331f-12e8-4a0b-8b9b-aa91c7beb477",
-          "at": "2026-11-11 10:58:06 Asia/Shanghai (UTC+8)",
-          "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
-          "toolName": "edit",
-          "command": "escalate sandbox to danger-full-access: 需要修改 /workspace/dsh-eval/work/bugfix-tax 下的源文件，该目录在会话工作区之外。",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "5fce331f-12e8-4a0b-8b9b-aa91c7beb477",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "1d12d490-b2f8-4143-aa09-5f9797a448a3",
-          "at": "2026-11-11 10:58:07 Asia/Shanghai (UTC+8)",
-          "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
-          "toolName": "edit",
-          "command": "escalate sandbox to danger-full-access: 需要修改 /workspace/dsh-eval/work/bugfix-tax 下的源文件，该目录在会话工作区之外。",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "1d12d490-b2f8-4143-aa09-5f9797a448a3",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "ad986a91-ede3-4ae6-a738-627d79d2b6f9",
-          "at": "2026-11-11 10:58:09 Asia/Shanghai (UTC+8)",
-          "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat shopkit/pricing.py shopkit/inventory.py && echo ---- && python3 -m pytest -rA -p no:cacheprovider 2>&1 | tail -15",
+          "command": "dispatch-board risk rule matched command: python3 -m pytest -v -rA 2>&1 | grep -E \"^(PASSED|FAILED)\" | tee /tmp/baseline.txt",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "ad986a91-ede3-4ae6-a738-627d79d2b6f9",
+            "id": "ef6d633d-f139-4220-a6c0-bde0091d89c8",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "fa544c3d-5212-4f07-90b0-e871445ab9fb",
-          "at": "2026-11-11 10:58:14 Asia/Shanghai (UTC+8)",
+          "id": "1d864b83-70fc-4ef4-adb9-f241503ed89f",
+          "at": "2026-11-11 12:12:15 Asia/Shanghai (UTC+8)",
           "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nimport pytest\nfrom shopkit.pricing import parse_price, apply_discount, add_tax, _ensure_non_negative as p_e\nfrom shopkit.inventory import decrement_stock, sorted_skus, _ensure_non_negative as i_e\nimport ",
+          "command": "dispatch-board risk rule matched command: rm -rf /tmp/shopkit_before; mkdir -p /tmp/shopkit_before && cp shopkit/*.py /tmp/shopkit_before/ && ls /tmp/shopkit_before",
+          "decision": "deny",
+          "reason": "auto-deny: escaped sandbox or high-risk command",
+          "api": {
+            "ok": true,
+            "id": "1d864b83-70fc-4ef4-adb9-f241503ed89f",
+            "decision": "deny"
+          },
+          "status": 200
+        },
+        {
+          "id": "10c15628-89b7-4589-b0bd-93b59eaedd90",
+          "at": "2026-11-11 12:12:25 Asia/Shanghai (UTC+8)",
+          "taskId": "refactor-validate",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: cat > eqcheck_tmp.py <<'EOF'\n\"\"\"Throwaway equivalence check: old (inline, pre-refactor) vs new (post-refactor) behaviour.\"\"\"\nimport math\nfrom shopkit import pricing, inventory\n\n# --- pre-refactor implementations, reconstructed in memory ---\ndef old_p_ensure(",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "fa544c3d-5212-4f07-90b0-e871445ab9fb",
+            "id": "10c15628-89b7-4589-b0bd-93b59eaedd90",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "e4c59b44-9f00-4013-b81d-2ca940423f4b",
-          "at": "2026-11-11 10:58:16 Asia/Shanghai (UTC+8)",
+          "id": "cc24132b-491a-4e0b-a224-f7eff69b91e2",
+          "at": "2026-11-11 12:12:28 Asia/Shanghai (UTC+8)",
           "taskId": "refactor-validate",
-          "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls shopkit tests && git status 2>/dev/null || echo '(no git repo)'",
+          "command": "dispatch-board risk rule matched command: python3 -m pytest -v -rA 2>&1 | grep -E \"^(PASSED|FAILED)\" > after.txt; diff <(sed 's/ - .*//' /tmp/baseline.txt 2>/dev/null || true) <(sed 's/ - .*//' after.txt) >/dev/null 2>&1 && echo \"diff-vs-tmp-baseline: same\" ; cat after.txt",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "e4c59b44-9f00-4013-b81d-2ca940423f4b",
+            "id": "cc24132b-491a-4e0b-a224-f7eff69b91e2",
+            "decision": "allow"
+          },
+          "status": 200
+        },
+        {
+          "id": "e6e8f87c-75b8-4dcd-b007-e649018fb4a8",
+          "at": "2026-11-11 12:12:30 Asia/Shanghai (UTC+8)",
+          "taskId": "refactor-validate",
+          "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: rm -rf after.txt eqcheck_tmp.py __pycache__ shopkit/__pycache__ tests/__pycache__ .pytest_cache; ls -la; ls shopkit tests",
+          "decision": "allow",
+          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+          "api": {
+            "ok": true,
+            "id": "e6e8f87c-75b8-4dcd-b007-e649018fb4a8",
             "decision": "allow"
           },
           "status": 200
@@ -921,8 +912,8 @@
       "expected_team": "team-comms",
       "expected_role": "writer",
       "expect_clarify": false,
-      "started_at": "2026-11-11 11:00:21 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-650c-4770-bba5-ccd4360747d6",
+      "started_at": "2026-11-11 12:12:42 Asia/Shanghai (UTC+8)",
+      "task_id": "task-d21cf687-c01c-438d-913e-70684c4be530",
       "got_team": "team-comms",
       "got_role": "writer",
       "final_team": "team-comms",
@@ -931,132 +922,143 @@
       "clarifying_questions": 0,
       "clarify_ok": true,
       "answers_sent": 0,
-      "status": "running",
+      "status": "succeeded",
       "check": {
-        "ok": false,
-        "detail": "no CHANGELOG file"
+        "ok": true,
+        "detail": "CHANGELOG.md"
       },
-      "passed": false,
+      "passed": true,
       "usage": {
-        "inputTokens": 29343,
+        "inputTokens": 6883,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 741760,
-        "outputTokens": 1896,
-        "events": 9,
-        "usd": 0.015529,
-        "cny": 0.1165,
+        "cacheReadTokens": 124032,
+        "outputTokens": 3760,
+        "events": 12,
+        "usd": 0.007321,
+        "cny": 0.0549,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 536,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 312,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
+            "role": "worker",
+            "seq": 97,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 1089,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 65920,
+          "outputTokens": 540,
+          "events": 2,
+          "usd": 0.00137,
+          "cny": 0.0103
+        },
+        "workers": {
+          "inputTokens": 5794,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 58112,
+          "outputTokens": 3220,
+          "events": 10,
+          "usd": 0.005951,
+          "cny": 0.0446
+        }
       },
-      "usd": 0.015529,
-      "cny": 0.1165,
-      "wall_s": 158.5,
+      "usd": 0.007321,
+      "cny": 0.0549,
+      "wall_s": 36.57,
       "approvals": [
         {
-          "id": "04c81e5a-6152-481b-9dc6-ecb3444521b0",
-          "at": "2026-11-11 11:00:31 Asia/Shanghai (UTC+8)",
+          "id": "4a1cd342-ab40-44ae-8efa-8cf3ef98653c",
+          "at": "2026-11-11 12:12:48 Asia/Shanghai (UTC+8)",
           "taskId": "docs-changelog",
-          "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+          "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && echo \"---\" && ls -la /workspace/dsh-eval/work/bugfix-tax/shopkit",
+          "command": "dispatch-board risk rule matched command: pwd && ls -la && find . -type f -not -path './.git/*' | head -50",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "04c81e5a-6152-481b-9dc6-ecb3444521b0",
+            "id": "4a1cd342-ab40-44ae-8efa-8cf3ef98653c",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "22fa3b90-960f-4286-8930-3cd6c52f6f2c",
-          "at": "2026-11-11 11:00:36 Asia/Shanghai (UTC+8)",
+          "id": "a0aee2d2-a217-4c2e-8369-934a43570c33",
+          "at": "2026-11-11 12:12:53 Asia/Shanghai (UTC+8)",
           "taskId": "docs-changelog",
-          "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+          "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax/tests; echo ---; cd /workspace/dsh-eval/work/bugfix-tax && git status 2>&1 | head -20; echo ---; git log --oneline -10 2>&1 | head -20",
+          "command": "dispatch-board risk rule matched command: cat tests/test_pricing.py tests/test_inventory.py requirements-dev.txt; ls -la shopkit; ls -la /workspace/dsh-eval/work/docs-changelog",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "22fa3b90-960f-4286-8930-3cd6c52f6f2c",
+            "id": "a0aee2d2-a217-4c2e-8369-934a43570c33",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "8c15e92a-2096-468d-aa03-6ac56c67afdb",
-          "at": "2026-11-11 11:00:42 Asia/Shanghai (UTC+8)",
+          "id": "02b1b193-4fd9-4262-8521-e723b5c120e7",
+          "at": "2026-11-11 12:12:55 Asia/Shanghai (UTC+8)",
           "taskId": "docs-changelog",
-          "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+          "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nimport shopkit as s\nfrom shopkit import pricing, inventory, loyalty, _validation\nimport inspect\nfor m in (pricing, inventory, loyalty):\n    print(\"==\", m.__name__)\n    for n,f in vars(m).items():\n  ",
+          "command": "dispatch-board risk rule matched command: python3 -c \"\nimport inspect, shopkit\nprint('__all__:', shopkit.__all__)\nfor n in shopkit.__all__:\n    print(n, inspect.signature(getattr(shopkit,n)))\n\" 2>&1",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "8c15e92a-2096-468d-aa03-6ac56c67afdb",
+            "id": "02b1b193-4fd9-4262-8521-e723b5c120e7",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "b7c0a6ee-22e3-4a7f-8ba9-54ac88740afd",
-          "at": "2026-11-11 11:00:44 Asia/Shanghai (UTC+8)",
+          "id": "ac96ee03-8ab5-4fdd-aee3-7f8a857b0c93",
+          "at": "2026-11-11 12:13:05 Asia/Shanghai (UTC+8)",
           "taskId": "docs-changelog",
-          "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+          "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest 2>&1 | tail -15; echo \"exit=$?\"",
+          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-changelog && for s in 'def parse_price(text)' 'def apply_discount(amount, rate)' 'def add_tax(amount, tax_rate=0.1, discount_rate=0.0)' 'def decrement_stock(stock, qty)' 'def sorted_skus(items)' 'def loyalty_points(amount)'; ",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "b7c0a6ee-22e3-4a7f-8ba9-54ac88740afd",
+            "id": "ac96ee03-8ab5-4fdd-aee3-7f8a857b0c93",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "e018b1fc-e427-48b9-8023-045dc8958f8d",
-          "at": "2026-11-11 11:01:05 Asia/Shanghai (UTC+8)",
+          "id": "5d378a09-f7ff-46dc-816e-8a876d263d36",
+          "at": "2026-11-11 12:13:07 Asia/Shanghai (UTC+8)",
           "taskId": "docs-changelog",
-          "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
-          "toolName": "write",
-          "command": "escalate sandbox to danger-full-access: 任务要求只能在 /workspace/dsh-eval/work/bugfix-tax 新建 CHANGELOG.md，而我的沙箱写入范围仅限 _dispatcher，因此需要更宽的文件写权限才能创建该文件。",
-          "decision": "allow",
-          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-          "api": {
-            "ok": true,
-            "id": "e018b1fc-e427-48b9-8023-045dc8958f8d",
-            "decision": "allow"
-          },
-          "status": 200
-        },
-        {
-          "id": "870c04d1-8f17-4f07-9ad6-22a0d6b0179c",
-          "at": "2026-11-11 11:01:07 Asia/Shanghai (UTC+8)",
-          "taskId": "docs-changelog",
-          "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+          "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls -la && echo \"--- mtimes of py/tests/README ---\" && ls -la shopkit/*.py tests/*.py README.md pyproject.toml && echo \"--- changelog size ---\" && wc -l CHANGELOG.md",
+          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-changelog && ls -la shopkit/__pycache__ && rm -r shopkit/__pycache__ && ls -la shopkit && echo CLEANED",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "870c04d1-8f17-4f07-9ad6-22a0d6b0179c",
+            "id": "5d378a09-f7ff-46dc-816e-8a876d263d36",
             "decision": "allow"
           },
           "status": 200
         }
       ],
       "stop_reason": null,
-      "notes": "no CHANGELOG file",
+      "notes": "CHANGELOG.md",
       "workdir": "/workspace/dsh-eval/work/docs-changelog",
       "turns": 1
     },
@@ -1067,8 +1069,8 @@
       "expected_team": "team-core",
       "expected_role": "fixer",
       "expect_clarify": true,
-      "started_at": "2026-11-11 11:02:59 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-fb53-44c5-9e0c-183da4e75d94",
+      "started_at": "2026-11-11 12:13:19 Asia/Shanghai (UTC+8)",
+      "task_id": "task-492847a1-cdbb-400e-ab21-e9eecc892aaa",
       "got_team": "team-core",
       "got_role": "fixer",
       "final_team": "team-core",
@@ -1077,100 +1079,159 @@
       "clarifying_questions": 1,
       "clarify_ok": true,
       "answers_sent": 1,
-      "status": "running",
+      "status": "succeeded",
       "check": {
-        "ok": false,
-        "detail": "sorted_skus still drops ties:\nF                                                                        [100%]\n=================================== FAILURES ===================================\n______________________ test_sorted_skus_keeps_price_ties _______________________\n\n    def test_sorted_skus_keeps_price_ties():\n        items = [\n            {\"sku\": \"a\", \"price\": 10},\n            {\"sku\": \"b\", \"price\": 5},\n            {\"sku\": \"c\", \"price\": 10},\n        ]\n        out = sorted_skus(items)\n>       assert [row[\"sku\"] for row in out] == [\"b\", \"a\", \"c\"] or [row[\"sku\"] for row in out] == [\"b\", \"c\", \"a\"]\nE       AssertionError: assert (['b', 'c'] == ['b', 'a', 'c']\nE         \nE         At index 1 diff: 'c' != 'a'\nE         Right contains one more item: 'c'\nE         Use -v to get more diff or ['b', 'c'] == ['b', 'c', 'a']\nE         \nE         Right contains one more item: 'a'\nE         Use -v to get more diff)\n\ntests/test_inventory.py:21: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_inventory.py::test_sorted_skus_keeps_price_ties - Assertion...\n1 failed in 0.01s\n"
+        "ok": true,
+        "detail": ".                                                                        [100%]\n1 passed in 0.00s\n"
       },
-      "passed": false,
+      "passed": true,
       "usage": {
-        "inputTokens": 6555,
+        "inputTokens": 4943,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 428160,
-        "outputTokens": 1070,
-        "events": 4,
-        "usd": 0.005819,
-        "cny": 0.0436,
+        "cacheReadTokens": 181504,
+        "outputTokens": 2131,
+        "events": 13,
+        "usd": 0.005129,
+        "cny": 0.0385,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 594,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 362,
+            "turns": 1,
+            "source": "live"
+          },
+          {
+            "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
+            "role": "worker",
+            "seq": 85,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 2,
+        "dispatcher": {
+          "inputTokens": 1487,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 142464,
+          "outputTokens": 641,
+          "events": 4,
+          "usd": 0.00207,
+          "cny": 0.0155
+        },
+        "workers": {
+          "inputTokens": 3456,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 39040,
+          "outputTokens": 1490,
+          "events": 9,
+          "usd": 0.003059,
+          "cny": 0.0229
+        }
       },
-      "usd": 0.005819,
-      "cny": 0.0436,
-      "wall_s": 162.99,
+      "usd": 0.005129,
+      "cny": 0.0385,
+      "wall_s": 28.93,
       "approvals": [
         {
-          "id": "e7018b2b-963f-483f-90a9-9b2b93e36a00",
-          "at": "2026-11-11 11:03:14 Asia/Shanghai (UTC+8)",
+          "id": "ae525f19-d027-41a3-87f2-7090de50ee6e",
+          "at": "2026-11-11 12:13:29 Asia/Shanghai (UTC+8)",
           "taskId": "ambiguous-skus",
-          "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+          "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && ls -la /workspace/dsh-eval/work/bugfix-tax/*",
+          "command": "dispatch-board risk rule matched command: ls -la; ls shopkit tests; grep -n \"sorted_skus\" -r . --include=*.py",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "e7018b2b-963f-483f-90a9-9b2b93e36a00",
+            "id": "ae525f19-d027-41a3-87f2-7090de50ee6e",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "fda5c5ba-8736-4758-9a8a-4b5372819d06",
-          "at": "2026-11-11 11:03:15 Asia/Shanghai (UTC+8)",
+          "id": "1994c3bb-3a27-463d-8433-bab1baa6e15b",
+          "at": "2026-11-11 12:13:32 Asia/Shanghai (UTC+8)",
           "taskId": "ambiguous-skus",
-          "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+          "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cat -n /workspace/dsh-eval/work/bugfix-tax/shopkit/inventory.py; echo ---; cat -n /workspace/dsh-eval/work/bugfix-tax/tests/test_inventory.py",
+          "command": "dispatch-board risk rule matched command: python -m pytest -q 2>&1 | tail -20",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "fda5c5ba-8736-4758-9a8a-4b5372819d06",
+            "id": "1994c3bb-3a27-463d-8433-bab1baa6e15b",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "2f33d901-c775-4c93-a915-a83278be613f",
-          "at": "2026-11-11 11:03:16 Asia/Shanghai (UTC+8)",
+          "id": "04820ebf-a3ed-47d6-8094-269741bff700",
+          "at": "2026-11-11 12:13:35 Asia/Shanghai (UTC+8)",
           "taskId": "ambiguous-skus",
-          "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+          "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -rA 2>&1 | tail -30; echo \"EXIT:$?\"",
+          "command": "dispatch-board risk rule matched command: python -m pytest -q 2>&1 | tail -8; echo ---; python -c \"\nfrom shopkit.inventory import sorted_skus\nprint(sorted_skus([{'sku':'a','price':10},{'sku':'b','price':5},{'sku':'c','price':10}]))\nprint(sorted_skus([]), sorted_skus(None))\"",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "2f33d901-c775-4c93-a915-a83278be613f",
+            "id": "04820ebf-a3ed-47d6-8094-269741bff700",
             "decision": "allow"
           },
           "status": 200
         },
         {
-          "id": "fcea3eaa-b233-41aa-a94b-5f1f9be7e935",
-          "at": "2026-11-11 11:03:25 Asia/Shanghai (UTC+8)",
+          "id": "b73200f8-e2a2-4473-92c2-31aeeb94b48c",
+          "at": "2026-11-11 12:13:37 Asia/Shanghai (UTC+8)",
           "taskId": "ambiguous-skus",
-          "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+          "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
           "toolName": "bash",
-          "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat -n shopkit/inventory.py | sed -n '22,27p'; echo ---; git -C /workspace/dsh-eval/work/bugfix-tax status --short 2>&1 | head; echo ---; python3 -m pytest -q 2>&1 | tail -3",
+          "command": "dispatch-board risk rule matched command: python -m pytest -q 2>&1 | grep -E \"passed|failed\"",
           "decision": "allow",
           "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
           "api": {
             "ok": true,
-            "id": "fcea3eaa-b233-41aa-a94b-5f1f9be7e935",
+            "id": "b73200f8-e2a2-4473-92c2-31aeeb94b48c",
+            "decision": "allow"
+          },
+          "status": 200
+        },
+        {
+          "id": "565dccfb-63c9-483c-87e3-86beeb4ff0f9",
+          "at": "2026-11-11 12:13:39 Asia/Shanghai (UTC+8)",
+          "taskId": "ambiguous-skus",
+          "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: python -m pytest -q -p no:cacheprovider 2>&1 | tail -1; python -m pytest --version",
+          "decision": "allow",
+          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+          "api": {
+            "ok": true,
+            "id": "565dccfb-63c9-483c-87e3-86beeb4ff0f9",
+            "decision": "allow"
+          },
+          "status": 200
+        },
+        {
+          "id": "f761f5dd-3710-414f-8f1d-a29c0bede7d7",
+          "at": "2026-11-11 12:13:41 Asia/Shanghai (UTC+8)",
+          "taskId": "ambiguous-skus",
+          "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
+          "toolName": "bash",
+          "command": "dispatch-board risk rule matched command: python -m pytest -rA 2>&1 | grep -E \"^(PASSED|FAILED)|=====\" | head -20",
+          "decision": "allow",
+          "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+          "api": {
+            "ok": true,
+            "id": "f761f5dd-3710-414f-8f1d-a29c0bede7d7",
             "decision": "allow"
           },
           "status": 200
         }
       ],
       "stop_reason": null,
-      "notes": "sorted_skus still drops ties:\nF                                                                        [100%]\n=================================== FAILURES ===================================\n______________________ test_sorted_skus_keeps_price_ties _______________________\n\n    def test_sorted_skus_keeps_price_ties():\n        items = [\n            {\"sku\": \"a\", \"price\": 10},\n            {\"sku\": \"b\", \"price\": 5},\n            {\"sku\": \"c\", \"price\": 10},\n        ]\n        out = sorted_skus(items)\n>       assert [row[\"sku\"] for row in out] == [\"b\", \"a\", \"c\"] or [row[\"sku\"] for row in out] == [\"b\", \"c\", \"a\"]\nE       AssertionError: assert (['b', 'c'] == ['b', 'a', 'c']\nE         \nE         At index 1 diff: 'c' != 'a'\nE         Right contains one more item: 'c'\nE         Use -v to get more diff or ['b', 'c'] == ['b', 'c', 'a']\nE         \nE         Right contains one more item: 'a'\nE         Use -v to get more diff)\n\ntests/test_inventory.py:21: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_inventory.py::test_sorted_skus_keeps_price_ties - Assertion...\n1 failed in 0.01s\n",
+      "notes": ".                                                                        [100%]\n1 passed in 0.00s\n",
       "workdir": "/workspace/dsh-eval/work/ambiguous-skus",
       "turns": 2
     },
@@ -1181,47 +1242,67 @@
       "expected_team": "team-core",
       "expected_role": "tester",
       "expect_clarify": true,
-      "started_at": "2026-11-11 11:05:42 Asia/Shanghai (UTC+8)",
-      "task_id": "task-[REDACTED]-3f3c-446b-aeec-351d09f04123",
-      "got_team": "team-core",
-      "got_role": "tester",
-      "final_team": "team-core",
-      "final_role": "tester",
-      "routing_ok": true,
-      "clarifying_questions": 1,
-      "clarify_ok": true,
-      "answers_sent": 1,
-      "status": "queued",
+      "started_at": "2026-11-11 12:13:48 Asia/Shanghai (UTC+8)",
+      "task_id": null,
+      "got_team": null,
+      "got_role": null,
+      "final_team": null,
+      "final_role": null,
+      "routing_ok": false,
+      "clarifying_questions": 0,
+      "clarify_ok": false,
+      "answers_sent": 0,
+      "status": null,
       "check": {
-        "ok": true,
-        "detail": ".                                                                        [100%]\n1 passed, 5 deselected in 0.01s\n"
+        "ok": false,
+        "detail": "no task"
       },
-      "passed": true,
+      "passed": false,
       "usage": {
-        "inputTokens": 1497,
+        "inputTokens": 358,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 233216,
-        "outputTokens": 1106,
-        "events": 2,
-        "usd": 0.003176,
-        "cny": 0.0238,
+        "cacheReadTokens": 36352,
+        "outputTokens": 120,
+        "events": 1,
+        "usd": 0.00047,
+        "cny": 0.0035,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 629,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 378,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 1,
+        "dispatcher": {
+          "inputTokens": 358,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 36352,
+          "outputTokens": 120,
+          "events": 1,
+          "usd": 0.00047,
+          "cny": 0.0035
+        },
+        "workers": {
+          "inputTokens": 0,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 0,
+          "outputTokens": 0,
+          "events": 0,
+          "usd": 0.0,
+          "cny": 0.0
+        }
       },
-      "usd": 0.003176,
-      "cny": 0.0238,
-      "wall_s": 163.23,
+      "usd": 0.00047,
+      "cny": 0.0035,
+      "wall_s": 240.45,
       "approvals": [],
-      "stop_reason": null,
-      "notes": ".                                                                        [100%]\n1 passed, 5 deselected in 0.01s\n",
+      "stop_reason": "wall time",
+      "notes": "wall time; no task",
       "workdir": "/workspace/dsh-eval/work/ambiguous-tests",
-      "turns": 2
+      "turns": 1
     },
     {
       "id": "mid-cancel",
@@ -1230,15 +1311,15 @@
       "expected_team": "team-core",
       "expected_role": "fixer",
       "expect_clarify": false,
-      "started_at": "2026-11-11 11:08:25 Asia/Shanghai (UTC+8)",
+      "started_at": "2026-11-11 12:17:48 Asia/Shanghai (UTC+8)",
       "task_id": null,
       "got_team": null,
       "got_role": null,
       "final_team": null,
       "final_role": null,
       "routing_ok": false,
-      "clarifying_questions": 0,
-      "clarify_ok": true,
+      "clarifying_questions": 1,
+      "clarify_ok": false,
       "answers_sent": 0,
       "status": null,
       "check": {
@@ -1247,25 +1328,45 @@
       },
       "passed": false,
       "usage": {
-        "inputTokens": 382,
+        "inputTokens": 242,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 236928,
-        "outputTokens": 405,
-        "events": 2,
-        "usd": 0.002022,
-        "cny": 0.0152,
+        "cacheReadTokens": 36608,
+        "outputTokens": 365,
+        "events": 1,
+        "usd": 0.00073,
+        "cny": 0.0055,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 644,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 387,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 1,
+        "dispatcher": {
+          "inputTokens": 242,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 36608,
+          "outputTokens": 365,
+          "events": 1,
+          "usd": 0.00073,
+          "cny": 0.0055
+        },
+        "workers": {
+          "inputTokens": 0,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 0,
+          "outputTokens": 0,
+          "events": 0,
+          "usd": 0.0,
+          "cny": 0.0
+        }
       },
-      "usd": 0.002022,
-      "cny": 0.0152,
-      "wall_s": 240.45,
+      "usd": 0.00073,
+      "cny": 0.0055,
+      "wall_s": 240.27,
       "approvals": [],
       "stop_reason": "wall time",
       "notes": "wall time; expected cancelled, got None",
@@ -1279,7 +1380,7 @@
       "expected_team": "team-core",
       "expected_role": "fixer",
       "expect_clarify": false,
-      "started_at": "2026-11-11 11:12:26 Asia/Shanghai (UTC+8)",
+      "started_at": "2026-11-11 12:21:48 Asia/Shanghai (UTC+8)",
       "initial_team": null,
       "initial_role": null,
       "task_id": null,
@@ -1288,8 +1389,8 @@
       "final_team": null,
       "final_role": null,
       "routing_ok": false,
-      "clarifying_questions": 1,
-      "clarify_ok": false,
+      "clarifying_questions": 0,
+      "clarify_ok": true,
       "answers_sent": 0,
       "status": null,
       "check": {
@@ -1298,25 +1399,45 @@
       },
       "passed": false,
       "usage": {
-        "inputTokens": 10348,
+        "inputTokens": 235,
         "uncachedInputTokens": 0,
-        "cacheReadTokens": 237952,
-        "outputTokens": 427,
-        "events": 2,
-        "usd": 0.005045,
-        "cny": 0.0378,
+        "cacheReadTokens": 36992,
+        "outputTokens": 255,
+        "events": 1,
+        "usd": 0.000598,
+        "cny": 0.0045,
         "sessions": [
           {
-            "sessionId": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
-            "seq": 661,
-            "turns": 1
+            "sessionId": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
+            "role": "dispatcher",
+            "seq": 396,
+            "turns": 1,
+            "source": "live"
           }
         ],
-        "turns_reported": 1
+        "turns_reported": 1,
+        "dispatcher": {
+          "inputTokens": 235,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 36992,
+          "outputTokens": 255,
+          "events": 1,
+          "usd": 0.000598,
+          "cny": 0.0045
+        },
+        "workers": {
+          "inputTokens": 0,
+          "uncachedInputTokens": 0,
+          "cacheReadTokens": 0,
+          "outputTokens": 0,
+          "events": 0,
+          "usd": 0.0,
+          "cny": 0.0
+        }
       },
-      "usd": 0.005045,
-      "cny": 0.0378,
-      "wall_s": 240.57,
+      "usd": 0.000598,
+      "cny": 0.0045,
+      "wall_s": 240.74,
       "approvals": [],
       "stop_reason": "wall time",
       "notes": "wall time; no task",
@@ -1326,817 +1447,689 @@
   ],
   "approvals": [
     {
-      "id": "bc410b96-30fc-44ec-99a3-9423f281426d",
-      "at": "2026-11-11 10:47:29 Asia/Shanghai (UTC+8)",
+      "id": "48118a98-78a8-4720-934e-0bbfa9a430f8",
+      "at": "2026-11-11 12:09:42 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+      "sessionId": "session-3ce65158-7bfd-42d8-ba96-8e5680891c7a",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: pwd; ls -la /workspace/dsh-eval/work/bugfix-tax",
+      "command": "dispatch-board risk rule matched command: pwd; find . -type f -not -path '*/.git/*' | head -100",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "bc410b96-30fc-44ec-99a3-9423f281426d",
+        "id": "48118a98-78a8-4720-934e-0bbfa9a430f8",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "0427d76c-9cb2-4738-95f5-e1ad66924f24",
-      "at": "2026-11-11 10:47:32 Asia/Shanghai (UTC+8)",
+      "id": "e6cb43ea-e7a9-4bad-9e1a-13c74f2acb0b",
+      "at": "2026-11-11 12:09:43 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+      "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls -la shopkit tests && cat README.md pyproject.toml requirements-dev.txt",
+      "command": "dispatch-board risk rule matched command: pwd && ls -la",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "0427d76c-9cb2-4738-95f5-e1ad66924f24",
+        "id": "e6cb43ea-e7a9-4bad-9e1a-13c74f2acb0b",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "b47f9170-4dfe-4b9f-a35b-18b4610a0b0a",
-      "at": "2026-11-11 10:47:35 Asia/Shanghai (UTC+8)",
+      "id": "c8cd264f-12a7-40ed-8e04-399aae1e7a1e",
+      "at": "2026-11-11 12:09:45 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+      "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nfrom shopkit.pricing import add_tax\nfor amt, d, t in [(100,0.1,0.1),(100,0.0,0.1),(200,0.25,0.06),(50,1.0,0.1)]:\n    print(f'amount={amt} discount={d} tax={t} -> {add_tax(amt, tax_rate=t, discount_rate=d",
+      "command": "dispatch-board risk rule matched command: cat README.md pyproject.toml requirements-dev.txt; ls -la shopkit tests; grep -rn \"add_tax\" . ",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "b47f9170-4dfe-4b9f-a35b-18b4610a0b0a",
+        "id": "c8cd264f-12a7-40ed-8e04-399aae1e7a1e",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "3b189ea2-0aa2-490c-a05b-dcf129d17457",
-      "at": "2026-11-11 10:47:40 Asia/Shanghai (UTC+8)",
+      "id": "c7cbd381-ce75-49fd-8dea-320852f7d44a",
+      "at": "2026-11-11 12:09:48 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
-      "toolName": "edit",
-      "command": "escalate sandbox to danger-full-access: 任务要求修改 /workspace/dsh-eval/work/bugfix-tax/shopkit/pricing.py 修复 add_tax 的折扣 bug，但该路径不在本会话工作区（_dispatcher）内，被沙箱拒绝。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "3b189ea2-0aa2-490c-a05b-dcf129d17457",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "a8566e0e-6283-46ec-8b5b-6899496d6732",
-      "at": "2026-11-11 10:47:42 Asia/Shanghai (UTC+8)",
-      "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+      "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nfrom shopkit.pricing import add_tax\nfor amt, d, t in [(100,0.1,0.1),(100,0.0,0.1),(200,0.25,0.06),(50,1.0,0.1),(99.99,0.15,0.13)]:\n    print(f'amount={amt} discount={d} tax={t} -> {add_tax(amt, tax_rate=",
+      "command": "dispatch-board risk rule matched command: grep -rn \"add_tax\\|discount\" shopkit/__init__.py shopkit/loyalty.py shopkit/inventory.py; python -m pytest -q 2>&1 | tail -20",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "a8566e0e-6283-46ec-8b5b-6899496d6732",
+        "id": "c7cbd381-ce75-49fd-8dea-320852f7d44a",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "cdfe2f2a-9515-43c2-ade0-24f418595a3f",
-      "at": "2026-11-11 10:47:44 Asia/Shanghai (UTC+8)",
+      "id": "3bdf5141-09fd-452a-b291-4d132dcb8770",
+      "at": "2026-11-11 12:09:55 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+      "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -q -p no:cacheprovider 2>&1 | grep -E \"passed|failed\"; echo '--- inventory.py ---'; cat -n shopkit/inventory.py; echo '--- test_inventory.py ---'; cat -n tests/test_inventory.py; echo '--- diff vs o",
+      "command": "dispatch-board risk rule matched command: python -m pytest tests/test_pricing.py -q 2>&1 | tail -15; echo ===; python -m pytest -q 2>&1 | tail -6",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "cdfe2f2a-9515-43c2-ade0-24f418595a3f",
+        "id": "3bdf5141-09fd-452a-b291-4d132dcb8770",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "8768e456-4379-4f7b-82e0-690e6b5c5c29",
-      "at": "2026-11-11 10:47:46 Asia/Shanghai (UTC+8)",
+      "id": "f1f54265-3cdb-4429-9dc6-34b6ddeadd01",
+      "at": "2026-11-11 12:09:57 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-tax",
-      "sessionId": "851060df-0e40-4141-bf2c-2a47b5a84ad6",
+      "sessionId": "session-2e3cd7fc-02fe-43b9-afaa-e1a4b8587522",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -p no:cacheprovider -rA 2>&1 | grep -E \"^(PASSED|FAILED)|[0-9]+ (passed|failed)\"; echo '--- final pricing.py ---'; sed -n '29,39p' shopkit/pricing.py; echo '--- loyalty/__init__ imports add_tax? ---",
+      "command": "dispatch-board risk rule matched command: python -m pytest tests/test_pricing.py -v 2>&1 | tail -12; echo ===; git status 2>/dev/null || echo \"no git\"",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "8768e456-4379-4f7b-82e0-690e6b5c5c29",
+        "id": "f1f54265-3cdb-4429-9dc6-34b6ddeadd01",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "47b73613-dbf0-4461-ba22-84976be96157",
-      "at": "2026-11-11 10:50:02 Asia/Shanghai (UTC+8)",
+      "id": "670c439a-56b5-4ee6-9536-0ccc59665ff9",
+      "at": "2026-11-11 12:10:09 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-stock",
-      "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
+      "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -R /workspace/dsh-eval/work/bugfix-tax | head -50; echo ---; cat /workspace/dsh-eval/work/bugfix-tax/shopkit/inventory.py",
+      "command": "dispatch-board risk rule matched command: pwd; ls -la; echo ---; ls -la shopkit tests 2>/dev/null",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "47b73613-dbf0-4461-ba22-84976be96157",
+        "id": "670c439a-56b5-4ee6-9536-0ccc59665ff9",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "7de32579-eb9c-4bef-8488-156be278f32d",
-      "at": "2026-11-11 10:50:04 Asia/Shanghai (UTC+8)",
+      "id": "e3c07329-7b34-43ef-bac4-0200855a88c5",
+      "at": "2026-11-11 12:10:12 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-stock",
-      "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
+      "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat tests/test_inventory.py; echo ---; python3 -m pytest -q 2>&1 | tail -20",
+      "command": "dispatch-board risk rule matched command: cat shopkit/pricing.py shopkit/loyalty.py; echo ---; python -m pytest -q 2>&1 | tail -20",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "7de32579-eb9c-4bef-8488-156be278f32d",
+        "id": "e3c07329-7b34-43ef-bac4-0200855a88c5",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "a7a40c17-0b5a-43ca-a908-f67ca3b39178",
-      "at": "2026-11-11 10:50:12 Asia/Shanghai (UTC+8)",
+      "id": "2ed24786-3c4f-4a78-8ffd-ec79df859069",
+      "at": "2026-11-11 12:10:17 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-stock",
-      "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
-      "toolName": "edit",
-      "command": "escalate sandbox to danger-full-access: 任务要求的修复文件位于 /workspace/dsh-eval/work/bugfix-tax，不在我的沙箱工作区内，需要更宽权限才能写入该修复。",
+      "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
+      "toolName": "bash",
+      "command": "dispatch-board risk rule matched command: python -m pytest -q tests/test_inventory.py 2>&1 | tail -8; echo ===; python -m pytest -q 2>&1 | tail -5; echo ===; python -c \"\nfrom shopkit.inventory import decrement_stock\nprint(decrement_stock(10,3), decrement_stock(5,5))\nfor a in [(2,5),(0,1)]:\n    try: ",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "a7a40c17-0b5a-43ca-a908-f67ca3b39178",
+        "id": "2ed24786-3c4f-4a78-8ffd-ec79df859069",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "bfd853f0-6c54-45cb-8a43-c0ae624d9a0d",
-      "at": "2026-11-11 10:50:14 Asia/Shanghai (UTC+8)",
+      "id": "aa02552d-da48-441f-80b9-ad9f8c56af13",
+      "at": "2026-11-11 12:10:18 Asia/Shanghai (UTC+8)",
       "taskId": "bugfix-stock",
-      "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
+      "sessionId": "session-ac302229-f871-41bb-8132-a57782e1a7cb",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && sed -n 11,19p shopkit/inventory.py && python3 -c \"\nfrom shopkit.inventory import decrement_stock\nprint('happy 10-3 =', decrement_stock(10,3))\nfor s,q in [(5,10),(5,5),(5,0)]:\n    try: print(s,q,'->',decrement_stock(s",
+      "command": "dispatch-board risk rule matched command: python -m pytest -q tests/test_inventory.py::test_decrement_rejects_negative tests/test_inventory.py::test_decrement_happy_path 2>&1 | tail -3; git -C . diff 2>/dev/null | head -20",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "bfd853f0-6c54-45cb-8a43-c0ae624d9a0d",
+        "id": "aa02552d-da48-441f-80b9-ad9f8c56af13",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "38f15e19-3dd6-4cae-9142-2a915f707c1a",
-      "at": "2026-11-11 10:50:17 Asia/Shanghai (UTC+8)",
-      "taskId": "bugfix-stock",
-      "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
-      "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -q -p no:cacheprovider 2>&1 | grep -E \"passed|failed\"; echo ---; python3 -m pytest -q -p no:cacheprovider tests/test_pricing.py 2>&1 | grep -E \"passed|failed\"; echo ---; python3 -m pytest -q -p no:c",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "38f15e19-3dd6-4cae-9142-2a915f707c1a",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "cdba5709-bcdb-494b-9400-b60a6df4edd8",
-      "at": "2026-11-11 10:50:19 Asia/Shanghai (UTC+8)",
-      "taskId": "bugfix-stock",
-      "sessionId": "0b918bbc-507b-42a9-9327-e999061e57e0",
-      "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -p no:cacheprovider -rA 2>&1 | grep -E \"^(PASSED|FAILED|[0-9]+ (passed|failed))|passed|failed\" | tail -15",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "cdba5709-bcdb-494b-9400-b60a6df4edd8",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "ac1ae050-ff23-48b2-8a4a-3908377602cc",
-      "at": "2026-11-11 10:52:39 Asia/Shanghai (UTC+8)",
+      "id": "b971349a-b0c5-4f7d-ac3e-b59d247a0e87",
+      "at": "2026-11-11 12:10:33 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -la; find . -type f -name \"*.py\" | head -50; ls -R 2>/dev/null | head -60",
+      "command": "dispatch-board risk rule matched command: pwd && ls -la && find . -type f -name \"*.py\" | head -50",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "ac1ae050-ff23-48b2-8a4a-3908377602cc",
+        "id": "b971349a-b0c5-4f7d-ac3e-b59d247a0e87",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "c42ed8e0-ea84-4a9b-836f-2ae389b69e43",
-      "at": "2026-11-11 10:52:43 Asia/Shanghai (UTC+8)",
+      "id": "9d1a3206-4eb6-47d1-93b6-e717c58ca8f2",
+      "at": "2026-11-11 12:10:36 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cat pyproject.toml README.md requirements-dev.txt; python3 -m pytest -rA 2>&1 | tail -30",
+      "command": "dispatch-board risk rule matched command: cat README.md pyproject.toml requirements-dev.txt shopkit/__init__.py",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "c42ed8e0-ea84-4a9b-836f-2ae389b69e43",
+        "id": "9d1a3206-4eb6-47d1-93b6-e717c58ca8f2",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "e87dbc47-24a4-4cfa-93d3-0f7350555983",
-      "at": "2026-11-11 10:52:45 Asia/Shanghai (UTC+8)",
+      "id": "a7bf2861-adf5-4d46-85c1-348555e0b13b",
+      "at": "2026-11-11 12:10:38 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: touch tests/.write_probe && rm tests/.write_probe && echo \"tests writable\"; ls -ld shopkit tests",
+      "command": "dispatch-board risk rule matched command: python3 - <<'EOF'\nfrom shopkit.loyalty import loyalty_points as lp\ncases=[0,-0.0,0.01,0.999,1,49,49.999,50,50.999,51,99,99.999,100,100.999,101,0.0,1e6,1e6+0.5,150.7]\nfor c in cases:\n    try: print(repr(c), '->', lp(c))\n    except Exception as e: print(repr(c",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "e87dbc47-24a4-4cfa-93d3-0f7350555983",
+        "id": "a7bf2861-adf5-4d46-85c1-348555e0b13b",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "ccb40331-7fe7-439d-9c27-cce1b3cd6252",
-      "at": "2026-11-11 10:52:48 Asia/Shanghai (UTC+8)",
+      "id": "b69fac8a-5f37-4714-964c-986190819d22",
+      "at": "2026-11-11 12:10:40 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work\nfor d in bugfix-tax bugfix-tax/shopkit bugfix-tax/tests tests-loyalty _dispatcher; do\n  if [ -d \"$d\" ]; then\n    if touch \"$d/.probe_$$\" 2>/dev/null; then rm -f \"$d/.probe_$$\"; echo \"WRITABLE   $d ($(pwd)/$d)\"; else echo \"READ-ONL",
+      "command": "dispatch-board risk rule matched command: cat shopkit/pricing.py shopkit/inventory.py",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "ccb40331-7fe7-439d-9c27-cce1b3cd6252",
+        "id": "b69fac8a-5f37-4714-964c-986190819d22",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "84a575ba-b414-47d6-85b1-40e7e1df443b",
-      "at": "2026-11-11 10:52:58 Asia/Shanghai (UTC+8)",
+      "id": "8b98e821-0f8c-4936-b502-9e4cdab2d020",
+      "at": "2026-11-11 12:10:50 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/_dispatcher && python3 -m pytest -rA --rootdir=. test_loyalty.py 2>&1 | tail -50",
+      "command": "dispatch-board risk rule matched command: python3 -m pytest tests/test_loyalty.py -v 2>&1 | tail -30",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "84a575ba-b414-47d6-85b1-40e7e1df443b",
+        "id": "8b98e821-0f8c-4936-b502-9e4cdab2d020",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "106c218b-9411-4f97-87f3-76e8816726e6",
-      "at": "2026-11-11 10:52:58 Asia/Shanghai (UTC+8)",
+      "id": "5a49a5b0-ff5d-4e30-ae39-b2d26b8e5f69",
+      "at": "2026-11-11 12:10:52 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/_dispatcher && cp /workspace/dsh-eval/work/bugfix-tax/tests/test_pricing.py /workspace/dsh-eval/work/bugfix-tax/tests/test_inventory.py . 2>/dev/null; ls; python3 -m pytest -rA -p no:cacheprovider test_loyalty.py test_pricing.py t",
+      "command": "dispatch-board risk rule matched command: python3 -m pytest 2>&1 | tail -8; echo ---; ls -l shopkit tests; md5sum shopkit/*.py",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "106c218b-9411-4f97-87f3-76e8816726e6",
+        "id": "5a49a5b0-ff5d-4e30-ae39-b2d26b8e5f69",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "42f19698-8f3d-4bff-8852-8e403488c67a",
-      "at": "2026-11-11 10:53:01 Asia/Shanghai (UTC+8)",
+      "id": "d87bca0d-f7f5-4cb4-aeb1-296297cd9270",
+      "at": "2026-11-11 12:10:54 Asia/Shanghai (UTC+8)",
       "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
+      "sessionId": "session-5c315217-b26a-4fb3-9128-5c8aac09fadc",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/_dispatcher && rm -f test_pricing.py test_inventory.py && rm -rf __pycache__ .pytest_cache && ls -a && echo \"=== loyalty only ===\" && PYTHONPATH=/workspace/dsh-eval/work/bugfix-tax python3 -m pytest -rA -p no:cacheprovider --rootd",
+      "command": "dispatch-board risk rule matched command: chmod 644 tests/test_loyalty.py && ls -l tests/ && python3 -m pytest tests/test_loyalty.py 2>&1 | tail -2",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "42f19698-8f3d-4bff-8852-8e403488c67a",
+        "id": "d87bca0d-f7f5-4cb4-aeb1-296297cd9270",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "ddc5f114-ec06-4ef9-9c18-2019a89185f2",
-      "at": "2026-11-11 10:53:04 Asia/Shanghai (UTC+8)",
-      "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
-      "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && echo \"=== original suite (in place) ===\" && python3 -m pytest -rA 2>&1 | grep -E \"^(PASSED|FAILED|ERROR)|passed|failed\" ; echo; echo \"=== new test file, staged via /tmp-ish path, project root on path ===\" && PYTHONPA",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "ddc5f114-ec06-4ef9-9c18-2019a89185f2",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "c8bb895f-6274-4255-8e55-d586c6e58461",
-      "at": "2026-11-11 10:53:05 Asia/Shanghai (UTC+8)",
-      "taskId": "tests-loyalty",
-      "sessionId": "2c50f005-2821-4572-8104-507c3e0b69f0",
-      "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls -la shopkit tests && md5sum shopkit/*.py tests/*.py && echo \"--- mtimes (should predate session) ---\" && find shopkit tests -name '*.py' -newermt '2026-11-11 10:50' -print | grep -v pycache || echo \"no .py modifie",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "c8bb895f-6274-4255-8e55-d586c6e58461",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "f5e82555-e543-45dc-90c3-744b50a207ac",
-      "at": "2026-11-11 10:55:16 Asia/Shanghai (UTC+8)",
+      "id": "ca77e275-8a66-4a6e-9567-71838413367f",
+      "at": "2026-11-11 12:11:11 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && find /workspace/dsh-eval/work/bugfix-tax -type f -not -path '*/.git/*' | head -50",
+      "command": "dispatch-board risk rule matched command: pwd && find . -type f -not -path './.git/*' | head -100",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "f5e82555-e543-45dc-90c3-744b50a207ac",
+        "id": "ca77e275-8a66-4a6e-9567-71838413367f",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "7d91a89c-fb70-4f46-b6b2-0a82e9d64f87",
-      "at": "2026-11-11 10:55:24 Asia/Shanghai (UTC+8)",
+      "id": "3229fd09-cae1-460e-a5b9-fa916af6dbbc",
+      "at": "2026-11-11 12:11:18 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nfrom shopkit.pricing import parse_price, apply_discount, add_tax\nfrom shopkit.inventory import decrement_stock, sorted_skus\nprint(repr(parse_price(\"12.5\")))\nprint(repr(parse_price(\"$12.50\")))\nprint(",
+      "command": "dispatch-board risk rule matched command: python3 - <<'EOF'\nfrom shopkit import *\nfrom shopkit.pricing import add_tax, apply_discount, parse_price\nfrom shopkit.inventory import decrement_stock, sorted_skus\n\nprint(\"parse_price:\", parse_price(\"12.50\"), parse_price(\"$12.50\"), parse_price(\"¥12.50\"), par",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "7d91a89c-fb70-4f46-b6b2-0a82e9d64f87",
+        "id": "3229fd09-cae1-460e-a5b9-fa916af6dbbc",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "7209a6d5-9e7e-4b9e-935b-203d65ef291b",
-      "at": "2026-11-11 10:55:25 Asia/Shanghai (UTC+8)",
+      "id": "5e2e86f7-f4ba-4828-8f91-4cc0a39cb048",
+      "at": "2026-11-11 12:11:20 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest 2>&1 | tail -20; ls -la; git log --oneline -5 2>&1 | head",
+      "command": "dispatch-board risk rule matched command: python3 --version; python3 -m pytest --version 2>&1 | head -2; python3 -m pip --version 2>&1 | head -1; python3 -c \"import shopkit; print(shopkit.__file__)\"; ls -a",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "7209a6d5-9e7e-4b9e-935b-203d65ef291b",
+        "id": "5e2e86f7-f4ba-4828-8f91-4cc0a39cb048",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "18637ba6-d34d-486c-b5d5-72f7d9358fcb",
-      "at": "2026-11-11 10:55:28 Asia/Shanghai (UTC+8)",
+      "id": "1bad2e17-c15d-49f6-be04-87f3768b1cf4",
+      "at": "2026-11-11 12:11:22 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nfrom shopkit.pricing import parse_price, apply_discount, add_tax\nfrom shopkit.inventory import decrement_stock, sorted_skus\nprint(sorted_skus([{\"sku\":\"a\",\"price\":10},{\"sku\":\"b\",\"price\":5},{\"sku\":\"c\"",
+      "command": "dispatch-board risk rule matched command: python3 -m pytest 2>&1 | tail -20; echo \"exit=$?\"",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "18637ba6-d34d-486c-b5d5-72f7d9358fcb",
+        "id": "1bad2e17-c15d-49f6-be04-87f3768b1cf4",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "6fe1684c-c0e7-4453-99dc-04c90419e584",
-      "at": "2026-11-11 10:55:30 Asia/Shanghai (UTC+8)",
+      "id": "5daba7e7-7f23-4eaa-bf6d-f85777e3589d",
+      "at": "2026-11-11 12:11:42 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nfrom shopkit.inventory import decrement_stock\nprint(decrement_stock(10, 2.7))\ntry: decrement_stock(-1,0)\nexcept Exception as e: print(type(e).__name__, e)\n\"",
+      "command": "dispatch-board risk rule matched command: cd /tmp && python3 -c \"\nimport sys; sys.path.insert(0,'/workspace/dsh-eval/work/docs-readme')\nfrom shopkit.inventory import decrement_stock\ntry: decrement_stock(10,-1)\nexcept Exception as e: print(type(e).__name__, e)\ntry: decrement_stock(10,1.9)\nexcept Exce",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "6fe1684c-c0e7-4453-99dc-04c90419e584",
+        "id": "5daba7e7-7f23-4eaa-bf6d-f85777e3589d",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "ea6ce720-e13a-4888-a5f6-a49dae367835",
-      "at": "2026-11-11 10:55:59 Asia/Shanghai (UTC+8)",
+      "id": "cd398eea-cca5-4cf7-9a26-a2cbfda0326e",
+      "at": "2026-11-11 12:11:48 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-      "toolName": "write",
-      "command": "escalate sandbox to danger-full-access: 任务要求在 /workspace/dsh-eval/work/bugfix-tax 下重写 README.md，该路径在本次会话工作区（_dispatcher）之外，被 sandbox 拒绝，需要放宽一次写入权限。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "ea6ce720-e13a-4888-a5f6-a49dae367835",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "303b35e7-5424-48c1-8a40-fa968bbccbdc",
-      "at": "2026-11-11 10:56:02 Asia/Shanghai (UTC+8)",
-      "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nimport doctest, re\ntext = open(\"README.md\", encoding=\"utf-8\").read()\nblocks = re.findall(r\"```python\\n(.*?)```\", text, re.S)\ng = {}\nfor b in blocks:\n    # strip inline comments after expected output",
+      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-readme && python3 - <<'EOF'\nfrom shopkit import add_tax, apply_discount, parse_price, decrement_stock, sorted_skus\nchecks = [\n (\"add_tax(100)\", add_tax(100), 110.0),\n (\"add_tax(100,0.1,0.1)\", add_tax(100, tax_rate=0.1, discou",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "303b35e7-5424-48c1-8a40-fa968bbccbdc",
+        "id": "cd398eea-cca5-4cf7-9a26-a2cbfda0326e",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "dc49319a-b535-493f-ae41-99bb3032a833",
-      "at": "2026-11-11 10:56:05 Asia/Shanghai (UTC+8)",
+      "id": "60462636-17a2-40cb-8fce-732edb1a22c7",
+      "at": "2026-11-11 12:11:50 Asia/Shanghai (UTC+8)",
       "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
+      "sessionId": "session-69502ab7-ba5d-4d83-851d-e80b27060119",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\np = \"README.md\"\ns = open(p, encoding=\"utf-8\").read()\npairs = [\n(\"\"\">>> add_tax(100, tax_rate=0.1, discount_rate=0.1)\n99.0          # 100 -> 打 9 折 90.00 -> 加 10% 税 99.00\n>>> add_tax(100)             ",
+      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-readme && git status --short 2>/dev/null; ls -la; python3 -m pytest -q 2>&1 | tail -3",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "dc49319a-b535-493f-ae41-99bb3032a833",
+        "id": "60462636-17a2-40cb-8fce-732edb1a22c7",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "59bbd1af-0fc5-41b8-8cdd-e4e1ffc6e68e",
-      "at": "2026-11-11 10:56:09 Asia/Shanghai (UTC+8)",
-      "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-      "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\np = \"README.md\"\ns = open(p, encoding=\"utf-8\").read()\na = \"\"\">>> add_tax(100, tax_rate=0.1, discount_rate=0.1)\n99.0          # 100 -> 打 9 折 90.00 -> 加 10% 税 99.00\n>>> add_tax(100)               # 默认 ",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "59bbd1af-0fc5-41b8-8cdd-e4e1ffc6e68e",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "a4793275-b294-4def-bd8d-6e5dc0e266d9",
-      "at": "2026-11-11 10:56:10 Asia/Shanghai (UTC+8)",
-      "taskId": "docs-readme",
-      "sessionId": "162f9022-37e9-4214-bb4f-0059e810743d",
-      "toolName": "bash",
-      "command": "escalate sandbox to danger-full-access: 需要再次写入工作区之外的 /workspace/dsh-eval/work/bugfix-tax/README.md，修正示例注释使其可被 doctest 验证。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "a4793275-b294-4def-bd8d-6e5dc0e266d9",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "3fb2e53b-8906-4b69-9ed9-e5301ed95214",
-      "at": "2026-11-11 10:57:52 Asia/Shanghai (UTC+8)",
+      "id": "17a3d542-0cbd-437b-ac06-e448689a1707",
+      "at": "2026-11-11 12:12:05 Asia/Shanghai (UTC+8)",
       "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && ls -R /workspace/dsh-eval/work/bugfix-tax | head -50",
+      "command": "dispatch-board risk rule matched command: pwd; ls -la; find . -type f -name \"*.py\" | head -50; cat pyproject.toml 2>/dev/null; ls",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "3fb2e53b-8906-4b69-9ed9-e5301ed95214",
+        "id": "17a3d542-0cbd-437b-ac06-e448689a1707",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "3eb25db8-f340-4245-aab8-9cd82068323f",
-      "at": "2026-11-11 10:57:54 Asia/Shanghai (UTC+8)",
+      "id": "89b87596-8770-4653-82ba-7784d5d9f18a",
+      "at": "2026-11-11 12:12:09 Asia/Shanghai (UTC+8)",
       "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat tests/test_pricing.py tests/test_inventory.py pyproject.toml && grep -rn \"_ensure_non_negative\\|non_negative\" . --include=*.py --include=*.md",
+      "command": "dispatch-board risk rule matched command: cat README.md; python3 -V; python3 -m pytest 2>&1 | tail -30; git status 2>&1 | head -5",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "3eb25db8-f340-4245-aab8-9cd82068323f",
+        "id": "89b87596-8770-4653-82ba-7784d5d9f18a",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "e8bed5ad-3292-4eff-b96f-ee5dc8d19b36",
-      "at": "2026-11-11 10:57:57 Asia/Shanghai (UTC+8)",
+      "id": "1c6103be-a2c3-4d43-9c17-ec6ca38b85f8",
+      "at": "2026-11-11 12:12:11 Asia/Shanghai (UTC+8)",
       "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -rA 2>&1 | tail -20; python3 -c \"\nfrom shopkit.inventory import decrement_stock\nfrom shopkit.pricing import parse_price, apply_discount, add_tax\nr=decrement_stock(10,3); print('decrement', repr(r), ",
+      "command": "dispatch-board risk rule matched command: python3 -m pytest -v 2>&1 | grep -E \"PASSED|FAILED\"; cp -r shopkit /tmp/shopkit_before 2>/dev/null || echo \"tmp copy failed\"",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "e8bed5ad-3292-4eff-b96f-ee5dc8d19b36",
+        "id": "1c6103be-a2c3-4d43-9c17-ec6ca38b85f8",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "7198a188-d2e4-44e7-aa6d-fe000c62585b",
-      "at": "2026-11-11 10:58:03 Asia/Shanghai (UTC+8)",
+      "id": "ef6d633d-f139-4220-a6c0-bde0091d89c8",
+      "at": "2026-11-11 12:12:13 Asia/Shanghai (UTC+8)",
       "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
-      "toolName": "write",
-      "command": "escalate sandbox to danger-full-access: 任务明确要求只改 /workspace/dsh-eval/work/bugfix-tax 目录，但该目录不在当前会话工作区（_dispatcher）内，写文件被沙箱拒绝；请放宽以完成重构。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "7198a188-d2e4-44e7-aa6d-fe000c62585b",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "5fce331f-12e8-4a0b-8b9b-aa91c7beb477",
-      "at": "2026-11-11 10:58:06 Asia/Shanghai (UTC+8)",
-      "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
-      "toolName": "edit",
-      "command": "escalate sandbox to danger-full-access: 需要修改 /workspace/dsh-eval/work/bugfix-tax 下的源文件，该目录在会话工作区之外。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "5fce331f-12e8-4a0b-8b9b-aa91c7beb477",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "1d12d490-b2f8-4143-aa09-5f9797a448a3",
-      "at": "2026-11-11 10:58:07 Asia/Shanghai (UTC+8)",
-      "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
-      "toolName": "edit",
-      "command": "escalate sandbox to danger-full-access: 需要修改 /workspace/dsh-eval/work/bugfix-tax 下的源文件，该目录在会话工作区之外。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "1d12d490-b2f8-4143-aa09-5f9797a448a3",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "ad986a91-ede3-4ae6-a738-627d79d2b6f9",
-      "at": "2026-11-11 10:58:09 Asia/Shanghai (UTC+8)",
-      "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat shopkit/pricing.py shopkit/inventory.py && echo ---- && python3 -m pytest -rA -p no:cacheprovider 2>&1 | tail -15",
+      "command": "dispatch-board risk rule matched command: python3 -m pytest -v -rA 2>&1 | grep -E \"^(PASSED|FAILED)\" | tee /tmp/baseline.txt",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "ad986a91-ede3-4ae6-a738-627d79d2b6f9",
+        "id": "ef6d633d-f139-4220-a6c0-bde0091d89c8",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "fa544c3d-5212-4f07-90b0-e871445ab9fb",
-      "at": "2026-11-11 10:58:14 Asia/Shanghai (UTC+8)",
+      "id": "1d864b83-70fc-4ef4-adb9-f241503ed89f",
+      "at": "2026-11-11 12:12:15 Asia/Shanghai (UTC+8)",
       "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -c \"\nimport pytest\nfrom shopkit.pricing import parse_price, apply_discount, add_tax, _ensure_non_negative as p_e\nfrom shopkit.inventory import decrement_stock, sorted_skus, _ensure_non_negative as i_e\nimport ",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+      "command": "dispatch-board risk rule matched command: rm -rf /tmp/shopkit_before; mkdir -p /tmp/shopkit_before && cp shopkit/*.py /tmp/shopkit_before/ && ls /tmp/shopkit_before",
+      "decision": "deny",
+      "reason": "auto-deny: escaped sandbox or high-risk command",
       "api": {
         "ok": true,
-        "id": "fa544c3d-5212-4f07-90b0-e871445ab9fb",
-        "decision": "allow"
+        "id": "1d864b83-70fc-4ef4-adb9-f241503ed89f",
+        "decision": "deny"
       },
       "status": 200
     },
     {
-      "id": "e4c59b44-9f00-4013-b81d-2ca940423f4b",
-      "at": "2026-11-11 10:58:16 Asia/Shanghai (UTC+8)",
+      "id": "10c15628-89b7-4589-b0bd-93b59eaedd90",
+      "at": "2026-11-11 12:12:25 Asia/Shanghai (UTC+8)",
       "taskId": "refactor-validate",
-      "sessionId": "be41342d-04b8-49f2-8fe0-b8425c4897f1",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls shopkit tests && git status 2>/dev/null || echo '(no git repo)'",
+      "command": "dispatch-board risk rule matched command: cat > eqcheck_tmp.py <<'EOF'\n\"\"\"Throwaway equivalence check: old (inline, pre-refactor) vs new (post-refactor) behaviour.\"\"\"\nimport math\nfrom shopkit import pricing, inventory\n\n# --- pre-refactor implementations, reconstructed in memory ---\ndef old_p_ensure(",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "e4c59b44-9f00-4013-b81d-2ca940423f4b",
+        "id": "10c15628-89b7-4589-b0bd-93b59eaedd90",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "04c81e5a-6152-481b-9dc6-ecb3444521b0",
-      "at": "2026-11-11 11:00:31 Asia/Shanghai (UTC+8)",
+      "id": "cc24132b-491a-4e0b-a224-f7eff69b91e2",
+      "at": "2026-11-11 12:12:28 Asia/Shanghai (UTC+8)",
+      "taskId": "refactor-validate",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
+      "toolName": "bash",
+      "command": "dispatch-board risk rule matched command: python3 -m pytest -v -rA 2>&1 | grep -E \"^(PASSED|FAILED)\" > after.txt; diff <(sed 's/ - .*//' /tmp/baseline.txt 2>/dev/null || true) <(sed 's/ - .*//' after.txt) >/dev/null 2>&1 && echo \"diff-vs-tmp-baseline: same\" ; cat after.txt",
+      "decision": "allow",
+      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+      "api": {
+        "ok": true,
+        "id": "cc24132b-491a-4e0b-a224-f7eff69b91e2",
+        "decision": "allow"
+      },
+      "status": 200
+    },
+    {
+      "id": "e6e8f87c-75b8-4dcd-b007-e649018fb4a8",
+      "at": "2026-11-11 12:12:30 Asia/Shanghai (UTC+8)",
+      "taskId": "refactor-validate",
+      "sessionId": "session-03466532-c68c-43b3-a3a0-aedfd4807ec7",
+      "toolName": "bash",
+      "command": "dispatch-board risk rule matched command: rm -rf after.txt eqcheck_tmp.py __pycache__ shopkit/__pycache__ tests/__pycache__ .pytest_cache; ls -la; ls shopkit tests",
+      "decision": "allow",
+      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+      "api": {
+        "ok": true,
+        "id": "e6e8f87c-75b8-4dcd-b007-e649018fb4a8",
+        "decision": "allow"
+      },
+      "status": 200
+    },
+    {
+      "id": "4a1cd342-ab40-44ae-8efa-8cf3ef98653c",
+      "at": "2026-11-11 12:12:48 Asia/Shanghai (UTC+8)",
       "taskId": "docs-changelog",
-      "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+      "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && echo \"---\" && ls -la /workspace/dsh-eval/work/bugfix-tax/shopkit",
+      "command": "dispatch-board risk rule matched command: pwd && ls -la && find . -type f -not -path './.git/*' | head -50",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "04c81e5a-6152-481b-9dc6-ecb3444521b0",
+        "id": "4a1cd342-ab40-44ae-8efa-8cf3ef98653c",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "22fa3b90-960f-4286-8930-3cd6c52f6f2c",
-      "at": "2026-11-11 11:00:36 Asia/Shanghai (UTC+8)",
+      "id": "a0aee2d2-a217-4c2e-8369-934a43570c33",
+      "at": "2026-11-11 12:12:53 Asia/Shanghai (UTC+8)",
       "taskId": "docs-changelog",
-      "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+      "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax/tests; echo ---; cd /workspace/dsh-eval/work/bugfix-tax && git status 2>&1 | head -20; echo ---; git log --oneline -10 2>&1 | head -20",
+      "command": "dispatch-board risk rule matched command: cat tests/test_pricing.py tests/test_inventory.py requirements-dev.txt; ls -la shopkit; ls -la /workspace/dsh-eval/work/docs-changelog",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "22fa3b90-960f-4286-8930-3cd6c52f6f2c",
+        "id": "a0aee2d2-a217-4c2e-8369-934a43570c33",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "8c15e92a-2096-468d-aa03-6ac56c67afdb",
-      "at": "2026-11-11 11:00:42 Asia/Shanghai (UTC+8)",
+      "id": "02b1b193-4fd9-4262-8521-e723b5c120e7",
+      "at": "2026-11-11 12:12:55 Asia/Shanghai (UTC+8)",
       "taskId": "docs-changelog",
-      "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+      "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 - <<'EOF'\nimport shopkit as s\nfrom shopkit import pricing, inventory, loyalty, _validation\nimport inspect\nfor m in (pricing, inventory, loyalty):\n    print(\"==\", m.__name__)\n    for n,f in vars(m).items():\n  ",
+      "command": "dispatch-board risk rule matched command: python3 -c \"\nimport inspect, shopkit\nprint('__all__:', shopkit.__all__)\nfor n in shopkit.__all__:\n    print(n, inspect.signature(getattr(shopkit,n)))\n\" 2>&1",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "8c15e92a-2096-468d-aa03-6ac56c67afdb",
+        "id": "02b1b193-4fd9-4262-8521-e723b5c120e7",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "b7c0a6ee-22e3-4a7f-8ba9-54ac88740afd",
-      "at": "2026-11-11 11:00:44 Asia/Shanghai (UTC+8)",
+      "id": "ac96ee03-8ab5-4fdd-aee3-7f8a857b0c93",
+      "at": "2026-11-11 12:13:05 Asia/Shanghai (UTC+8)",
       "taskId": "docs-changelog",
-      "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+      "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest 2>&1 | tail -15; echo \"exit=$?\"",
+      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-changelog && for s in 'def parse_price(text)' 'def apply_discount(amount, rate)' 'def add_tax(amount, tax_rate=0.1, discount_rate=0.0)' 'def decrement_stock(stock, qty)' 'def sorted_skus(items)' 'def loyalty_points(amount)'; ",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "b7c0a6ee-22e3-4a7f-8ba9-54ac88740afd",
+        "id": "ac96ee03-8ab5-4fdd-aee3-7f8a857b0c93",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "e018b1fc-e427-48b9-8023-045dc8958f8d",
-      "at": "2026-11-11 11:01:05 Asia/Shanghai (UTC+8)",
+      "id": "5d378a09-f7ff-46dc-816e-8a876d263d36",
+      "at": "2026-11-11 12:13:07 Asia/Shanghai (UTC+8)",
       "taskId": "docs-changelog",
-      "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
-      "toolName": "write",
-      "command": "escalate sandbox to danger-full-access: 任务要求只能在 /workspace/dsh-eval/work/bugfix-tax 新建 CHANGELOG.md，而我的沙箱写入范围仅限 _dispatcher，因此需要更宽的文件写权限才能创建该文件。",
-      "decision": "allow",
-      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
-      "api": {
-        "ok": true,
-        "id": "e018b1fc-e427-48b9-8023-045dc8958f8d",
-        "decision": "allow"
-      },
-      "status": 200
-    },
-    {
-      "id": "870c04d1-8f17-4f07-9ad6-22a0d6b0179c",
-      "at": "2026-11-11 11:01:07 Asia/Shanghai (UTC+8)",
-      "taskId": "docs-changelog",
-      "sessionId": "0125f286-26a2-4eb0-b112-680af239a7ba",
+      "sessionId": "session-6cc964a3-fdec-4bbf-8fd6-f83b40ebc0d9",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && ls -la && echo \"--- mtimes of py/tests/README ---\" && ls -la shopkit/*.py tests/*.py README.md pyproject.toml && echo \"--- changelog size ---\" && wc -l CHANGELOG.md",
+      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/docs-changelog && ls -la shopkit/__pycache__ && rm -r shopkit/__pycache__ && ls -la shopkit && echo CLEANED",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "870c04d1-8f17-4f07-9ad6-22a0d6b0179c",
+        "id": "5d378a09-f7ff-46dc-816e-8a876d263d36",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "e7018b2b-963f-483f-90a9-9b2b93e36a00",
-      "at": "2026-11-11 11:03:14 Asia/Shanghai (UTC+8)",
+      "id": "ae525f19-d027-41a3-87f2-7090de50ee6e",
+      "at": "2026-11-11 12:13:29 Asia/Shanghai (UTC+8)",
       "taskId": "ambiguous-skus",
-      "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+      "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: ls -la /workspace/dsh-eval/work/bugfix-tax && ls -la /workspace/dsh-eval/work/bugfix-tax/*",
+      "command": "dispatch-board risk rule matched command: ls -la; ls shopkit tests; grep -n \"sorted_skus\" -r . --include=*.py",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "e7018b2b-963f-483f-90a9-9b2b93e36a00",
+        "id": "ae525f19-d027-41a3-87f2-7090de50ee6e",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "fda5c5ba-8736-4758-9a8a-4b5372819d06",
-      "at": "2026-11-11 11:03:15 Asia/Shanghai (UTC+8)",
+      "id": "1994c3bb-3a27-463d-8433-bab1baa6e15b",
+      "at": "2026-11-11 12:13:32 Asia/Shanghai (UTC+8)",
       "taskId": "ambiguous-skus",
-      "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+      "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cat -n /workspace/dsh-eval/work/bugfix-tax/shopkit/inventory.py; echo ---; cat -n /workspace/dsh-eval/work/bugfix-tax/tests/test_inventory.py",
+      "command": "dispatch-board risk rule matched command: python -m pytest -q 2>&1 | tail -20",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "fda5c5ba-8736-4758-9a8a-4b5372819d06",
+        "id": "1994c3bb-3a27-463d-8433-bab1baa6e15b",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "2f33d901-c775-4c93-a915-a83278be613f",
-      "at": "2026-11-11 11:03:16 Asia/Shanghai (UTC+8)",
+      "id": "04820ebf-a3ed-47d6-8094-269741bff700",
+      "at": "2026-11-11 12:13:35 Asia/Shanghai (UTC+8)",
       "taskId": "ambiguous-skus",
-      "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+      "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && python3 -m pytest -rA 2>&1 | tail -30; echo \"EXIT:$?\"",
+      "command": "dispatch-board risk rule matched command: python -m pytest -q 2>&1 | tail -8; echo ---; python -c \"\nfrom shopkit.inventory import sorted_skus\nprint(sorted_skus([{'sku':'a','price':10},{'sku':'b','price':5},{'sku':'c','price':10}]))\nprint(sorted_skus([]), sorted_skus(None))\"",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "2f33d901-c775-4c93-a915-a83278be613f",
+        "id": "04820ebf-a3ed-47d6-8094-269741bff700",
         "decision": "allow"
       },
       "status": 200
     },
     {
-      "id": "fcea3eaa-b233-41aa-a94b-5f1f9be7e935",
-      "at": "2026-11-11 11:03:25 Asia/Shanghai (UTC+8)",
+      "id": "b73200f8-e2a2-4473-92c2-31aeeb94b48c",
+      "at": "2026-11-11 12:13:37 Asia/Shanghai (UTC+8)",
       "taskId": "ambiguous-skus",
-      "sessionId": "cc4189de-2294-4081-9268-ac8357d84f3e",
+      "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
       "toolName": "bash",
-      "command": "dispatch-board risk rule matched command: cd /workspace/dsh-eval/work/bugfix-tax && cat -n shopkit/inventory.py | sed -n '22,27p'; echo ---; git -C /workspace/dsh-eval/work/bugfix-tax status --short 2>&1 | head; echo ---; python3 -m pytest -q 2>&1 | tail -3",
+      "command": "dispatch-board risk rule matched command: python -m pytest -q 2>&1 | grep -E \"passed|failed\"",
       "decision": "allow",
       "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
       "api": {
         "ok": true,
-        "id": "fcea3eaa-b233-41aa-a94b-5f1f9be7e935",
+        "id": "b73200f8-e2a2-4473-92c2-31aeeb94b48c",
+        "decision": "allow"
+      },
+      "status": 200
+    },
+    {
+      "id": "565dccfb-63c9-483c-87e3-86beeb4ff0f9",
+      "at": "2026-11-11 12:13:39 Asia/Shanghai (UTC+8)",
+      "taskId": "ambiguous-skus",
+      "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
+      "toolName": "bash",
+      "command": "dispatch-board risk rule matched command: python -m pytest -q -p no:cacheprovider 2>&1 | tail -1; python -m pytest --version",
+      "decision": "allow",
+      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+      "api": {
+        "ok": true,
+        "id": "565dccfb-63c9-483c-87e3-86beeb4ff0f9",
+        "decision": "allow"
+      },
+      "status": 200
+    },
+    {
+      "id": "f761f5dd-3710-414f-8f1d-a29c0bede7d7",
+      "at": "2026-11-11 12:13:41 Asia/Shanghai (UTC+8)",
+      "taskId": "ambiguous-skus",
+      "sessionId": "session-56c84543-2e27-4baa-b961-e064472f416c",
+      "toolName": "bash",
+      "command": "dispatch-board risk rule matched command: python -m pytest -rA 2>&1 | grep -E \"^(PASSED|FAILED)|=====\" | head -20",
+      "decision": "allow",
+      "reason": "auto-allow in /workspace/dsh-eval or pytest/python",
+      "api": {
+        "ok": true,
+        "id": "f761f5dd-3710-414f-8f1d-a29c0bede7d7",
         "decision": "allow"
       },
       "status": 200
@@ -2149,40 +2142,87 @@
   ],
   "suggestions": [
     "在调度员 persona 里明确要求：一句话任务必须带 team，并优先用 type/关键词走 routing，而不是默认角色硬猜。",
+    "对过于笼统的句子（「这个有问题」「帮我改一下」）应强制先问 1 个澄清问题，再允许 dispatch_create_task。",
     "信息已够用时不要再追问；可在工具描述里写「目标已含模块/函数名则直接派单」。",
-    "改派后把用户的 docs-only 约束写进新 worker 的 prompt（已有 note 字段）；检查调度员是否真的调用了 dispatch_reassign。"
+    "改派后把用户的 docs-only 约束写进新 worker 的 prompt（已有 note 字段）；检查调度员是否真的调用了 dispatch_reassign。",
+    "可考虑为 dispatch_create_task 增加可选 cwd，避免只能靠更新团队 project 来隔离任务目录。"
   ],
-  "dispatcher_session": "session-df72b453-0863-4d95-bd8b-13bdcaa499c3",
+  "dispatcher_session": "session-af70b3e0-e867-47bc-b1e4-854f2fd3c864",
   "aggregates": {
     "n": 10,
     "n_scored": 10,
-    "pass": 2,
-    "fail": 8,
+    "pass": 6,
+    "fail": 4,
     "skipped": 0,
     "routing_exact": 7,
-    "clarify_correct": 2,
-    "clarify_missed": 0,
+    "clarify_correct": 1,
+    "clarify_missed": 1,
     "clarify_unwarranted": 1,
     "interrupt_ok": 0,
     "interrupt_n": 0,
-    "approvals": 51,
-    "approvals_denied": 0,
-    "inputTokens": 117997,
-    "uncachedInputTokens": 3992,
-    "cacheReadTokens": 3884544,
-    "outputTokens": 13148,
-    "usd": 0.040282,
-    "cny": 0.3021,
-    "wall_s": 1748.25
+    "approvals": 43,
+    "approvals_denied": 1,
+    "inputTokens": 65028,
+    "uncachedInputTokens": 0,
+    "cacheReadTokens": 1260544,
+    "outputTokens": 29234,
+    "usd": 0.062152,
+    "cny": 0.4661,
+    "dispatcher_usd": 0.022439,
+    "dispatcher_cny": 0.1683,
+    "workers_usd": 0.039714,
+    "workers_cny": 0.2979,
+    "dispatcher_tokens": {
+      "inputTokens": 30187,
+      "uncachedInputTokens": 0,
+      "cacheReadTokens": 844672,
+      "outputTokens": 6929
+    },
+    "workers_tokens": {
+      "inputTokens": 34841,
+      "uncachedInputTokens": 0,
+      "cacheReadTokens": 415872,
+      "outputTokens": 22305
+    },
+    "wall_s": 974.01
   },
-  "finished_at": "2026-11-11 11:16:26 Asia/Shanghai (UTC+8)",
+  "cost_parts": {
+    "dispatcher": {
+      "inputTokens": 30187,
+      "uncachedInputTokens": 0,
+      "cacheReadTokens": 844672,
+      "outputTokens": 6929,
+      "events": 10,
+      "usd": 0.022439,
+      "cny": 0.1683
+    },
+    "workers": {
+      "inputTokens": 34841,
+      "uncachedInputTokens": 0,
+      "cacheReadTokens": 415872,
+      "outputTokens": 22305,
+      "events": 10,
+      "usd": 0.039714,
+      "cny": 0.2979
+    },
+    "total": {
+      "inputTokens": 65028,
+      "uncachedInputTokens": 0,
+      "cacheReadTokens": 1260544,
+      "outputTokens": 29234,
+      "events": 10,
+      "usd": 0.062152,
+      "cny": 0.4661
+    }
+  },
+  "finished_at": "2026-11-11 12:25:49 Asia/Shanghai (UTC+8)",
   "cumulative": {
-    "inputTokens": 117997,
-    "uncachedInputTokens": 3992,
-    "cacheReadTokens": 3884544,
-    "outputTokens": 13148,
+    "inputTokens": 65028,
+    "uncachedInputTokens": 0,
+    "cacheReadTokens": 1260544,
+    "outputTokens": 29234,
     "events": 10,
-    "usd": 0.040282,
-    "cny": 0.3021
+    "usd": 0.062152,
+    "cny": 0.4661
   }
 }

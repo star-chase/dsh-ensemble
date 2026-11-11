@@ -563,9 +563,9 @@ def main():
 
             if task and task.get("id"):
                 st, listed = dispatch("list", actor=actor, timeout=20)
-                for item in (listed or {}).get("items") or []:
-                    if item.get("id") == task.get("id"):
-                        task = item
+                for li in (listed or {}).get("items") or []:
+                    if li.get("id") == task.get("id"):
+                        task = li
                         break
 
             sessions = [actor, (task or {}).get("workerSessionId"), (task or {}).get("executionId")]
