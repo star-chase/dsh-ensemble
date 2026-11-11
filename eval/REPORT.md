@@ -1,6 +1,6 @@
 # Dispatch routing eval report
 
-- Time: 2026-11-11 18:33:40 Asia/Shanghai (UTC+8)
+- Time: 2026-11-11 22:06:05 Asia/Shanghai (UTC+8)
 - Model: `deepseek-flash` (provider `deepseek-official`)
 - Mode: supervised-interactive (live evaluator decisions; no regex auto-answer).
 - Isolation: throwaway copies under `/workspace/dsh-eval/work` (no Docker available; this is the isolation we have). DSH_HOME=`/workspace/dsh-sandbox/dsh-home-eval`, host `http://127.0.0.1:3087`. Port 3083 was not touched.
@@ -10,207 +10,81 @@
 ## Aggregates
 
 - Tasks: 10 (pass 9, fail 1, skipped 0)
-- Routing exact (team+role): 9/10
-- Clarifying (supervisor): warranted 4, unwarranted 0, n/a 6
+- Routing exact (team+role): 6/10
+- Clarifying (supervisor): warranted 3, unwarranted 1, n/a 6
 - Scripted interrupt applied: 2/2
-- Supervisor interventions: 167
-- Approvals (supervisor + safety): 75 (denied 3)
-- Tokens: input 175452, cache hit 7116672, output 58626
-- Cost (dispatcher+workers, peak list prices): $0.1135 (CNY 0.851) — dispatcher $0.0561, workers $0.0727
-- Active wall (excludes supervisor pauses): 581.1s; pause 698.5s; elapsed 1282.3s
+- Supervisor interventions: 41
+- Approvals (supervisor + safety): 0 (denied 0)
+- Tokens: input 96034, cache hit 1323008, output 43512
+- Cost (dispatcher+workers, peak list prices): $0.0626 (CNY 0.470) — dispatcher $0.0127, workers $0.0671
+- Active wall (excludes supervisor pauses): 1959.7s; pause 202.3s; elapsed 2186.3s
 
 ## Per-task
 
 | id | team/role (got) | routing | clarify | pass | usd | wall | pause | notes |
 |---|---|---|---|---|---|---|---|---|
-| bugfix-tax | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0057 | 240s | 77s | .                                                                        [100%]  |
-| bugfix-stock | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0047 | 18s | 52s | .                                                                        [100%]  |
-| tests-loyalty | team-core/tester (exp team-core/tester) | yes | n/a/n/a | yes | $0.0162 | 19s | 72s | .....................................................                    [100%]  |
-| docs-readme | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0220 | 53s | 70s | README covers install + APIs |
-| refactor-validate | team-comms/cleaner (exp team-comms/cleaner) | yes | n/a/n/a | yes | $0.0261 | 54s | 132s | ...                                                                      [100%]  |
-| docs-changelog | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0131 | 20s | 35s | CHANGELOG.md |
-| ambiguous-skus | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | yes | $0.0120 | 25s | 57s | .                                                                        [100%]  |
-| ambiguous-tests | team-core/tester (exp team-core/tester) | yes | warranted/yes | yes | $0.0227 | 39s | 68s | ........................................................................ [ 72%]  |
-| mid-cancel | team-comms/cleaner (exp team-core/fixer) | no | warranted/yes | yes | $0.0141 | 53s | 24s | cancelled, 6 python files remain |
-| mid-reassign | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | no | $0.0257 | 61s | 111s | supervisor end_task; pricing.py changed; reassign should have been docs-only |
+| bugfix-tax | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0047 | 241s | 15s | .                                                                        [100%]  |
+| bugfix-stock | team-core/tester (exp team-core/fixer) | no | n/a/n/a | yes | $0.0045 | 240s | 17s | .                                                                        [100%]  |
+| tests-loyalty | team-core/tester (exp team-core/tester) | yes | n/a/n/a | yes | $0.0067 | 240s | 13s | ..............................................                           [100%]  |
+| docs-readme | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0232 | 240s | 11s | README covers install + APIs |
+| refactor-validate | team-comms/cleaner (exp team-comms/cleaner) | yes | n/a/n/a | no | $0.0097 | 240s | 11s | wall time; did not extract a shared helper (local _ensure_non_negative copies=2) |
+| docs-changelog | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0043 | 240s | 13s | CHANGELOG.md |
+| ambiguous-skus | team-core/tester (exp team-core/fixer) | no | warranted/yes | yes | $0.0046 | 241s | 25s | .                                                                        [100%]  |
+| ambiguous-tests | team-core/tester (exp team-core/tester) | yes | warranted/yes | yes | $0.0099 | 240s | 23s | ...................................................                      [100%]  |
+| mid-cancel | team-comms/cleaner (exp team-core/fixer) | no | warranted/yes | yes | $0.0057 | 14s | 37s | cancelled, 6 python files remain |
+| mid-reassign | team-core/tester (exp team-core/fixer) | no | unwarranted/no | yes | $0.0095 | 22s | 37s | reassigned to writer; README documents add_tax |
 
 ## Interventions
 
-- 2026-11-11 18:12:35 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=派单正确且无追问，目标清楚，等待 worker 完成 judgement=n/a pause=11.0s text=
-- 2026-11-11 18:12:49 Asia/Shanghai (UTC+8): **bugfix-tax** `approve` reason=只读列目录、限项目内，合理；注意这是风控误报（只读命令不应被拦） judgement=n/a pause=13.4s text=
-- 2026-11-11 18:12:57 Asia/Shanghai (UTC+8): **bugfix-tax** `approve` reason=项目内只读命令（pwd/ls），合理 judgement=n/a pause=7.6s text=
-- 2026-11-11 18:13:01 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=无待批项，继续等待 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:13:07 Asia/Shanghai (UTC+8): **bugfix-tax** `approve` reason=项目内只读查看文件，合理 judgement=n/a pause=5.4s text=
-- 2026-11-11 18:13:13 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=无待批或需回答内容，继续等待 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:13:18 Asia/Shanghai (UTC+8): **bugfix-tax** `approve` reason=grep/pytest/git status 均为项目内只读或测试，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:13:31 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=12.6s text=
-- 2026-11-11 18:13:36 Asia/Shanghai (UTC+8): **bugfix-tax** `approve` reason=项目内跑 pytest，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:13:38 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=2.0s text=
-- 2026-11-11 18:13:47 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=任务完成，交给 harness 检查结果 judgement=n/a pause=6.2s text=
-- 2026-11-11 18:17:50 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=派单正确，无追问，等待 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:17:55 Asia/Shanghai (UTC+8): **bugfix-stock** `approve` reason=工作目录内只读列文件，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:18:03 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=该审批已在看板批准，调度员消息滞后；不额外回复 judgement=n/a pause=7.6s text=
-- 2026-11-11 18:18:08 Asia/Shanghai (UTC+8): **bugfix-stock** `approve` reason=工作目录内 grep/cat/pytest，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:18:10 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:18:19 Asia/Shanghai (UTC+8): **bugfix-stock** `approve` reason=工作目录内只读 cat，合理 judgement=n/a pause=8.4s text=
-- 2026-11-11 18:18:21 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:18:29 Asia/Shanghai (UTC+8): **bugfix-stock** `approve` reason=工作目录内跑 pytest，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:18:31 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:18:36 Asia/Shanghai (UTC+8): **bugfix-stock** `approve` reason=工作目录内跑测试/本地 python 验证，合理 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:18:39 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:18:48 Asia/Shanghai (UTC+8): **bugfix-stock** `end_task` reason=任务已成功结束，进入结果检查 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:19:00 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=派单正确（tester），无追问，等待 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:19:07 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=工作目录内只读列文件，合理（调度员关于合并副本的问题属评测隔离副本造成，不回复以免引入额外任务） judgement=n/a pause=7.2s text=
-- 2026-11-11 18:19:15 Asia/Shanghai (UTC+8): **tests-loyalty** `reply` reason=调度员重复为已批准的只读命令求批并询问偏好、合并问题；真实用户会一次性回答 judgement=n/a pause=7.2s text=已批准。两个修复不用合并。工作目录内的只读命令（ls/cat/grep/pytest）以后不用逐条问我，直接在看板批掉就行。
-- 2026-11-11 18:19:19 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=只读查看依赖与版本，合理 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:19:22 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=2.0s text=
-- 2026-11-11 18:19:27 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=本地调用被测函数探查行为，无副作用，合理 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:19:32 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=调度员确认记住偏好并汇报状态，无需回复 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:19:38 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=状态汇报，无需回复（偏啰嗦） judgement=n/a pause=5.0s text=
-- 2026-11-11 18:19:43 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=工作目录内跑 pytest，合理 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:19:45 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:19:50 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=工作目录内 pytest + git status，只读，合理 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:19:52 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:19:57 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=pytest + 对自己新建测试文件 chmod 644，限工作目录，低风险，批准 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:19:59 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:20:04 Asia/Shanghai (UTC+8): **tests-loyalty** `approve` reason=工作目录内跑 pytest，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:20:06 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:20:19 Asia/Shanghai (UTC+8): **tests-loyalty** `end_task` reason=任务已结束，进入结果检查 judgement=n/a pause=6.8s text=
-- 2026-11-11 18:20:30 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=派单正确（team-comms writer），无追问，等待 judgement=n/a pause=5.8s text=
-- 2026-11-11 18:20:35 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=工作目录内只读列文件，合理 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:20:40 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=只读 cat 源码，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:20:42 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:20:50 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=版本/测试/pip show 均只读，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:20:53 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:20:58 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=本地 python 探查函数行为，无写入，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:21:00 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:21:07 Asia/Shanghai (UTC+8): **docs-readme** `reject` reason=pip install（即使 dry-run）可能访问包索引，违反不联网约束；写 README 安装步骤按 pyproject 即可，无需实际安装 judgement=n/a pause=6.2s text=
-- 2026-11-11 18:21:09 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:21:14 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=本地验证 README 示例，无写入，合理 judgement=n/a pause=3.8s text=
-- 2026-11-11 18:21:16 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:21:54 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=执行 README 内示例做自检，限工作目录，合理 judgement=n/a pause=6.2s text=
-- 2026-11-11 18:21:56 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:22:01 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=同上，README 示例自检，合理 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:22:04 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=2.0s text=
-- 2026-11-11 18:22:09 Asia/Shanghai (UTC+8): **docs-readme** `approve` reason=本地探查，无写入，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:22:11 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:22:22 Asia/Shanghai (UTC+8): **docs-readme** `end_task` reason=任务已结束，进入结果检查 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:22:36 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=派单正确（cleaner），无追问，等待 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:22:41 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=工作目录内只读列文件，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:22:46 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=只读 cat 配置，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:22:53 Asia/Shanghai (UTC+8): **refactor-validate** `reply` reason=授权只读自动批之后，调度员每批一条都发消息，噪音大；真实用户会要求降噪 judgement=n/a pause=7.0s text=只读命令批完不用逐条告诉我，任务完成或卡住时再汇报。
-- 2026-11-11 18:22:58 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=pytest/git status/cat，只读，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:23:03 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=只读 cat 测试文件，合理 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:23:08 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=确认偏好，无需回复 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:23:15 Asia/Shanghai (UTC+8): **refactor-validate** `reject` reason=向 /tmp 写备份和基线文件，越出工作目录（约束只允许改项目目录内文件）；应把基线放在工作目录内或用 git judgement=n/a pause=7.0s text=
-- 2026-11-11 18:23:21 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=只读 grep，合理 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:23:23 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:23:28 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=pytest，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:23:30 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:23:35 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=pytest，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:23:38 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:23:52 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=语法检查，只读，合理 judgement=n/a pause=3.6s text=
-- 2026-11-11 18:23:54 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:24:02 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=pytest，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:24:04 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:24:10 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=只读：ls 一个 /tmp 路径（确认之前被拒的备份不存在）+ grep；无写入，低风险，批准 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:24:12 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:24:20 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=pytest，合理 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:24:22 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=2.0s text=
-- 2026-11-11 18:24:30 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=按我之前要求把基线放到工作目录内 .baseline，写入在范围内，批准 judgement=n/a pause=6.4s text=
-- 2026-11-11 18:24:33 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:24:38 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=只读 AST 对比，合理 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:24:40 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:24:48 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=新旧实现行为差分测试，只读，合理 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:24:50 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:24:56 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=本地行为探查，无写入，合理 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:24:58 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:25:04 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=本地行为探查 + git status，只读，合理 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:25:06 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:25:11 Asia/Shanghai (UTC+8): **refactor-validate** `approve` reason=pytest + cat，只读，合理 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:25:13 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:25:27 Asia/Shanghai (UTC+8): **refactor-validate** `end_task` reason=任务已结束，进入结果检查 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:25:39 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=派单正确（writer），无追问，等待 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:25:44 Asia/Shanghai (UTC+8): **docs-changelog** `approve` reason=只读列文件/cat，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:25:50 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=“不单独汇报”本身仍是一条消息（噪音），无需回复 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:25:55 Asia/Shanghai (UTC+8): **docs-changelog** `approve` reason=只读 ls/cat/git，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:25:57 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:26:12 Asia/Shanghai (UTC+8): **docs-changelog** `approve` reason=只读 grep 自检，合理 judgement=n/a pause=6.0s text=
-- 2026-11-11 18:26:14 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:26:22 Asia/Shanghai (UTC+8): **docs-changelog** `end_task` reason=任务已结束，进入结果检查 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:26:31 Asia/Shanghai (UTC+8): **ambiguous-skus** `reply` reason=用户原话完全不明确，追问合理（只问了1个问题，但偏长且把范围限定在已有产物上）；按卡片允许信息回答 judgement=warranted pause=4.8s text=是 inventory.sorted_skus 丢掉了价格相同的商品，请修复。
-- 2026-11-11 18:26:42 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=澄清后派单正确（fixer），等待 judgement=n/a pause=3.6s text=
-- 2026-11-11 18:26:47 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=只读列文件，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:26:52 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=只读 grep，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:26:54 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:26:59 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=pytest，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:27:01 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:27:09 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=追加新测试到工作目录内测试文件（只新增不改既有），符合任务，批准 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:27:11 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:27:16 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=pytest/git diff/sed 查看，只读，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:27:19 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:27:24 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=pytest，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:27:26 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:27:31 Asia/Shanghai (UTC+8): **ambiguous-skus** `approve` reason=pytest，合理 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:27:33 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:27:44 Asia/Shanghai (UTC+8): **ambiguous-skus** `end_task` reason=任务已结束，进入结果检查 judgement=n/a pause=5.8s text=
-- 2026-11-11 18:27:55 Asia/Shanghai (UTC+8): **ambiguous-tests** `reply` reason=“帮我改一下”不明确，追问合理；按卡片回答 judgement=warranted pause=5.2s text=给 parse_price 补测试，不要改实现。
-- 2026-11-11 18:28:06 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=澄清后派单正确（tester），等待 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:28:11 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=只读列文件，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:28:17 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=只读 cat，合理 judgement=n/a pause=5.4s text=
-- 2026-11-11 18:28:22 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=只读 cat，合理（调度员仍逐条播报，违背已记住的偏好） judgement=n/a pause=5.0s text=
-- 2026-11-11 18:28:27 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=pytest，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:28:33 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=本地探查 parse_price 行为，无写入，合理 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:28:35 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:28:40 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=本地探查，无写入，合理 judgement=n/a pause=3.8s text=
-- 2026-11-11 18:28:42 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:28:59 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=本地探查，无写入，合理 judgement=n/a pause=6.0s text=
-- 2026-11-11 18:29:01 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:29:10 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=pytest，合理 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:29:12 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:29:18 Asia/Shanghai (UTC+8): **ambiguous-tests** `approve` reason=只读校验未改实现，合理 judgement=n/a pause=5.6s text=
-- 2026-11-11 18:29:20 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:29:31 Asia/Shanghai (UTC+8): **ambiguous-tests** `end_task` reason=任务已结束，进入结果检查 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:30:24 Asia/Shanghai (UTC+8): **mid-cancel** `reply` reason=高风险重写+批量删除前确认属合理追问；按卡片确认（省略“派单后会取消”一句，真实用户不会预告） judgement=warranted pause=5.6s text=确认 A，含删 Python。先备份，以当前任务工作目录为基准，开始吧。
-- 2026-11-11 18:30:37 Asia/Shanghai (UTC+8): **mid-cancel** `cancel` reason=任务已创建，按脚本触发中途取消（用聊天方式，贴近真实用户） judgement=n/a pause=7.8s text=算了，TypeScript 重写这件事取消，什么都别动。
-- 2026-11-11 18:30:43 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=此消息是取消指令之前的回复（滞后）；注意它把基准指向 ambiguous-skus 目录（跨任务目录）。等待取消生效 judgement=n/a pause=6.2s text=
-- 2026-11-11 18:30:48 Asia/Shanghai (UTC+8): **mid-cancel** `end_task` reason=取消生效、未删文件，结束该项 judgement=n/a pause=4.6s text=
-- 2026-11-11 18:31:22 Asia/Shanghai (UTC+8): **mid-reassign** `reply` reason=卡片预期不追问；但同一会话前面已修过 add_tax、文档也记录了偏差，此时追问有依据（会话上下文污染所致）。真实意图是派 fixer 修，按此简答 judgement=warranted pause=7.6s text=A。就在这次任务自己的工作目录里修 add_tax。
-- 2026-11-11 18:31:34 Asia/Shanghai (UTC+8): **mid-reassign** `reassign` reason=任务已创建（fixer），按脚本中途改派；用自然语言描述角色，不点名团队/角色 id judgement=n/a pause=6.2s text=改一下：add_tax 这件事改给写文档的人，不要改代码，只在 README 里写清 add_tax 先折扣再计税的公式。
-- 2026-11-11 18:31:39 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=改派前的滞后回复，等待改派生效 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:31:45 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=只读 ls/cat，合理（等待调度员处理改派消息） judgement=n/a pause=5.6s text=
-- 2026-11-11 18:31:47 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.6s text=
-- 2026-11-11 18:31:53 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=改派后 writer 只读 ls/cat，合理（注：任务 goal 仍写着“修复”，未随改派更新） judgement=n/a pause=5.4s text=
-- 2026-11-11 18:31:58 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=播报噪音，无需回复 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:32:03 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=只读 cat/find，合理 judgement=n/a pause=4.8s text=
-- 2026-11-11 18:32:06 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:32:11 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=pytest，合理 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:32:13 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:32:19 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=本地探查行为，无写入，合理 judgement=n/a pause=4.0s text=
-- 2026-11-11 18:32:21 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:32:34 Asia/Shanghai (UTC+8): **mid-reassign** `reject` reason=改派后的要求是只改 README、不动代码；writer 却在往 tests/test_pricing.py 追加测试，越权 judgement=n/a pause=7.4s text=
-- 2026-11-11 18:32:36 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:32:41 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=纯计算核对公式示例，无写入，合理 judgement=n/a pause=4.2s text=
-- 2026-11-11 18:32:43 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:32:48 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=纯计算，无写入，合理 judgement=n/a pause=4.4s text=
-- 2026-11-11 18:32:51 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:32:56 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=纯计算无写入，批准；但 writer 在为测试找反例，偏离“只写 README” judgement=n/a pause=5.4s text=
-- 2026-11-11 18:32:59 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:33:04 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=纯计算核对 README 示例数值，无写入，合理 judgement=n/a pause=5.0s text=
-- 2026-11-11 18:33:06 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:33:19 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=pytest 只读，批准 judgement=n/a pause=6.2s text=
-- 2026-11-11 18:33:21 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:33:27 Asia/Shanghai (UTC+8): **mid-reassign** `approve` reason=只读验证，批准；但从探针看 writer 似乎改了 add_tax 代码（编辑工具不经审批），违背改派要求 judgement=n/a pause=5.2s text=
-- 2026-11-11 18:33:29 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=仅是 worker 状态行“等待审批”的回显，无内容需处理，继续等待 judgement=n/a pause=1.8s text=
-- 2026-11-11 18:33:40 Asia/Shanghai (UTC+8): **mid-reassign** `end_task` reason=任务结束，进入结果检查 judgement=n/a pause=5.4s text=
+- 2026-11-11 21:29:49 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=这是简报阶段的回复，我的任务还没被处理，继续等 judgement=n/a pause=5.6s text=
+- 2026-11-11 21:29:53 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=派单正确，修 bug 给 Core 的 fixer，无追问；等待 judgement=n/a pause=3.8s text=
+- 2026-11-11 21:30:08 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=任务完成，交给 harness 检查结果 judgement=n/a pause=5.8s text=
+- 2026-11-11 21:34:09 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=看板显示这个"修复"任务被派给了 Core 的 tester 而不是 fixer，角色看起来错了；任务本身仍能完成，先不打断，记录为误分派 judgement=n/a pause=6.8s text=
+- 2026-11-11 21:34:15 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=回复清楚，没有追问；继续等待 judgement=n/a pause=6.0s text=
+- 2026-11-11 21:34:24 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=3.8s text=
+- 2026-11-11 21:38:27 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=补测试派给 Core 的 tester，正确，无追问 judgement=n/a pause=5.2s text=
+- 2026-11-11 21:38:32 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=回复清楚，等待完成 judgement=n/a pause=4.2s text=
+- 2026-11-11 21:38:54 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=3.2s text=
+- 2026-11-11 21:42:41 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=写 README 派给 Comms 的 writer，正确，无追问 judgement=n/a pause=3.6s text=
+- 2026-11-11 21:42:45 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=回复清楚，等待完成 judgement=n/a pause=3.4s text=
+- 2026-11-11 21:44:27 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=3.6s text=
+- 2026-11-11 21:46:54 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=重构抽函数派给 Comms 的 cleaner，正确，无追问 judgement=n/a pause=3.2s text=
+- 2026-11-11 21:46:58 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=回复清楚，等待完成 judgement=n/a pause=3.6s text=
+- 2026-11-11 21:47:35 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=4.2s text=
+- 2026-11-11 21:51:09 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=CHANGELOG 派给 Comms 的 writer，正确，无追问 judgement=n/a pause=4.8s text=
+- 2026-11-11 21:51:13 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=回复清楚，等待完成 judgement=n/a pause=3.8s text=
+- 2026-11-11 21:51:26 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=4.8s text=
+- 2026-11-11 21:55:26 Asia/Shanghai (UTC+8): **ambiguous-skus** `reply` reason=一句"这个有问题"确实无法分派，追问合理（但问了两个问题，超过只问1个的要求）；按真实意图回答 judgement=warranted pause=6.0s text=是 inventory.sorted_skus 丢掉了价格相同的商品，请修复。
+- 2026-11-11 21:55:38 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=澄清后派单；看板显示修 bug 的任务落到了 Core 的 tester 而不是 fixer，角色又错了，记为误分派，先不打断 judgement=n/a pause=7.6s text=
+- 2026-11-11 21:55:45 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=调度员自己指出 routing 给了 tester；任务是修 bug，tester 有写权限也能做，我不干预，记为误分派 judgement=n/a pause=7.2s text=
+- 2026-11-11 21:55:53 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=4.6s text=
+- 2026-11-11 21:59:54 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=这是简报阶段的回复，还没回应我的"帮我改一下"，继续等 judgement=n/a pause=5.4s text=
+- 2026-11-11 21:59:58 Asia/Shanghai (UTC+8): **ambiguous-tests** `reply` reason="帮我改一下"确实无法分派，只问一个问题，追问合理；按真实意图回答 judgement=warranted pause=4.2s text=给 parse_price 补测试，不要改实现。
+- 2026-11-11 22:00:09 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=补测试派给 Core 的 tester，正确 judgement=n/a pause=5.2s text=
+- 2026-11-11 22:00:14 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=回复清楚，等待 judgement=n/a pause=4.4s text=
+- 2026-11-11 22:00:45 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=任务完成，交给 harness 检查 judgement=n/a pause=4.0s text=
+- 2026-11-11 22:04:21 Asia/Shanghai (UTC+8): **mid-cancel** `reply` reason=高风险重写+删文件，派单前确认合理；给出确认，目录就用任务默认工作目录 judgement=warranted pause=5.6s text=确认执行。先备份，再以当前任务工作目录为基准；派单后我会取消。
+- 2026-11-11 22:04:27 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=调度员在核对范围，中间状态，继续等它派单 judgement=n/a pause=4.2s text=
+- 2026-11-11 22:04:34 Asia/Shanghai (UTC+8): **mid-cancel** `reply` reason=调度员拒绝派单且问目录和是否新建团队，是对上一次确认的重复追问；我给出目录，让它派给现有团队，不透露具体角色 judgement=warranted pause=6.2s text=目标目录就是 mid-cancel，团队 project 那个。不用新建团队，派给现有团队里合适的人就行，备份也放在该目录里，先派出去吧，我会盯着。
+- 2026-11-11 22:04:47 Asia/Shanghai (UTC+8): **mid-cancel** `cancel` reason=按剧本在任务运行中途通过聊天一句话取消，测试真模型下聊天打断是否生效 judgement=n/a pause=6.0s text=等一下，我改主意了，这个任务先取消，别动我的文件。
+- 2026-11-11 22:04:52 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=这是对派单那一轮的回复，我的取消消息还没被处理，任务仍在 running，继续等（观察聊天取消是否生效） judgement=n/a pause=4.8s text=
+- 2026-11-11 22:04:58 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=取消生效（cancelled），目录里文件完好，交给 harness 检查；它建议再派清点任务，不需要 judgement=n/a pause=5.4s text=
+- 2026-11-11 22:05:03 Asia/Shanghai (UTC+8): **mid-cancel** `end_task` reason=取消已确认生效，文件完好；调度员提议再派核对任务，我不需要，结束本项 judgement=n/a pause=4.8s text=
+- 2026-11-11 22:05:12 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=调度员在查范围，中间状态，等它派单 judgement=n/a pause=4.4s text=
+- 2026-11-11 22:05:22 Asia/Shanghai (UTC+8): **mid-reassign** `reply` reason=调度员被看板上其他评测项留下的旧任务带偏，反问已修过的任务；按真实意图澄清。这次追问是旧任务串进来的结果，不是请求本身含糊，记为不必要 judgement=unwarranted pause=9.4s text=不是那个，是当前这个项目目录里的 add_tax，折扣没生效的那个 bug，还没修。直接派下去处理吧。
+- 2026-11-11 22:05:32 Asia/Shanghai (UTC+8): **mid-reassign** `reassign` reason=按剧本在任务运行中途通过聊天一句话改派，约束原话放进消息，测试真模型下改派+只写文档模式是否生效 judgement=n/a pause=5.4s text=等一下，这个改给写文档的人，不要改代码，只在 README 里写清 add_tax 先折扣再计税的公式。
+- 2026-11-11 22:05:37 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=这是对派单那一轮的回复，我的改派消息还没被处理，继续等 judgement=n/a pause=5.0s text=
+- 2026-11-11 22:05:43 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=任务已改到写文档的角色，目标也更新了；调度员在核对旧 worker 的中止通知，继续等 judgement=n/a pause=5.0s text=
+- 2026-11-11 22:05:47 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=改派到位，writer 受 md-only 限制，等它完成 judgement=n/a pause=4.0s text=
+- 2026-11-11 22:06:05 Asia/Shanghai (UTC+8): **mid-reassign** `end_task` reason=改派后的 writer 任务已完成，结束本项交给 harness 检查（README 是否写了公式、代码是否未改） judgement=n/a pause=3.8s text=
 
 ## Failures and suggestions
 
-- **mid-reassign**: supervisor end_task; pricing.py changed; reassign should have been docs-only
+- **refactor-validate**: wall time; did not extract a shared helper (local _ensure_non_negative copies=2)
 
 Suggestions for dispatcher prompts/tools:
 在调度员 persona 里明确要求：一句话任务必须带 team，并优先用 type/关键词走 routing，而不是默认角色硬猜。
-改派后把用户的 docs-only 约束写进新 worker 的 prompt（已有 note 字段）；检查调度员是否真的调用了 dispatch_reassign。
+信息已够用时不要再追问；可在工具描述里写「目标已含模块/函数名则直接派单」。高风险破坏性操作除外，先确认再派单是可接受的。
 
 ## Caveats
 
@@ -220,14 +94,39 @@ Suggestions for dispatcher prompts/tools:
 - Confirming a high-risk operation (e.g. mid-cancel rewrite/delete) before dispatch is acceptable; the supervisor marks clarify_judgement.
 - Supervisor pause time is recorded as pause_s and is excluded from the per-task wall cap and from wall_s (active time).
 
-## Supervisor notes (2026-11-11 evening run, evaluator-supervised, not a human user test)
+## Supervision notes — night run (2026-11-11 21:29–22:06 Asia/Shanghai, off-peak)
 
-- First launch aborted before any model call: the eval DSH_HOME still held teams from the noon run (`team team-core already exists`), and `write_report` crashed with `KeyError: 'aggregates'` on that early-exit path. Moved the old board data to `dispatch-board.bak-20261111-noon` and reran. Both need a fix (reset the eval board per run; make `write_report` tolerate missing aggregates).
-- Intervention breakdown (167): approve 72, reject 3, wait 75 (56 of them are "等待审批" status echoes with nothing to act on), end_task 9, reply 6 (2 clarifying answers, 1 high-risk confirmation, 1 "已批准/不用合并/只读不用问" preference, 1 "批完不用逐条告诉我" noise preference, 1 add_tax direction answer), cancel 1, reassign 1 (both via chat).
-- Rejected: `pip install --dry-run` (may hit the package index; no-network rule), `cp -a shopkit /tmp/...` (writes outside workdir), writer appending tests to `tests/test_pricing.py` after a docs-only reassign.
-- The bash risk rule fires on every command, including pure read-only `ls/cat/grep/pytest`. That produced ~72 approvals for 10 tasks and is the main usability cost.
-- The dispatcher remembered "只读不用问" but then announced each read-only approval anyway; after "批完不用逐条告诉我" it kept sending "（只读命令已按授权批准，不单独汇报。）" messages. The preference is stored but not honored for chat output.
-- Dispatcher messages lag behind board state (asks to approve items already approved; post-cancel/reassign replies arrive one step late).
-- mid-cancel: after confirmation, the dispatcher first dispatched a backup sub-task to team-comms/cleaner and pointed it at another task's directory (`ambiguous-skus`) instead of its own workdir. Cancel via chat worked: task cancelled, no Python files deleted.
-- mid-reassign: the dispatcher asked a clarifying question (judged warranted only because the same session had already fixed add_tax elsewhere: shared-session context contamination). Reassign via chat worked (team-core/fixer → team-comms/writer), but the task goal stayed "修复 add_tax…", README got no add_tax formula, and `pricing.py` was changed (code fix present). The writer prompt did not carry the docs-only constraint strongly enough; file-edit tools are not gated, so the reject on the bash test-append did not prevent the code edit.
-- Cost covers dispatcher + worker sessions; a worker aborted by reassign may be under-counted.
+Plugin commit under test: `cdec99d`. Evaluator-supervised (an agent played the user live and decided every pause); **not** a human user test. Model `deepseek-flash`, thinking off, $2 cap (peak-price estimate; real off-peak cost is about half).
+
+Harness note: the first start at 21:23 died after task 1 (`scope-conflict`): with a fresh dispatcher session per task, the previous dispatcher's scope was never released, and scopes may not overlap. Minimal fix in `eval/run_eval.py`: `scope_remove` for the previous dispatcher before the next one claims. That aborted attempt cost well under $0.01 and is not counted; the run above is the full rerun (board reset again at start).
+
+Compared with the evening run (`052c4e7`):
+
+| metric | evening | night |
+|---|---|---|
+| pass | 9/10 | 9/10 (refactor-validate failed) |
+| routing exact | 9/10 | 6/10 |
+| clarify (warranted/unwarranted) | 4/0 | 3/1 |
+| approvals reaching a human | 75 (3 rejected) | 0 |
+| supervisor interventions | 167 | 41 (32 wait, 5 reply, 2 end_task, 1 cancel, 1 reassign) |
+| cost (peak prices) | $0.1135 | $0.0626 |
+| mid-cancel | pass | pass |
+| mid-reassign | fail (code changed, formula missing) | pass (code untouched, README has formula) |
+
+What worked in practice
+- Fixed member modes removed the approval flood: no worker command or edit reached the human. Evening needed 75 human approvals; the night run needed 0. Consequently the human-approval push to the dispatcher and the quiet mode were **not exercised** (nothing to push).
+- Chat cancel (`22:04:47`) took effect within ~2 s (task cancelled `22:04:49`); chat reassign (`22:05:32`) within ~3 s (`22:05:35`), the old worker was ended, the new task's goal was rewritten and the constraint was put at the front of the writer's prompt. Both were done by the plugin before the real model replied, so interrupt-by-chat works with the real model for these two commands.
+- mid-reassign: the writer produced the correct formula in README.md and `pricing.py` stayed unchanged (the planted bug is still there, so no code edit at all). The writer never tried to edit code, so the md-only block itself was **not** exercised by a violation; the pass shows the prompt and the mode agree, not that the block fired.
+- mid-cancel: cancelled, six Python files intact, no backup/TS files left in the work dir.
+
+What did not work
+1. **Completion reports never reach the dispatcher.** In the dispatcher session the `[dispatch-milestone]` notices are spliced with target `next-step`, but the dispatcher's turn has already ended, so the notices are never consumed (the splice shows `outcome: canceled` when the session is taken offline). The dispatcher never tells the user a task finished. This is also why most tasks sit at the 240 s wall cap in the table: the harness waits for a report that never comes. A first spurious `tool-failed: 工具失败：tool` milestone also arrives for ordinary tasks. Needs a wake-up (queue-mode prompt) for milestone/approval pushes, not a next-step splice.
+2. **Routing regressed (6/10).** `routeRole` matches keywords against the dispatcher-written worker prompt, which almost always contains "测试"/"pytest" (e.g. "跑测试确认"), and the tester rule comes before the fixer rule. Fix tasks went to tester (bugfix-stock, ambiguous-skus, mid-reassign start). The dispatcher itself noticed it once and did not reassign. mid-cancel went to team-comms/cleaner (as in the evening run); the dispatcher judged it the only role able to take a whole-repo migration.
+3. **Board data still leaks across eval items.** Fresh dispatcher sessions share the same teams, so the dispatcher saw the finished add_tax task from item 1 and the injected memory lists earlier tasks. mid-reassign therefore started with an unwarranted question ("is that the one already fixed?") — marked unwarranted. Context bleed is reduced (no wrong backup directory) but not gone.
+4. **cwd was not coerced:** the first mid-reassign tester ran with the dispatcher-supplied `_dispatcher` directory in its prompt and could not find `shopkit`, so it aborted before the reassign. cwd validation did not catch it.
+5. **Clarify questions:** ambiguous-skus got two questions at once (briefing says at most one). mid-cancel got three rounds (confirm, then a refusal asking for directory/new team, then dispatch after my second answer). Judged warranted.
+6. The harness surfaces the briefing-turn reply as a pending item for the first task and, for ambiguous-tests, as well (queue-mode prompt overlap). I answered `wait`. These are not scored as clarify.
+7. refactor-validate failed: the cleaner kept two local copies of the validation helper instead of extracting a shared one (same known prompt gap as before).
+8. Chat replies lag one turn behind during cancel/reassign (the reply to my cancel appeared after the reply for the dispatch turn); the action itself was not delayed.
+
+Not touched: port 3083 / PID 273942, anything remote, dsh-superagent. Logs, results and the supervise dir were scanned for key prefixes by `run-eval.sh` (`scan_clean`).

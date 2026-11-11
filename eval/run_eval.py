@@ -825,6 +825,11 @@ def main():
                 dispatch("dispatcher_offline", sessionId=prev, reason="eval: next task", timeout=15)
             except Exception:
                 pass
+            try:
+                # scopes must not overlap: the previous dispatcher releases before the next claims
+                dispatch("scope_remove", actor=prev, teams=[t["id"] for t in catalog["teams"]], timeout=15)
+            except Exception:
+                pass
         st, front = dispatch("create_front", cwd=front_cwd, provider=PROVIDER, model=MODEL, agentPreset="dispatch-front")
         new_actor = (front.get("created") or {}).get("sessionId")
         if not new_actor:
