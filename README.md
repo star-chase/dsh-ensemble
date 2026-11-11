@@ -260,12 +260,13 @@ flowchart LR
 Team = {
   id, name,
   project,                          # 工作目录 / 仓库
-  members: [{ role, preset, model, provider, maxConcurrent,
+  members: [{ role, description,    # description：给调度员看的职责说明（挑人依据）
+              cwd,                  # 成员创建时固定的工作目录；空 = 团队 project
+              preset, model, provider, maxConcurrent,
               lifecycle,            # ephemeral(默认) | resident
               mode,                 # readonly | write(默认) | auto  —— 写死，worker 改不了
               writeGlobs?,          # 例如 ['**/*.md']；只允许写匹配的文件
               sessionId }],
-  routing: { defaultRole, rules: [{ type, keywords[], role }] },
   enabled,
   createdBy,
   source,                           # file | api
@@ -284,7 +285,7 @@ Dispatcher = {
 
 团队不再有 `approvalPolicy`（可配置的审批规则文件已删除）；审批只剩 DSH 原生权限模式 + 插件里写死的硬检查，见下节「成员权限模式」。全局 `holdRiskTools/holdTimeoutMs` 配置仍在（`scripts/test-approval.sh` 用它）。
 
-按团队派单：`dispatch_create_task` 增加 `team` / `type` / `role`。未指定 role 时用 routing（先匹配 type，再匹配 goal/prompt 关键词，否则 defaultRole）。该角色运行中任务达到 `maxConcurrent` 则排队；同时受插件自己的全局并发上限（默认 8，只统计任务表里 `status=running` 的行）。前一个结束或取消后自动开工。改派可换角色、团队或生命周期（短工会话 ⇄ 常驻会话），`reassignChain` 记录原 `workerMode` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
+按团队派单：`dispatch_create_task` 由**调度员 AI 显式**传 `team` + `role`（可选 `mode` 作一致性校验）。插件**不做任何关键词路由**（`routeRole` 与团队 `routing` 已删除，团队可以是文档/调研/任何类型）：调度员用 `dispatch_team_list` 看到范围内每个成员的职责描述、模式、生命周期、工作目录和忙/闲，自己决定；插件只校验——不在范围（`not-in-scope`）、缺 team/role（`team-required`/`role-required`）、角色不存在（`unknown-role`）、`mode` 与成员权限不符（`mode-mismatch`）——错误里带 `roster` 方便重选，绝不替调度员改选。该角色运行中任务达到 `maxConcurrent` 则排队；同时受插件自己的全局并发上限（默认 8，只统计任务表里 `status=running` 的行）。前一个结束或取消后自动开工。改派可换角色、团队或生命周期（短工会话 ⇄ 常驻会话），`reassignChain` 记录原 `workerMode` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
 
 `members[].lifecycle` 默认 `ephemeral`（旧数据里的 `mode: ephemeral|resident` 会被当作 lifecycle 读入）：插件通过 `sessionController.create({ cwd, agentPreset })` 为该任务新建独立会话，显式带上任务工作目录，并在开工前按成员 `mode` 设好 DSH 原生权限预设。任务结束（完成 / 失败 / 取消 / 改派离开）后归档该会话。`resident` 同样走 `sessionController`，把 `sessionId` 写回成员，再次派单复用并续消息，结束时不归档。无团队的 v1 任务也走同一套 SessionBackend。任务表记录 `workerMode` + `executionId` / `workerSessionId`（`backend` 恒为 `session`）。note / cancel / status / 审批都作用在该 worker 会话上。节点汇报仍用 `agent.inject`，不用 `prompt`。调度员会话更换或离线时，未完成的 ephemeral 任务标记 `needs-takeover`，新调度员可 `dispatch_takeover` 或改派。
 
@@ -364,7 +365,16 @@ worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/tea
 - **静默模式**：调度员记住偏好（如 `dispatch_remember_preference` 存 `quiet_approvals=true`，或带「批完不用逐条汇报」备注）后，决定结果带 `quiet:true`，通知里带「不要向用户复述」，快照里带偏好行。
 - **立即取消 / 改派**：看板按钮或 HTTP `POST /api/tasks/:id/cancel|reassign` 由**插件直接执行**，再通知调度员并**打断它当前这一轮**（`sessionController.cancel` + 带新现状重发）。聊天里发 `/cancel [task-id] [原因]`、`/reassign task-id role=… mode=… -- 新指令`（或单独一句「取消」且只有一个在跑任务）也由插件直接执行；注意 DSH 会把调度员正在跑的一轮期间发来的排队消息留到这一轮结束，所以聊天命令只有在调度员空闲时才是即时的，看板按钮永远即时。自然语言改派仍由调度员模型处理。
 - **改派语义**：任务的 `goal`/`title` 改为新指令（保留 `originalGoal`），用户的约束原话作为【用户的约束（原话，必须遵守）】放进新 worker 的 prompt 最前面，并带上新成员的模式限制。
-- **上下文串扰**：任务结束只给调度员一行短结果 + 「详情用 `dispatch_task_result`」；完整结果在任务记录里（`GET /api/tasks/:id/result`）。`dispatch_create_task` 的 `cwd` 可省略：默认取团队 project，再取任务记录；越出团队 project 返回 `cwd-mismatch`，指向另一个任务的工作目录返回 `cwd-other-task`。
+- **上下文串扰**：任务结束只给调度员一行短结果 + 「详情用 `dispatch_task_result`」；完整结果在任务记录里（`GET /api/tasks/:id/result`）。**工作目录由成员定义固定**：成员 `cwd`（创建/编辑成员时设置，短工与常驻都一样；短工在建会话时套用），没有就用团队 project。`dispatch_create_task` / `dispatch_reassign` 没有 `cwd` 参数；若硬传一个不同的值返回 `cwd-fixed`（同值无害）。改成员 `cwd` 属高风险：调度员需 `confirm`，人在看板/HTTP 改则直接生效，常驻会话被重置（下次派单在新目录新建会话）。改派到新成员时目录跟着新成员走。
+
+### 完成事件唤醒调度员（wake）
+
+`agent.inject` 是「下一步」注入，调度员这一轮结束后没人读，因此任务完成/失败、需要审批这类**里程碑**改走 `sessionController.prompt(mode:'queue')`：
+
+- 调度员**空闲**：去抖（`wakeDebounceMs`，默认 300ms）后直接开一个新 prompt 轮，内容 = 事件行 + **仅该调度员范围内、与这些任务相关**的看板快照 + 一句「请据此向用户汇报」。
+- 调度员**忙**：缓冲，每 `wakeBusyPollMs`（默认 400ms）检查 `agent.status`，空闲时把期间所有事件**合并成一条** prompt，不会堆叠多轮。已处理的审批在发送前会被 `valid` 检查丢弃。
+- 只有「结束」类事件唤醒；中间节点汇报、不属于该调度员范围的事件不唤醒。已删除误报的「工具失败：tool」通知。人工在看板批准/驳回仍是短 inject。
+- 范围隔离：快照、`dispatch_task_list`、memory 的近期任务都按调度员范围与 `dispatcherId` 过滤，新调度员看不到旧调度员的任务。
 
 ### 新增接口
 
@@ -377,6 +387,7 @@ worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/tea
 
 ## 评测（`eval/`）
 
+- **每个评测任务各建一套团队** `<base>--<itemId>`（如 `team-core--mid-cancel`）：成员定义里 `cwd` = 该任务的一次性工作目录（成员创建时固定），调度员只被 `scope_add` 这套团队，所以看不到别的任务、也不能改目录；上一个调度员先 `dispatcher_offline` + `scope_remove`。打分时用 `base_team()` 去掉后缀再比对预期团队。简报只说「先 `dispatch_team_list` 再自己选 team/role」，成员带 `description`。
 - 每个评测任务使用**全新的调度员会话**（上一个先 `dispatcher_offline`），重新发简报；ApprovalBook 也按任务新建。
 - `scripts/run-eval.sh` 开跑前调用 `scripts/reset-eval-board.sh`：把评测 home 的 `dispatch-board` 挪到 `dispatch-board.bak-<时间戳>` 再建空目录（只允许 home 名带 `eval` 且不是 `/workspace/dsh-sandbox/dsh-home`）。
 - `write_report` 容忍提前退出（没有 aggregates 时用默认值）。

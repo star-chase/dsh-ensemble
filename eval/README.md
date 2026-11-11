@@ -1,6 +1,9 @@
 # Planted-bug routing eval
 
-Drives the dispatch-front agent with one-sentence prompts against two teams. The
+Drives the dispatch-front agent with one-sentence prompts against two teams. Each
+task gets its own copy of the teams (`<base>--<itemId>`) whose members have the
+task's throwaway workdir as their fixed `cwd`; the dispatcher picks team+role itself
+from `dispatch_team_list` (no keyword routing) and cannot set a cwd. The
 harness runs in **supervised-interactive** mode: after each dispatcher reply,
 and when a task is created or finished or an approval appears, it pauses and
 waits for a live evaluator decision. There is no simulated user and no regex

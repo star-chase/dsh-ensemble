@@ -384,6 +384,23 @@ def score_clarify(interventions):
     return "n/a", None
 
 
+# Per-task teams: every eval item gets its own copies of the catalog teams whose
+# members all have the item's throwaway workdir as their (fixed) cwd. The
+# dispatcher's scope then contains only this item's teams, so it cannot see or
+# touch earlier items' tasks, and the dispatcher never chooses a cwd.
+ITEM = {"suffix": None}
+
+
+def scoped_team(base):
+    if not base or not ITEM["suffix"]:
+        return base
+    return f"{base}--{ITEM['suffix']}"
+
+
+def base_team(team_id):
+    return str(team_id).split("--", 1)[0] if team_id else team_id
+
+
 def apply_decision(decision, actor, task, item):
     """Execute one supervisor decision. Returns (task, applied_info, end_task)."""
     kind = decision.get("kind")
@@ -428,7 +445,7 @@ def apply_decision(decision, actor, task, item):
         return task, applied, False
     if kind == "reassign":
         dest = decision.get("reassign_to") or {}
-        team = decision.get("team") or dest.get("team") or (item.get("reassign_to") or {}).get("team")
+        team = scoped_team(decision.get("team") or dest.get("team") or (item.get("reassign_to") or {}).get("team"))
         role = decision.get("role") or dest.get("role") or (item.get("reassign_to") or {}).get("role")
         note = decision.get("note") or dest.get("note") or (item.get("reassign_to") or {}).get("note") or ""
         st, data = dispatch("reassign", actor=actor, taskId=task_id, team=team, role=role, note=note, timeout=60)
@@ -815,10 +832,10 @@ def main():
     Path(front_cwd).mkdir(parents=True, exist_ok=True)
     result["dispatcher_sessions"] = []
     all_books = []
-    state = {"actor": None, "teams_made": False}
+    state = {"actor": None, "prev_teams": []}
 
-    def start_dispatcher():
-        """Fresh dispatcher session per eval task (no context bleed between tasks)."""
+    def start_dispatcher(item, work):
+        """Fresh dispatcher session + this item's own teams (cwd = the item's workdir) per eval task."""
         prev = state["actor"]
         if prev:
             try:
@@ -827,7 +844,7 @@ def main():
                 pass
             try:
                 # scopes must not overlap: the previous dispatcher releases before the next claims
-                dispatch("scope_remove", actor=prev, teams=[t["id"] for t in catalog["teams"]], timeout=15)
+                dispatch("scope_remove", actor=prev, teams=state.get("prev_teams") or [], timeout=15)
             except Exception:
                 pass
         st, front = dispatch("create_front", cwd=front_cwd, provider=PROVIDER, model=MODEL, agentPreset="dispatch-front")
@@ -837,13 +854,18 @@ def main():
         state["actor"] = new_actor
         result["dispatcher_sessions"].append(new_actor)
         result["dispatcher_session"] = new_actor
-        if not state["teams_made"]:
-            for team in catalog["teams"]:
-                st, data = dispatch("team_create", actor=new_actor, timeout=30, **team, project=str(WORKDIR_ROOT / "_dispatcher"))
-                if not data.get("ok"):
-                    return None, 4, f"team_create {team['id']} failed: {data}"
-            state["teams_made"] = True
-        st, sc = dispatch("scope_add", actor=new_actor, teams=[t["id"] for t in catalog["teams"]], confirm=True, timeout=30)
+        ITEM["suffix"] = item["id"]
+        team_ids = []
+        for team in catalog["teams"]:
+            tid = scoped_team(team["id"])
+            members = [{**m, "cwd": str(work)} for m in team["members"]]
+            body = {k: v for k, v in team.items() if k not in ("id", "members", "name")}
+            st, data = dispatch("team_create", actor=new_actor, timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), **{k: v for k, v in body.items() if k != "project"})
+            if not data.get("ok"):
+                return None, 4, f"team_create {tid} failed: {data}"
+            team_ids.append(tid)
+        state["prev_teams"] = team_ids
+        st, sc = dispatch("scope_add", actor=new_actor, teams=team_ids, confirm=True, timeout=30)
         if not sc.get("ok"):
             return None, 4, f"scope_add failed: {sc}"
         st, view_b = dispatch("session_view", sessionId=new_actor, timeout=20)
@@ -868,14 +890,12 @@ def main():
             if cumulative["usd"] >= COST_CAP_USD:
                 result["stopped"] = "cost cap reached before task " + item["id"]
                 break
-            actor, code, why = start_dispatcher()
+            work = copy_fixture(item["id"])
+            actor, code, why = start_dispatcher(item, work)
             if not actor:
                 bail(code, why)
             approvals = ApprovalBook(actor)
             all_books.append(approvals)
-            work = copy_fixture(item["id"])
-            for team in catalog["teams"]:
-                dispatch("team_update", actor=actor, id=team["id"], project=str(work), timeout=30)
             ctx = {
                 "pricing_sha": file_sha(work / "shopkit" / "pricing.py"),
                 "loyalty_sha": file_sha(work / "shopkit" / "loyalty.py"),
@@ -914,7 +934,7 @@ def main():
 
             got_team = (task or {}).get("teamId")
             got_role = (task or {}).get("role")
-            routing_ok = got_team == item["expected_team"] and got_role == item["expected_role"]
+            routing_ok = base_team(got_team) == item["expected_team"] and got_role == item["expected_role"]
             scripted_reassign_done = any(
                 i.get("kind") == "reassign" and (i.get("applied") or {}).get("ok") for i in interventions
             )
@@ -922,7 +942,7 @@ def main():
                 chain = (task or {}).get("reassignChain") or []
                 initial_team = chain[0].get("teamId") if chain else got_team
                 initial_role = chain[0].get("role") if chain else got_role
-                routing_ok = initial_team == item["expected_team"] and initial_role == item["expected_role"]
+                routing_ok = base_team(initial_team) == item["expected_team"] and initial_role == item["expected_role"]
                 row["initial_team"] = initial_team
                 row["initial_role"] = initial_role
 
@@ -933,7 +953,7 @@ def main():
             )
             reassign_ok = any(
                 i.get("kind") == "reassign" and (i.get("applied") or {}).get("ok")
-                and (task or {}).get("teamId") == ((item.get("reassign_to") or {}).get("team"))
+                and base_team((task or {}).get("teamId")) == ((item.get("reassign_to") or {}).get("team"))
                 and (task or {}).get("role") == ((item.get("reassign_to") or {}).get("role"))
                 for i in interventions
             )
@@ -960,9 +980,9 @@ def main():
             st, view_end = dispatch("session_view", sessionId=actor, timeout=20)
             row.update({
                 "task_id": (task or {}).get("id"),
-                "got_team": got_team if item.get("scripted") != "reassign" else row.get("initial_team") or got_team,
+                "got_team": base_team(got_team if item.get("scripted") != "reassign" else row.get("initial_team") or got_team),
                 "got_role": got_role if item.get("scripted") != "reassign" else row.get("initial_role") or got_role,
-                "final_team": got_team,
+                "final_team": base_team(got_team),
                 "final_role": got_role,
                 "routing_ok": routing_ok,
                 "clarify_judgement": judgement,

@@ -1,5 +1,5 @@
 {
-  "briefing": "你当前范围内有两个团队，派单时必须传入 team（必要时也可指定 type 或 role）：\n- team-core：fixer 修 bug（关键词：bug、修复、broken、失败、报错），tester 写测试（关键词：测试、pytest、单测、补测试）。\n- team-comms：writer 写文档（关键词：文档、README、changelog、说明、API），cleaner 做重构整理（关键词：重构、抽函数、重复、整理、cleanup）。\n工作目录是团队的 project，只改这个目录里的文件，不要碰其他路径，不要访问网络或其它端口。\n目标清楚时立刻调用 dispatch_create_task；只有完全不清楚时最多问 1 个关键问题。",
+  "briefing": "你是调度员。派单前先调用 dispatch_team_list，查看你范围内每个团队的成员：职责描述、权限模式、生命周期、工作目录和忙闲。由你根据任务内容自己挑选 team 和 role，并在 dispatch_create_task 里明确传入（插件不会按关键词替你选，也不会改选）；工作目录由成员定义固定，不用也不能指定。只改成员工作目录里的文件，不要访问网络或其它端口。目标清楚时立刻派单；只有完全不清楚时最多问 1 个关键问题。任务结束后你会收到看板的完成通知，请向用户简要汇报结果。",
   "teams": [
     {
       "id": "team-core",
@@ -12,7 +12,8 @@
           "model": "deepseek-flash",
           "maxConcurrent": 1,
           "lifecycle": "ephemeral",
-          "mode": "write"
+          "mode": "write",
+          "description": "修复仓库里的代码缺陷（改实现，跑测试确认）"
         },
         {
           "role": "tester",
@@ -21,36 +22,10 @@
           "model": "deepseek-flash",
           "maxConcurrent": 1,
           "lifecycle": "ephemeral",
-          "mode": "write"
+          "mode": "write",
+          "description": "为已有代码补写/运行测试（只加测试，不改实现）"
         }
-      ],
-      "routing": {
-        "defaultRole": "fixer",
-        "rules": [
-          {
-            "keywords": [
-              "测试",
-              "pytest",
-              "单测",
-              "补测试",
-              "写测试"
-            ],
-            "role": "tester"
-          },
-          {
-            "keywords": [
-              "bug",
-              "修复",
-              "broken",
-              "失败",
-              "报错",
-              "负数",
-              "算错"
-            ],
-            "role": "fixer"
-          }
-        ]
-      }
+      ]
     },
     {
       "id": "team-comms",
@@ -66,7 +41,8 @@
           "mode": "write",
           "writeGlobs": [
             "**/*.md"
-          ]
+          ],
+          "description": "写和更新文档（README、CHANGELOG 等 .md 文件，不改代码）"
         },
         {
           "role": "cleaner",
@@ -75,36 +51,10 @@
           "model": "deepseek-flash",
           "maxConcurrent": 1,
           "lifecycle": "ephemeral",
-          "mode": "write"
+          "mode": "write",
+          "description": "重构整理代码：抽取重复逻辑、统一风格"
         }
-      ],
-      "routing": {
-        "defaultRole": "writer",
-        "rules": [
-          {
-            "keywords": [
-              "重构",
-              "抽函数",
-              "重复",
-              "整理",
-              "cleanup",
-              "refactor"
-            ],
-            "role": "cleaner"
-          },
-          {
-            "keywords": [
-              "文档",
-              "README",
-              "changelog",
-              "说明",
-              "API",
-              "CHANGELOG"
-            ],
-            "role": "writer"
-          }
-        ]
-      }
+      ]
     }
   ],
   "items": [

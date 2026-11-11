@@ -96,6 +96,18 @@ function lastUserText(messages) {
   return ''
 }
 
+function toolCallsSinceLastUser(messages) {
+  let last = -1
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user' && !isNoiseUser(textOf(messages[i]))) { last = i; break }
+  }
+  const out = new Set()
+  for (let i = last + 1; i < messages.length; i += 1) {
+    for (const c of messages[i]?.tool_calls || []) if (c?.function?.name) out.add(c.function.name)
+  }
+  return out
+}
+
 function isTitleRequest(messages) {
   const sys = messages.filter((m) => m.role === 'system').map((m) => textOf(m)).join('\n')
   return /Create a concise title/.test(sys)
@@ -187,10 +199,21 @@ function decide(body) {
   if (user.includes('[dispatch-milestone]')) {
     return textReply(model, '已收到节点汇报。')
   }
+  if (user.includes('[dispatch-approval]') || user.includes('[dispatch-board]')) {
+    return textReply(model, '已收到看板通知。')
+  }
   // After a tool result for the *current* intent, just acknowledge. Do not
   // block a later 插话/改派/取消 just because create_task already ran.
 
   const can = (n) => names.length === 0 || names.includes(n)
+
+  // A one-shot action already ran for this user message: acknowledge instead of repeating it.
+  // (Board updates used to be spliced mid-turn and ended these loops by accident; they now
+  // arrive as their own wake-up turn, so the mock must end the turn itself.)
+  const doneTools = toolCallsSinceLastUser(messages)
+  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_remember_preference'].some((n) => doneTools.has(n))) {
+    return textReply(model, '已处理。')
+  }
 
   if (/取消/.test(user) && can('dispatch_cancel')) {
     const taskId = taskIdFromMessages(messages)
@@ -279,6 +302,8 @@ const server = createServer(async (req, res) => {
       const body = await readJson(req)
       const msgs = Array.isArray(body.messages) ? body.messages : []
       log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
+      if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(','))
+      if (/\[mock-slow\]/.test(lastUserText(msgs))) await new Promise((r) => setTimeout(r, 3500))
       const payload = decide(body)
       const call = payload.choices[0].message.tool_calls?.[0]?.function?.name
       log(`  -> ${call || payload.choices[0].message.content}`)

@@ -344,7 +344,6 @@ st, created = dispatch(
     goal="修复 checkout 的 bug",
     prompt="修复 checkout 的 bug。先做无害检查（echo），不要破坏环境。",
     sourceSessionId=front_id,
-    cwd=str(WORKDIR / "worker-direct"),
 )
 direct_create = st == 200 and created.get("ok") and created.get("task", {}).get("id")
 tid2 = (created.get("task") or {}).get("id")
@@ -465,20 +464,16 @@ declared_dir.joinpath("docs.json").write_text(json.dumps({
     "name": "Docs",
     "project": docs_dir,
     "members": [{"role": "writer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1}],
-    "routing": {"defaultRole": "writer", "rules": [{"keywords": ["doc", "文档"], "role": "writer"}]},
     "enabled": True,
 }, ensure_ascii=False, indent=2))
 
 st, t1 = dispatch("team_create", actor=A, id="team-1", name="Team One", project=proj1, members=[
-    {"role": "fixer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1},
-    {"role": "reviewer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2},
-], routing={"defaultRole": "fixer", "rules": [
-    {"keywords": ["bug", "修复"], "role": "fixer"},
-    {"keywords": ["review", "审查"], "role": "reviewer"},
-]})
+    {"role": "fixer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "description": "修代码里的 bug、改实现"},
+    {"role": "reviewer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "description": "审查改动，写评审意见"},
+])
 st, t2 = dispatch("team_create", actor=A, id="team-2", name="Team Two", project=proj2, members=[
     {"role": "coder", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1},
-], routing={"defaultRole": "coder", "rules": []})
+])
 rec("team_create_two", t1.get("ok") and t2.get("ok"), evidence={"t1": (t1.get("team") or {}).get("id"), "t2": (t2.get("team") or {}).get("id")})
 
 st, need = dispatch("scope_add", actor=A, teams=["team-1"], confirm=False)
@@ -501,7 +496,7 @@ rec("external_session", bool(ext_id), evidence={"sessionId": ext_id})
 
 st, ts2 = dispatch("team_status", actor=A, teamId="team-2")
 rec("scope_team2_status_denied", st == 403 and ts2.get("code") == "not-in-scope", evidence=ts2)
-st, c2 = dispatch("create", actor=A, team="team-2", goal="team2 的工作")
+st, c2 = dispatch("create", actor=A, team="team-2", role="coder", goal="team2 的工作")
 rec("scope_team2_create_denied", st == 403 and c2.get("code") == "not-in-scope", evidence=c2)
 st, xs = dispatch("status", actor=A, sessionId=ext_id)
 rec("scope_external_status_denied", st == 403 and xs.get("code") == "not-in-scope", evidence=xs)
@@ -518,7 +513,7 @@ sse = subprocess.Popen(
     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
 )
 time.sleep(0.2)
-st, btask = dispatch("create", actor=B, team="team-2", goal="在 team2 修后端")
+st, btask = dispatch("create", actor=B, team="team-2", role="coder", goal="在 team2 修后端")
 btid = (btask.get("task") or {}).get("id")
 rec("team2_create_by_b", btask.get("ok") and bool(btid), evidence={"taskId": btid, "role": (btask.get("task") or {}).get("role")})
 st, alist = dispatch("list", actor=A)
@@ -541,12 +536,31 @@ rec("scope_external_status_ok", xs2.get("ok") is True or xs2.get("session") or x
 st, xn2 = dispatch("note", actor=A, sessionId=ext_id, note="已纳管，请继续")
 rec("scope_external_note_ok", xn2.get("ok") is True, evidence=xn2)
 
-# Routing: bug -> fixer, review -> reviewer
-st, bug = dispatch("create", actor=A, team="team-1", goal="修复 login 的 bug")
-rec("route_bug_fixer", bug.get("ok") and (bug.get("task") or {}).get("role") == "fixer" and not bug.get("queued"), evidence={"role": (bug.get("task") or {}).get("role"), "status": (bug.get("task") or {}).get("status")})
+# Assignment is the dispatcher's choice (explicit team + role); the plugin never routes by keywords
+st, rost = dispatch("team_list", actor=A)
+t1row = next((x for x in (rost.get("items") or []) if x.get("id") == "team-1"), {})
+fcard = (t1row.get("load") or {}).get("members", {}).get("fixer", {})
+rec("assign_roster_has_member_info",
+    fcard.get("description") and fcard.get("mode") == "write" and fcard.get("lifecycle") and fcard.get("cwd") == proj1 and fcard.get("free") is True and "running" in fcard,
+    evidence=fcard)
+st, bug = dispatch("create", actor=A, team="team-1", role="fixer", goal="修复 login 的 bug")
+rec("assign_explicit_role_used", bug.get("ok") and (bug.get("task") or {}).get("role") == "fixer" and not bug.get("queued"), evidence={"role": (bug.get("task") or {}).get("role"), "status": (bug.get("task") or {}).get("status")})
 bug_id = (bug.get("task") or {}).get("id")
-st, rev = dispatch("create", actor=A, team="team-1", goal="请 review 这段改动")
-rec("route_review_reviewer", rev.get("ok") and (rev.get("task") or {}).get("role") == "reviewer", evidence={"role": (rev.get("task") or {}).get("role")})
+# the goal screams "bug/修复" (the old keyword rule for fixer) but the dispatcher chose reviewer: respected
+st, rev = dispatch("create", actor=A, team="team-1", role="reviewer", goal="修复 login 的 bug 之后的 review（bug 修复检查）")
+rec("assign_choice_not_overridden_by_keywords", rev.get("ok") and (rev.get("task") or {}).get("role") == "reviewer", evidence={"role": (rev.get("task") or {}).get("role")})
+n_before = len((dispatch("list", actor=A)[1].get("items") or []))
+st, nrole = dispatch("create", actor=A, team="team-1", goal="修复 bug，没写角色")
+rec("assign_role_required_no_default", nrole.get("code") == "role-required" and nrole.get("roster") and not nrole.get("task"), evidence={"code": nrole.get("code"), "err": nrole.get("error")})
+st, urole = dispatch("create", actor=A, team="team-1", role="nope", goal="x")
+rec("assign_unknown_role_rejected", urole.get("code") == "unknown-role" and urole.get("roster"), evidence=urole.get("code"))
+st, noteam = dispatch("create", actor=A, goal="没写团队")
+rec("assign_team_required_when_teams_in_scope", noteam.get("code") == "team-required" and any(r.get("teamId") == "team-1" for r in (noteam.get("roster") or [])), evidence={"code": noteam.get("code")})
+st, mmis = dispatch("create", actor=A, team="team-1", role="reviewer", mode="readonly", goal="只读审阅")
+rec("assign_mode_mismatch_rejected", mmis.get("code") == "mode-mismatch" and not mmis.get("task"), evidence={"code": mmis.get("code"), "err": mmis.get("error")})
+st, oos2 = dispatch("create", actor=A, team="team-2", role="coder", goal="范围外")
+rec("assign_out_of_scope_rejected", oos2.get("code") == "not-in-scope", evidence=oos2)
+rec("assign_rejections_create_nothing", len((dispatch("list", actor=A)[1].get("items") or [])) == n_before, evidence={"before": n_before})
 
 # maxConcurrent=1: switch fixer to resident so the holder session stays
 # live (ephemeral children can finish a mock turn before the next create).
@@ -570,7 +584,7 @@ drained = wait_until(
 rec("queue_drains_after_cancel", bool(drained), evidence={"status": (drained or {}).get("status"), "worker": (drained or {}).get("workerSessionId")})
 
 # Cross-team reassign: A does not have team-2, should fail; after A cannot add team-2 (B owns it) until B removes
-st, cross_fail = dispatch("reassign", actor=A, taskId=bug2_id or bug_id, team="team-2", note="跨到 team2")
+st, cross_fail = dispatch("reassign", actor=A, taskId=bug2_id or bug_id, team="team-2", role="coder", note="跨到 team2")
 rec("reassign_cross_out_of_scope", cross_fail.get("code") == "not-in-scope", evidence=cross_fail)
 st, steal = dispatch("scope_add", actor=A, teams=["team-2"], confirm=True)
 rec("overlap_add_rejected", st == 409 and steal.get("code") == "scope-conflict" and any(c.get("owner") == B for c in (steal.get("conflicts") or [])), evidence=steal.get("conflicts") or steal)
@@ -590,7 +604,7 @@ rec("overlap_project_contains_session", st == 409 and proj_conflict.get("code") 
 # Concurrent add of a fresh team: only one succeeds
 st, t3 = dispatch("team_create", actor=A, id="team-3", name="Team Three", project=str((WORKDIR / "proj-team3").resolve()), members=[
     {"role": "solo", "preset": "dispatch-worker", "maxConcurrent": 1},
-], routing={"defaultRole": "solo", "rules": []})
+])
 (WORKDIR / "proj-team3").mkdir(exist_ok=True)
 rec("team_create_three", t3.get("ok"), evidence=t3.get("team"))
 conc = {}
@@ -639,14 +653,12 @@ st, fh2 = dispatch("create_front", cwd=str(WORKDIR / "front-h2"))
 H2 = (fh2.get("created") or {}).get("sessionId")
 rec("hybrid_fronts", bool(H1 and H2), evidence={"H1": H1, "H2": H2})
 
+pwd_dir = str((WORKDIR / "proj-hybrid" / "cwdcheck").resolve()); os.makedirs(pwd_dir, exist_ok=True)
 st, hteam = dispatch("team_create", actor=H1, id="team-hybrid", name="Hybrid", project=hy_dir, members=[
     {"role": "ephemeral-dev", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "ephemeral"},
     {"role": "resident-dev", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "resident"},
-    {"role": "ephemeral-extra", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral"},
-], routing={"defaultRole": "ephemeral-dev", "rules": [
-    {"keywords": ["resident", "常驻"], "role": "resident-dev"},
-    {"keywords": ["extra"], "role": "ephemeral-extra"},
-]})
+    {"role": "ephemeral-extra", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral", "cwd": pwd_dir, "description": "短工，固定在 cwdcheck 目录"},
+])
 rec("hybrid_team_create", hteam.get("ok") and any(m.get("lifecycle") == "ephemeral" for m in ((hteam.get("team") or {}).get("members") or [])), evidence=(hteam.get("team") or {}).get("members"))
 st, hsc = dispatch("scope_add", actor=H1, teams=["team-hybrid"], confirm=True)
 rec("hybrid_scope_h1", hsc.get("ok"), evidence=hsc.get("scope"))
@@ -671,8 +683,7 @@ in_ours = any((row.get("id") or row.get("sessionId")) == eph_worker for row in w
 rec("hybrid_ephemeral_in_plugin_list", bool(eph_worker) and in_ours and workers.get("via") == "task-table", evidence={"ids": [row.get("id") for row in w_items][:8], "via": workers.get("via"), "ok": workers.get("ok")})
 
 # bash in the worker must see the task cwd
-pwd_dir = str((WORKDIR / "proj-hybrid" / "cwdcheck").resolve()); os.makedirs(pwd_dir, exist_ok=True)
-st, pwdt = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="检查工作目录", prompt="请运行 pwd 并输出工作目录。", cwd=pwd_dir, sourceSessionId=H1)
+st, pwdt = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="检查工作目录（目录来自成员定义）", prompt="请运行 pwd 并输出工作目录。", sourceSessionId=H1)
 pwd_task = pwdt.get("task") or {}
 pwd_id = pwd_task.get("id")
 pwd_worker = pwd_task.get("workerSessionId") or pwd_task.get("executionId")
@@ -706,7 +717,7 @@ rec("hybrid_memory_injected", "concise-zh" in mem and "echo 检查" in mem, evid
 
 # ephemeral note + approval must happen on a still-running short-lived session
 # (the first echo task may already have finished and been archived).
-st, eph_risk = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="短工审批", prompt="请运行 echo dsh-risk-hybrid-eph。", cwd=hy_dir, sourceSessionId=H1)
+st, eph_risk = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-extra", goal="短工审批", prompt="请运行 echo dsh-risk-hybrid-eph。", sourceSessionId=H1)
 eph_risk_task = eph_risk.get("task") or {}
 eph_risk_id = eph_risk_task.get("id")
 eph_risk_worker = eph_risk_task.get("workerSessionId") or eph_risk_task.get("executionId")
@@ -804,7 +815,7 @@ st, fhs = dispatch("create_front", cwd=str(WORKDIR / "front-slots"))
 HS = (fhs.get("created") or {}).get("sessionId")
 st, steam = dispatch("team_create", actor=HS, id="team-slots", name="Slots", project=slot_dir, members=[
     {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral"},
-], routing={"defaultRole": "runner", "rules": []})
+])
 st, scs = dispatch("scope_add", actor=HS, teams=["team-slots"], confirm=True)
 st, cfg = dispatch("configure_workers", maxConcurrentGlobal=1)
 rec("hybrid_slot_override", cfg.get("ok") and cfg.get("testSlotLimit") == 1 and cfg.get("maxConcurrentGlobal") == 1 and bool(HS and steam.get("ok") and scs.get("ok")), evidence={"cfg": cfg, "HS": HS})
@@ -869,7 +880,7 @@ st, mteam = dispatch("team_create", actor=M, id="team-modes", name="Modes", proj
     {**W, "role": "fx", "mode": "write"},
     {**W, "role": "au", "mode": "auto"},
     {"role": "legacy", "preset": "dispatch-worker", "mode": "resident"},
-], routing={"defaultRole": "fx", "rules": []})
+])
 st, msc = dispatch("scope_add", actor=M, teams=["team-modes"], confirm=True)
 members = {m["role"]: m for m in ((mteam.get("team") or {}).get("members") or [])}
 rec("mode_team_normalize",
@@ -1067,24 +1078,87 @@ def carried():
 rec("mode_reassign_constraint_in_new_prompt", bool(wait_until("constraint prompt", carried, timeout=25)), evidence={"worker": nt.get("workerSessionId")})
 st, mm = dispatch("reassign", actor=M, taskId=nt.get("id"), team="team-modes", role="fx", mode="readonly", goal="只读审阅")
 rec("mode_reassign_mode_mismatch_rejected", mm.get("code") == "mode-mismatch", evidence=mm)
-st, mfit = dispatch("reassign", actor=M, taskId=nt.get("id"), team="team-modes", mode="readonly", goal="只读审阅 add_tax", note="只读，不要改任何文件")
+st, mfit0 = dispatch("reassign", actor=M, taskId=nt.get("id"), team="team-modes", mode="readonly", goal="只读审阅 add_tax", note="只读，不要改任何文件")
+rec("mode_reassign_no_silent_pick", mfit0.get("code") in ("mode-mismatch", "role-required") and not mfit0.get("ok"), evidence={"code": mfit0.get("code")})
+st, mfit = dispatch("reassign", actor=M, taskId=nt.get("id"), team="team-modes", role="ro", mode="readonly", goal="只读审阅 add_tax", note="只读，不要改任何文件")
 rec("mode_reassign_picks_fitting_member", mfit.get("ok") and (mfit.get("task") or {}).get("role") == "ro" and (mfit.get("task") or {}).get("memberMode") == "readonly" and (mfit.get("task") or {}).get("workerSessionId") == wid["ro"], evidence={"role": (mfit.get("task") or {}).get("role"), "err": mfit.get("error")})
 
-# cwd: optional, defaults to the task record, validated
+# cwd: fixed per member at member creation; the dispatcher cannot set or change it
 st, c0 = dispatch("tool", sessionId=M, name="dispatch_create_task", arguments={"goal": "cwd default probe", "team": "team-modes", "role": "fx"})
 c0sum = json.dumps(c0, ensure_ascii=False)
-rec("cwd_optional_defaults_to_team_project", c0.get("ok") and md_dir in c0sum and "cwd-mismatch" not in c0sum, evidence=c0sum[:240])
-os.makedirs(os.path.join(md_dir, "sub"), exist_ok=True)
-st, c1 = dispatch("create", actor=M, team="team-modes", role="fx", goal="cwd sub", prompt="echo", cwd=os.path.join(md_dir, "sub"), sourceSessionId=M)
-rec("cwd_inside_project_ok", c1.get("ok") and (c1.get("task") or {}).get("cwd") == os.path.join(md_dir, "sub"), evidence={"cwd": (c1.get("task") or {}).get("cwd"), "err": c1.get("error")})
-st, c2 = dispatch("create", actor=M, team="team-modes", role="fx", goal="cwd elsewhere", prompt="echo", cwd=hy_dir, sourceSessionId=M)
-rec("cwd_outside_project_rejected", c2.get("ok") is False and c2.get("code") == "cwd-mismatch", evidence=c2)
-st, np_team = dispatch("team_create", actor=M, id="team-noproj", name="NoProj", members=[{"role": "w", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}], routing={"defaultRole": "w", "rules": []})
-dispatch("scope_add", actor=M, teams=["team-noproj"], confirm=True)
-st, c3 = dispatch("create", actor=M, team="team-noproj", role="w", goal="steal dir", prompt="echo", cwd=hy_dir, sourceSessionId=M)
-rec("cwd_other_task_workdir_rejected", c3.get("ok") is False and c3.get("code") == "cwd-other-task", evidence=c3)
-st, c4 = dispatch("reassign", actor=M, taskId=(c1.get("task") or {}).get("id"), team="team-modes", role="fx", cwd=hy_dir, note="换目录")
-rec("cwd_reassign_other_dir_rejected", c4.get("ok") is False and c4.get("code") in ("cwd-mismatch", "cwd-other-task"), evidence=c4)
+rec("cwd_default_is_team_project", c0.get("ok") and md_dir in c0sum and "cwd-fixed" not in c0sum, evidence=c0sum[:240])
+mem_dir = os.path.join(md_dir, "member-sub"); os.makedirs(mem_dir, exist_ok=True)
+st, tcwd = dispatch("team_create", actor=M, id="team-cwd", name="CwdTeam", project=md_dir, members=[
+    {**W, "role": "pinned", "mode": "write", "cwd": mem_dir, "description": "固定在 member-sub 目录", "lifecycle": "ephemeral"},
+    {**W, "role": "plain", "mode": "write", "description": "用团队目录", "lifecycle": "resident"},
+])
+dispatch("scope_add", actor=M, teams=["team-cwd"], confirm=True)
+pin_m = next((m for m in ((tcwd.get("team") or {}).get("members") or []) if m["role"] == "pinned"), {})
+rec("cwd_member_cwd_stored", tcwd.get("ok") and pin_m.get("cwd") == mem_dir, evidence=pin_m)
+st, c1 = dispatch("create", actor=M, team="team-cwd", role="pinned", goal="member cwd", prompt="echo", sourceSessionId=M)
+rec("cwd_task_uses_member_cwd", c1.get("ok") and (c1.get("task") or {}).get("cwd") == mem_dir, evidence={"cwd": (c1.get("task") or {}).get("cwd"), "err": c1.get("error")})
+st, c1b = dispatch("create", actor=M, team="team-cwd", role="plain", goal="team cwd", prompt="echo", sourceSessionId=M)
+rec("cwd_member_without_cwd_uses_team_project", c1b.get("ok") and (c1b.get("task") or {}).get("cwd") == md_dir, evidence={"cwd": (c1b.get("task") or {}).get("cwd"), "err": c1b.get("error")})
+st, c2 = dispatch("create", actor=M, team="team-cwd", role="pinned", goal="cwd elsewhere", prompt="echo", cwd=hy_dir, sourceSessionId=M)
+rec("cwd_dispatcher_different_rejected", c2.get("ok") is False and c2.get("code") == "cwd-fixed", evidence=c2)
+st, c2b = dispatch("create", actor=M, team="team-cwd", role="pinned", goal="same cwd is harmless", prompt="echo", cwd=mem_dir, sourceSessionId=M)
+rec("cwd_dispatcher_same_value_accepted", c2b.get("ok") and (c2b.get("task") or {}).get("cwd") == mem_dir, evidence=c2b.get("code") or c2b.get("error"))
+st, c4 = dispatch("reassign", actor=M, taskId=(c1.get("task") or {}).get("id"), team="team-cwd", role="plain", cwd=mem_dir, note="换成员且指定别的目录")
+rec("cwd_reassign_dispatcher_cwd_rejected", c4.get("ok") is False and c4.get("code") == "cwd-fixed", evidence=c4)
+st, c5 = dispatch("reassign", actor=M, taskId=(c1.get("task") or {}).get("id"), team="team-cwd", role="plain", note="换成员，目录跟着新成员")
+rec("cwd_reassign_follows_new_member_cwd", c5.get("ok") and (c5.get("task") or {}).get("cwd") == md_dir, evidence={"cwd": (c5.get("task") or {}).get("cwd"), "err": c5.get("error")})
+# changing a member's cwd later: dispatcher needs confirm, user (board/HTTP) does not; a resident session is reset
+plain_sid = next((m.get("sessionId") for m in (dispatch("team_status", actor=M, teamId="team-cwd")[1].get("team") or {}).get("members", []) if m["role"] == "plain"), None)
+newcwd = os.path.join(md_dir, "member-sub2"); os.makedirs(newcwd, exist_ok=True)
+members_new = [{**W, "role": "pinned", "mode": "write", "cwd": newcwd, "lifecycle": "ephemeral"}, {**W, "role": "plain", "mode": "write", "lifecycle": "resident", "cwd": newcwd, "sessionId": plain_sid}]
+st, ucw = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-cwd", {"actor": M, "members": members_new})
+rec("cwd_member_cwd_change_needs_confirm_for_dispatcher", st == 400 and ucw.get("code") == "needs-confirm", evidence=ucw)
+st, ucu = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-cwd", {"members": members_new})
+after = {m["role"]: m for m in ((ucu.get("team") or {}).get("members") or [])}
+rec("cwd_member_cwd_change_by_user_resets_resident_session", ucu.get("ok") and after.get("pinned", {}).get("cwd") == newcwd and (plain_sid is None or not after.get("plain", {}).get("sessionId")), evidence={"plain_before": plain_sid, "plain_after": after.get("plain", {}).get("sessionId")})
+c1 = c1b  # keep the cleanup below pointing at a live task
+
+# wake: completion/approval events start a turn on an idle dispatcher, coalesce while it is busy, and carry scoped state only
+wake_dir = str(WORKDIR / "proj-wake"); os.makedirs(wake_dir, exist_ok=True)
+st, fw = dispatch("create_front", cwd=str(WORKDIR / "front-wake"))
+WK = (fw.get("created") or {}).get("sessionId")
+dispatch("team_create", actor=WK, id="team-wake", name="Wake", project=wake_dir, members=[
+    {**W, "role": "quick", "lifecycle": "ephemeral", "maxConcurrent": 4, "mode": "write", "description": "快速执行 echo 类任务"}])
+dispatch("scope_add", actor=WK, teams=["team-wake"], confirm=True)
+other_ids = {t.get("id") for t in (dispatch("list", actor=M)[1].get("items") or [])}
+def wake_entries(ids):
+    return [n for n in notices()["notices"] if n.get("wake") and n.get("sessionId") == WK and any(i in n["text"] for i in ids)]
+def view_texts():
+    st, v = dispatch("session_view", sessionId=WK)
+    return v, "\n".join(str(e.get("text") or "") for e in (v.get("events") or []))
+
+st, wa = dispatch("create", actor=WK, team="team-wake", role="quick", goal="wake idle probe", prompt="echo", sourceSessionId=WK)
+wa_id = (wa.get("task") or {}).get("id")
+hit = wait_until("wake on completion", lambda: (wake_entries([wa_id]) or None), timeout=20)
+def wake_turn_ran():
+    v, txt = view_texts()
+    msgs = [e for e in (v.get("events") or []) if e.get("type") == "assistant/message" or "assistant" in str(e.get("type"))]
+    return (v, txt) if (wa_id in txt and msgs) else None
+turn = wait_until("dispatcher turn started by wake", wake_turn_ran, timeout=20)
+rec("wake_on_completion_when_idle", bool(hit) and bool(turn) and hit[0].get("coalesced") is False, evidence={"entries": [(h.get("items"), h.get("coalesced")) for h in (hit or [])], "turn": bool(turn)})
+wtxt = (hit or [{}])[0].get("text", "")
+rec("wake_state_is_scoped", bool(hit) and wa_id in wtxt and "【看板现状】" in wtxt and not any(i and i in wtxt for i in other_ids) and "team-modes" not in wtxt, evidence={"leaked": [i[-6:] for i in other_ids if i and i in wtxt][:3], "head": wtxt[:200]})
+st, wst = dispatch("status", actor=WK, taskId=wa_id)
+rec("wake_worker_memory_scoped", wa_id and not any(i and i in str(wst.get("memoryText") or "") for i in other_ids), evidence={"memory": str(wst.get("memoryText") or "")[:200]})
+alltext = "\n".join(n["text"] for n in notices()["notices"])
+rec("wake_no_spurious_tool_failed_or_started_notice", "工具失败" not in alltext and "worker 已开工" not in alltext, evidence={"toolfail": "工具失败" in alltext, "started": "worker 已开工" in alltext})
+
+# busy dispatcher: events are held, then sent as ONE coalesced wake when it is idle again
+dispatch("prompt", sessionId=WK, text="[mock-slow] 先聊一会儿，别派任务")
+time.sleep(0.8)
+st, wb1 = dispatch("create", actor=WK, team="team-wake", role="quick", goal="wake busy one", prompt="echo one", sourceSessionId=WK)
+st, wb2 = dispatch("create", actor=WK, team="team-wake", role="quick", goal="wake busy two", prompt="echo two", sourceSessionId=WK)
+b1, b2 = (wb1.get("task") or {}).get("id"), (wb2.get("task") or {}).get("id")
+time.sleep(1.2)
+held = wake_entries([b1, b2])
+rec("wake_held_while_dispatcher_busy", not held, evidence={"early_entries": len(held)})
+both = wait_until("coalesced wake", lambda: next((n for n in wake_entries([b1, b2]) if b1 in n["text"] and b2 in n["text"]), None), timeout=25)
+rec("wake_coalesced_into_one_prompt", bool(both) and both.get("items") == 2 and both.get("coalesced") is True and len(wake_entries([b1, b2])) == 1, evidence={"items": (both or {}).get("items"), "coalesced": (both or {}).get("coalesced"), "n": len(wake_entries([b1, b2]))})
 
 # completion: short summary pushed, details live in the task record
 def finished_notice():
@@ -1122,7 +1196,7 @@ chat_dir = str(WORKDIR / "chat-team"); os.makedirs(chat_dir, exist_ok=True)
 st, fcf = dispatch("create_front", cwd=str(WORKDIR / "front-chat"))
 F2 = (fcf.get("created") or {}).get("sessionId")
 dispatch("team_create", actor=F2, id="team-chat", name="Chat", project=chat_dir, members=[
-    {**W, "role": "ro", "mode": "readonly"}, {**W, "role": "fx", "mode": "write"}, {**W, "role": "wr", "mode": "write", "writeGlobs": ["**/*.md"]}], routing={"defaultRole": "fx", "rules": []})
+    {**W, "role": "ro", "mode": "readonly"}, {**W, "role": "fx", "mode": "write"}, {**W, "role": "wr", "mode": "write", "writeGlobs": ["**/*.md"]}])
 dispatch("scope_add", actor=F2, teams=["team-chat"], confirm=True)
 st, ft3 = dispatch("create", actor=F2, team="team-chat", role="ro", goal="fast cancel chat", prompt="echo", sourceSessionId=F2)
 ft3id = (ft3.get("task") or {}).get("id")
@@ -1168,7 +1242,7 @@ st, b1 = dispatch("bind", actor=I1, sessionId=I1, dispatcherId="alice")
 ident_dir = str((WORKDIR / "proj-ident").resolve()); os.makedirs(ident_dir, exist_ok=True)
 st, ident_team = dispatch("team_create", actor=I1, id="team-ident", name="Ident", project=ident_dir, members=[
     {"role": "runner", "preset": "dispatch-worker", "maxConcurrent": 1, "lifecycle": "resident"},
-], routing={"defaultRole": "runner", "rules": []})
+])
 st, sc_alice = dispatch("scope_add", actor=I1, teams=["team-ident"], confirm=True)
 st, listed_alice = dispatch("scope_list", actor=I1)
 rec("identity_bind",
@@ -1204,7 +1278,6 @@ file_body = json.dumps({
     "name": "File Source Original",
     "project": src_dir,
     "members": [{"role": "scribe", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "lifecycle": "resident"}],
-    "routing": {"defaultRole": "scribe", "rules": []},
     "enabled": True,
 }, ensure_ascii=False, indent=2)
 declared_src.write_text(file_body)
@@ -1239,7 +1312,7 @@ rec("source_mask_clears_when_file_gone",
     (not still) and (not mask_path.exists()) and "team-file-src" not in (after_rm.get("ids") or []),
     evidence={"reload": after_rm, "still": still, "mask": mask_path.exists(), "ids": [x.get("id") for x in (listed_gone.get("items") or [])]})
 
-required_prefixes = ("mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "route_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_")
+required_prefixes = ("mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

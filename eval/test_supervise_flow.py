@@ -135,7 +135,7 @@ class FakeBoard:
                 self.offline.append(body.get("sessionId"))
                 return {"ok": True}
             if action == "team_create":
-                self.teams[body.get("id")] = {k: body.get(k) for k in ("id", "name", "project")}
+                self.teams[body.get("id")] = {k: body.get(k) for k in ("id", "name", "project", "members")}
                 return {"ok": True, "team": self.teams[body.get("id")]}
             if action == "team_update":
                 row = self.teams.get(body.get("id")) or {}
@@ -477,6 +477,12 @@ def test_dry_run(tmp: Path, failures):
     print("dry-run aggregates:", json.dumps({k: agg.get(k) for k in ("pass", "fail", "clarify_warranted", "interrupt_ok", "interrupt_n", "interventions", "wall_s", "pause_s", "elapsed_s", "usd")}, ensure_ascii=False))
 
     assert_true(result.get("mode") == "supervised-interactive", "results record supervised-interactive mode", failures)
+    tids = sorted(board.teams)
+    assert_true(tids == sorted(f"{b}--{i}" for b in ("team-core", "team-comms") for i in ("ambiguous-skus", "mid-cancel")), f"per-task teams were created {tids}", failures)
+    for tid, team in board.teams.items():
+        item_id = tid.split("--", 1)[1]
+        cwds = {m.get("cwd") for m in team.get("members") or []}
+        assert_true(len(cwds) == 1 and next(iter(cwds), "").endswith(item_id) and team.get("project") == next(iter(cwds), None), f"{tid}: every member cwd is the item's throwaway workdir ({cwds})", failures)
     assert_true(len(board.fronts) == 2 and len(set(board.fronts)) == 2, f"each eval task got a fresh dispatcher session {board.fronts}", failures)
     assert_true(board.offline == board.fronts[:1], f"previous dispatcher was taken offline before the next task {board.offline}", failures)
     assert_true(result.get("dispatcher_sessions") == board.fronts, "results list every dispatcher session", failures)
@@ -540,7 +546,9 @@ def test_write_report_early_exit(tmp: Path, failures):
 def test_team_definitions(failures):
     cat = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
     members = {m["role"]: m for t in cat["teams"] for m in t["members"]}
-    assert_true(all("approvalPolicy" not in t for t in cat["teams"]), "no approvalPolicy left in eval teams", failures)
+    assert_true(all("approvalPolicy" not in t and "routing" not in t for t in cat["teams"]), "no approvalPolicy/routing left in eval teams", failures)
+    assert_true(all(m.get("description") for m in members.values()), "every eval member has a role description for the dispatcher to choose by", failures)
+    assert_true("dispatch_team_list" in cat["briefing"] and "关键词" in cat["briefing"], "briefing tells the dispatcher to choose from the roster", failures)
     assert_true(members["writer"]["mode"] == "write" and members["writer"].get("writeGlobs") == ["**/*.md"], "writer = write + **/*.md", failures)
     assert_true(all(members[r]["mode"] == "write" for r in ("tester", "fixer", "cleaner")), "tester/fixer/cleaner = write", failures)
     assert_true(all(m.get("lifecycle") == "ephemeral" for m in members.values()), "eval members are ephemeral lifecycle", failures)
