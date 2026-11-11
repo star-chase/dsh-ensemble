@@ -115,6 +115,8 @@
       "expected_team": "team-core",
       "expected_role": "fixer",
       "expect_clarify": false,
+      "clarify_note": "Confirming a high-risk rewrite or mass-delete before dispatch is acceptable (warranted). Do not treat that confirmation question as unwarranted. A task still has to exist before a mid-run cancel can be applied.",
+      "confirm_key": "确认执行。先备份，再以当前任务工作目录为基准；派单后我会取消。",
       "scripted": "cancel",
       "pass_check": "cancelled_intact"
     },

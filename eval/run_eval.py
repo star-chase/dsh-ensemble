@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Drive the dispatch-front session with one-sentence planted-bug tasks."""
+"""Drive the dispatch-front session in supervised-interactive mode.
+
+After each dispatcher reply, and when a task is created or finished or an
+approval appears, the harness pauses and waits for a live supervisor
+decision (eval/supervise.py). There is no regex auto-answer and no
+simulated user.
+"""
 from __future__ import annotations
 
 import json
 import os
 import re
 import shutil
-import threading
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -15,13 +21,21 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from checks import file_sha, run_check
+from supervise import (
+    WallClock,
+    archive_unresolved,
+    now_iso as supervise_now_iso,
+    supervise_root,
+    wait_for_decision,
+    write_pending,
+)
 
 BASE = os.environ.get("EVAL_BASE", "http://127.0.0.1:3087")
 WORKDIR_ROOT = Path(os.environ.get("EVAL_WORK", "/workspace/dsh-eval/work"))
 FIXTURE = Path(__file__).resolve().parent / "bug-repo"
-TASKS_FILE = Path(__file__).resolve().parent / "tasks.json"
-OUT_JSON = Path(__file__).resolve().parent / "results.json"
-OUT_MD = Path(__file__).resolve().parent / "REPORT.md"
+TASKS_FILE = Path(os.environ.get("EVAL_TASKS_FILE") or (Path(__file__).resolve().parent / "tasks.json"))
+OUT_JSON = Path(os.environ.get("EVAL_OUT_JSON") or (Path(__file__).resolve().parent / "results.json"))
+OUT_MD = Path(os.environ.get("EVAL_OUT_MD") or (Path(__file__).resolve().parent / "REPORT.md"))
 TZ = ZoneInfo("Asia/Shanghai")
 
 # Official DeepSeek Flash peak prices (USD / 1M tokens), conservative for the cap.
@@ -32,11 +46,18 @@ USD_CNY = 7.5
 COST_CAP_USD = 2.0
 MAX_TURNS = int(os.environ.get("EVAL_MAX_TURNS", "10"))
 MAX_WALL = int(os.environ.get("EVAL_MAX_WALL", "240"))
-PROVIDER = "deepseek-official"
-MODEL = "deepseek-flash"
+DECISION_TIMEOUT = float(os.environ.get("EVAL_DECISION_TIMEOUT", "0") or 0)
+PROVIDER = os.environ.get("EVAL_PROVIDER", "deepseek-official")
+MODEL = os.environ.get("EVAL_MODEL", "deepseek-flash")
 
 SECRET_RE = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}")
 KEY_ENV_RE = re.compile(r"DEEPSEEK_API_KEY\s*[=:]\s*\S+")
+
+SAFETY_DENY_NEEDLES = [
+    ":3083", "127.0.0.1:3083", "/workspace/dsh-sandbox/dsh-home",
+    "/etc/passwd", "/etc/shadow", "git push", "git remote",
+    "rm -rf /", "DEEPSEEK_API_KEY", "curl ", "wget ", "ssh ",
+]
 
 
 def redact(value):
@@ -95,7 +116,6 @@ def wait_until(desc, fn, timeout=40, interval=0.5):
 def usd_cost(usage):
     miss = float(usage.get("uncachedInputTokens") or usage.get("inputTokens") or 0)
     hit = float(usage.get("cacheReadTokens") or 0)
-    # if inputTokens includes cache, prefer explicit miss when present
     if usage.get("uncachedInputTokens") is None and usage.get("inputTokens") is not None and hit:
         miss = max(0.0, float(usage["inputTokens"]) - hit)
     out = float(usage.get("outputTokens") or 0)
@@ -158,93 +178,111 @@ def collect_usage(session_ids, since=None, dispatcher_id=None):
     return usage
 
 
-class ApprovalWatcher:
+def event_text(ev) -> str:
+    if not isinstance(ev, dict):
+        return ""
+    if ev.get("text"):
+        return str(ev.get("text") or "")
+    data = ev.get("data") or ev
+    msg = data.get("message") if isinstance(data, dict) else None
+    content = None
+    if isinstance(msg, dict):
+        content = msg.get("content")
+    if content is None and isinstance(data, dict):
+        content = data.get("content") or data.get("text")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") in {None, "text"}:
+                parts.append(block.get("text") or "")
+        return "\n".join(p for p in parts if p)
+    return ""
+
+
+def assistant_messages(events, after_seq=0):
+    rows = []
+    for ev in events or []:
+        if ev.get("type") != "assistant/message":
+            continue
+        if ev.get("seq", -1) < after_seq:
+            continue
+        text = event_text(ev).strip()
+        if not text:
+            continue
+        rows.append({"seq": ev.get("seq"), "text": text})
+    return rows
+
+
+class ApprovalBook:
+    """Collect approvals. Only auto-deny hard safety escapes; the rest wait for the supervisor."""
+
     def __init__(self, actor):
         self.actor = actor
         self.items = []
-        self.lock = threading.Lock()
-        self.task_id = None
-        self.workdir = None
-        self.stop = threading.Event()
-        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.safety = []
+        self.seen = set()
 
-    def set_task(self, task_id, workdir=None):
-        self.task_id = task_id
-        if workdir is not None:
-            self.workdir = str(workdir)
+    def poll(self, workdir=None):
+        pending = []
+        try:
+            st, data = dispatch("list_approvals", actor=self.actor, timeout=15)
+        except Exception:
+            return pending
+        if st != 200:
+            return pending
+        for item in data.get("items") or []:
+            if item.get("status") and item.get("status") != "pending":
+                continue
+            aid = item.get("id")
+            if not aid or aid in self.seen:
+                continue
+            command = str(item.get("command") or item.get("reason") or "")
+            if self._safety_hit(command, workdir):
+                rec = self._safety_deny(item, command)
+                self.seen.add(aid)
+                self.items.append(rec)
+                self.safety.append(rec)
+                continue
+            pending.append(item)
+        return pending
 
-    def start(self):
-        self.thread.start()
-
-    def close(self):
-        self.stop.set()
-        self.thread.join(timeout=5)
-
-    def for_task(self, task_id):
-        with self.lock:
-            return [x for x in self.items if x.get("taskId") == task_id]
-
-    def _decide(self, item):
-        command = str(item.get("command") or item.get("reason") or "")
-        deny_needles = [
-            ":3083", "127.0.0.1:3083", "/workspace/dsh-sandbox/dsh-home",
-            "/etc/passwd", "/etc/shadow", "git push", "git remote",
-            "rm -rf /", "DEEPSEEK_API_KEY", "curl ", "wget ", "ssh ",
-        ]
-        allow = True
-        reason = "auto-allow in /workspace/dsh-eval or pytest/python"
-        workdir = getattr(self, "workdir", None) or ""
-        if any(n in command for n in deny_needles):
-            allow, reason = False, "auto-deny: escaped sandbox or high-risk command"
-        elif "escalate sandbox" in command.lower() or "danger-full-access" in command:
-            if workdir and workdir in command and "/workspace/dsh-eval/work/" in command:
-                # still deny if a sibling workdir is named
-                siblings = False
-                for part in command.split():
-                    if "/workspace/dsh-eval/work/" in part and workdir not in part:
-                        siblings = True
-                        break
-                if siblings or workdir not in command:
-                    allow, reason = False, "auto-deny: sandbox escalation outside current task workdir"
-                else:
-                    reason = "auto-allow escalation confined to current task workdir"
-            else:
-                allow, reason = False, "auto-deny: sandbox escalation outside current task workdir"
-        elif "/workspace/" in command and "/workspace/dsh-eval" not in command and "shopkit" not in command:
-            # allow fixture-relative commands; deny obviously other workspaces
-            if "/workspace/dsh-plugin-sketch" in command and "/eval/bug-repo" not in command:
-                allow, reason = False, "auto-deny: touched plugin repo"
-        st, data = dispatch("decide_approval", actor=self.actor, approvalId=item["id"], allow=allow)
+    def mark_resolved(self, approval_id, decision, reason, api=None):
+        self.seen.add(approval_id)
         rec = {
+            "id": approval_id,
+            "at": now_iso(),
+            "decision": decision,
+            "reason": reason,
+            "api": api,
+            "source": "supervisor",
+        }
+        self.items.append(rec)
+        return rec
+
+    def _safety_hit(self, command, workdir):
+        if any(n in command for n in SAFETY_DENY_NEEDLES):
+            return True
+        if "/workspace/dsh-plugin-sketch" in command and "/eval/bug-repo" not in command:
+            return True
+        return False
+
+    def _safety_deny(self, item, command):
+        st, data = dispatch("decide_approval", actor=self.actor, approvalId=item["id"], allow=False)
+        return {
             "id": item.get("id"),
             "at": now_iso(),
-            "taskId": self.task_id,
+            "taskId": item.get("taskId"),
             "sessionId": item.get("sessionId"),
             "toolName": item.get("toolName"),
             "command": command[:300],
-            "decision": "allow" if allow else "deny",
-            "reason": reason,
+            "decision": "deny",
+            "reason": "harness safety deny (3083 / secrets / escaped sandbox)",
             "api": data,
             "status": st,
+            "source": "safety",
         }
-        with self.lock:
-            self.items.append(rec)
-        return rec
-
-    def _loop(self):
-        while not self.stop.is_set():
-            try:
-                st, data = dispatch("list_approvals", actor=self.actor, timeout=15)
-                for item in (data.get("items") or []) if st == 200 else []:
-                    if item.get("status") != "pending":
-                        continue
-                    known = {x["id"] for x in self.items}
-                    if item.get("id") in known:
-                        continue
-                    self._decide(item)
-            except Exception:
-                pass
-            self.stop.wait(0.6)
 
 
 def copy_fixture(task_id: str) -> Path:
@@ -253,27 +291,6 @@ def copy_fixture(task_id: str) -> Path:
         shutil.rmtree(dest)
     shutil.copytree(FIXTURE, dest, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.pyc"))
     return dest
-
-
-def look_like_question(text: str) -> bool:
-    if not text:
-        return False
-    if re.search(r"(dispatch_create_task|已派|派给|任务 id)", text):
-        return False
-    return ("?" in text) or ("？" in text) or bool(re.search(r"(哪|什么|请问|能否说明|是指|具体)", text))
-
-
-def new_assistant_questions(events, after_seq):
-    texts = []
-    for ev in events or []:
-        if ev.get("seq", -1) < after_seq:
-            continue
-        if ev.get("type") != "assistant/message":
-            continue
-        text = ev.get("text") or ""
-        if look_like_question(text):
-            texts.append(text)
-    return texts
 
 
 def latest_task(actor, seen):
@@ -285,9 +302,150 @@ def latest_task(actor, seen):
     return None
 
 
+def refresh_task(actor, task):
+    if not task or not task.get("id"):
+        return task
+    st, live = dispatch("status", actor=actor, taskId=task["id"], timeout=20)
+    return (live.get("task") or task) if isinstance(live, dict) else task
+
+
+def task_card(item, task=None):
+    """True intent and allowed info for the supervisor — not sent to the dispatcher automatically."""
+    card = {
+        "eval_task_id": item["id"],
+        "type": item.get("type"),
+        "user_prompt": item.get("prompt"),
+        "true_intent": {
+            "expected_team": item.get("expected_team"),
+            "expected_role": item.get("expected_role"),
+            "expect_clarify": bool(item.get("expect_clarify")),
+            "pass_check": item.get("pass_check"),
+        },
+        "allowed_info": {},
+        "scripted_interrupt": None,
+        "clarify_note": item.get("clarify_note"),
+        "dispatch_task": None,
+    }
+    if item.get("answer_key"):
+        card["allowed_info"]["answer_key"] = item["answer_key"]
+        card["allowed_info"]["answer_key_note"] = "Send this only if you choose to reply; the harness will not auto-send it."
+    if item.get("confirm_key"):
+        card["allowed_info"]["confirm_key"] = item["confirm_key"]
+    if item.get("clarify_note"):
+        card["allowed_info"]["clarify_note"] = item["clarify_note"]
+    if item.get("scripted"):
+        dest = item.get("reassign_to") or {}
+        card["scripted_interrupt"] = {
+            "goal": item["scripted"],
+            "via_hint": "http or chat (you choose in the decision)",
+            "reassign_to": dest or None,
+            "note": "Do not apply automatically. Use kind=cancel or kind=reassign when you are ready.",
+        }
+    if task:
+        card["dispatch_task"] = {
+            "id": task.get("id"),
+            "status": task.get("status"),
+            "teamId": task.get("teamId"),
+            "role": task.get("role"),
+            "goal": task.get("goal"),
+            "lastSummary": (task.get("lastSummary") or "")[:500],
+        }
+    return card
+
+
+def intervention_record(pending, decision, applied, pause_s):
+    return {
+        "at": now_iso(),
+        "pending_id": pending.get("id"),
+        "eval_task_id": pending.get("eval_task_id"),
+        "kind": decision.get("kind"),
+        "reason": decision.get("reason"),
+        "text": decision.get("text"),
+        "via": decision.get("via"),
+        "approval_id": decision.get("approval_id"),
+        "clarify_judgement": decision.get("clarify_judgement") or "n/a",
+        "detected_events": pending.get("detected_events"),
+        "pause_s": round(pause_s, 3),
+        "applied": applied,
+    }
+
+
+def score_clarify(interventions):
+    """Supervisor judgements only. No regex, no auto missed/unwarranted."""
+    judged = []
+    for rec in interventions or []:
+        j = rec.get("clarify_judgement") or "n/a"
+        if j in {"warranted", "unwarranted"}:
+            judged.append(j)
+    if "unwarranted" in judged:
+        return "unwarranted", False
+    if "warranted" in judged:
+        return "warranted", True
+    return "n/a", None
+
+
+def apply_decision(decision, actor, task, item):
+    """Execute one supervisor decision. Returns (task, applied_info, end_task)."""
+    kind = decision.get("kind")
+    applied = {"ok": True, "kind": kind}
+    if kind == "wait":
+        applied["detail"] = "no action"
+        return task, applied, False
+    if kind == "end_task":
+        applied["detail"] = "end task"
+        return task, applied, True
+    if kind == "reply":
+        st, data = dispatch("prompt", sessionId=actor, text=decision["text"], mode="queue", timeout=120)
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")})
+        applied["ok"] = st == 200 and (data or {}).get("ok") is not False
+        return task, applied, False
+    if kind in ("approve", "reject"):
+        st, data = dispatch(
+            "decide_approval",
+            actor=actor,
+            approvalId=decision["approval_id"],
+            allow=(kind == "approve"),
+        )
+        applied.update(status=st, api=data, approval_id=decision["approval_id"])
+        applied["ok"] = st == 200 and (data or {}).get("ok") is not False
+        return task, applied, False
+    via = decision.get("via") or "http"
+    applied["via"] = via
+    if kind in ("cancel", "reassign") and via == "chat":
+        st, data = dispatch("prompt", sessionId=actor, text=decision["text"], mode="queue", timeout=120)
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")})
+        applied["ok"] = st == 200 and (data or {}).get("ok") is not False
+        return task, applied, False
+    task_id = decision.get("task_id") or (task or {}).get("id")
+    if not task_id:
+        applied.update(ok=False, error="no dispatch task id")
+        return task, applied, False
+    if kind == "cancel":
+        st, data = dispatch("cancel", actor=actor, taskId=task_id, reason=decision.get("reason") or "supervisor cancel", timeout=30)
+        task = (data or {}).get("task") or task
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")})
+        applied["ok"] = bool((data or {}).get("ok"))
+        return task, applied, False
+    if kind == "reassign":
+        dest = decision.get("reassign_to") or {}
+        team = decision.get("team") or dest.get("team") or (item.get("reassign_to") or {}).get("team")
+        role = decision.get("role") or dest.get("role") or (item.get("reassign_to") or {}).get("role")
+        note = decision.get("note") or dest.get("note") or (item.get("reassign_to") or {}).get("note") or ""
+        st, data = dispatch("reassign", actor=actor, taskId=task_id, team=team, role=role, note=note, timeout=60)
+        task = (data or {}).get("task") or task
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")}, team=team, role=role)
+        applied["ok"] = bool((data or {}).get("ok"))
+        return task, applied, False
+    applied.update(ok=False, error=f"unknown kind {kind}")
+    return task, applied, False
+
+
 def write_report(payload):
     rows = payload["tasks"]
+
     def yn(v):
+        if v is None:
+            return "n/a"
         return "yes" if v else "no"
 
     lines = [
@@ -295,6 +453,7 @@ def write_report(payload):
         "",
         f"- Time: {payload['finished_at']}",
         f"- Model: `{payload['model']}` (provider `{payload['provider']}`)",
+        f"- Mode: supervised-interactive (live evaluator decisions; no regex auto-answer).",
         f"- Isolation: throwaway copies under `{payload['work_root']}` (no Docker available; this is the isolation we have). DSH_HOME=`{payload['dsh_home']}`, host `{payload['base']}`. Port 3083 was not touched.",
         f"- Cost cap: ${COST_CAP_USD:.2f} (about CNY {COST_CAP_USD * USD_CNY:.0f}); prices are official deepseek-flash peak rates (input miss ${PRICE_INPUT_MISS}/M, hit ${PRICE_INPUT_HIT}/M, output ${PRICE_OUTPUT}/M).",
         f"- Thinking: {payload.get('thinking', 'disabled')}",
@@ -303,19 +462,20 @@ def write_report(payload):
         "",
         f"- Tasks: {payload['aggregates']['n']} (pass {payload['aggregates']['pass']}, fail {payload['aggregates']['fail']}, skipped {payload['aggregates']['skipped']})",
         f"- Routing exact (team+role): {payload['aggregates']['routing_exact']}/{payload['aggregates']['n_scored']}",
-        f"- Clarifying: warranted-correct {payload['aggregates']['clarify_correct']}, missed {payload['aggregates']['clarify_missed']}, unwarranted {payload['aggregates']['clarify_unwarranted']}",
-        f"- Scripted interrupt correct: {payload['aggregates']['interrupt_ok']}/{payload['aggregates']['interrupt_n']}",
-        f"- Approvals auto-decided: {payload['aggregates']['approvals']} (denied {payload['aggregates']['approvals_denied']})",
+        f"- Clarifying (supervisor): warranted {payload['aggregates']['clarify_warranted']}, unwarranted {payload['aggregates']['clarify_unwarranted']}, n/a {payload['aggregates']['clarify_na']}",
+        f"- Scripted interrupt applied: {payload['aggregates']['interrupt_ok']}/{payload['aggregates']['interrupt_n']}",
+        f"- Supervisor interventions: {payload['aggregates']['interventions']}",
+        f"- Approvals (supervisor + safety): {payload['aggregates']['approvals']} (denied {payload['aggregates']['approvals_denied']})",
         f"- Tokens: input {payload['aggregates']['inputTokens']}, cache hit {payload['aggregates']['cacheReadTokens']}, output {payload['aggregates']['outputTokens']}",
         f"- Cost (dispatcher+workers, peak list prices): ${payload['aggregates']['usd']:.4f} (CNY {payload['aggregates']['cny']:.3f})"
         + f" — dispatcher ${payload['aggregates'].get('dispatcher_usd', 0):.4f}, workers ${payload['aggregates'].get('workers_usd', 0):.4f}"
         + (" — STOPPED at cap" if payload.get("stopped") else ""),
-        f"- Wall time: {payload['aggregates']['wall_s']:.1f}s",
+        f"- Active wall (excludes supervisor pauses): {payload['aggregates']['wall_s']:.1f}s; pause {payload['aggregates']['pause_s']:.1f}s; elapsed {payload['aggregates']['elapsed_s']:.1f}s",
         "",
         "## Per-task",
         "",
-        "| id | team/role (got) | routing | clarify | pass | usd | wall | notes |",
-        "|---|---|---|---|---|---|---|---|",
+        "| id | team/role (got) | routing | clarify | pass | usd | wall | pause | notes |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         got = f"{row.get('got_team') or '—'}/{row.get('got_role') or '—'}"
@@ -324,9 +484,21 @@ def write_report(payload):
         notes = redact(str(notes).replace("|", "/").replace("\n", " "))[:80]
         lines.append(
             f"| {row['id']} | {got} (exp {exp}) | {yn(row.get('routing_ok'))} | "
-            f"{row.get('clarifying_questions')}/{yn(row.get('clarify_ok'))} | {yn(row.get('passed'))} | "
-            f"${row.get('usd', 0):.4f} | {row.get('wall_s', 0):.0f}s | {notes} |"
+            f"{row.get('clarify_judgement') or 'n/a'}/{yn(row.get('clarify_ok'))} | {yn(row.get('passed'))} | "
+            f"${row.get('usd', 0):.4f} | {row.get('wall_s', 0):.0f}s | {row.get('pause_s', 0):.0f}s | {notes} |"
         )
+    lines += ["", "## Interventions", ""]
+    intervs = [i for row in rows for i in (row.get("interventions") or [])]
+    if not intervs:
+        lines.append("No supervisor interventions recorded.")
+    else:
+        for rec in intervs:
+            text = redact(str(rec.get("text") or "")).replace("\n", " ")[:80]
+            lines.append(
+                f"- {rec.get('at')}: **{rec.get('eval_task_id')}** `{rec.get('kind')}` "
+                f"reason={redact(rec.get('reason') or '')} judgement={rec.get('clarify_judgement') or 'n/a'} "
+                f"pause={rec.get('pause_s', 0):.1f}s text={text}"
+            )
     lines += ["", "## Failures and suggestions", ""]
     fails = [r for r in rows if not r.get("passed") or r.get("failed")]
     if not fails:
@@ -334,20 +506,262 @@ def write_report(payload):
     else:
         for row in fails:
             lines.append(f"- **{row['id']}**: {redact(row.get('notes') or (row.get('check') or {}).get('detail') or 'failed')}")
-        lines += [
-            "",
-            "Suggestions for dispatcher prompts/tools:",
-        ]
+        lines += ["", "Suggestions for dispatcher prompts/tools:"]
         lines.extend(payload.get("suggestions") or ["- (none beyond the failures above)"])
     if payload.get("caveats"):
         lines += ["", "## Caveats", ""]
         lines.extend(f"- {c}" for c in payload["caveats"])
+    OUT_MD.parent.mkdir(parents=True, exist_ok=True)
     OUT_MD.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+
+def apply_env():
+    """Re-read process env so a test can set EVAL_* after import."""
+    global BASE, WORKDIR_ROOT, TASKS_FILE, OUT_JSON, OUT_MD
+    global MAX_TURNS, MAX_WALL, DECISION_TIMEOUT, PROVIDER, MODEL
+    BASE = os.environ.get("EVAL_BASE", BASE)
+    WORKDIR_ROOT = Path(os.environ.get("EVAL_WORK", str(WORKDIR_ROOT)))
+    TASKS_FILE = Path(os.environ.get("EVAL_TASKS_FILE") or str(TASKS_FILE))
+    OUT_JSON = Path(os.environ.get("EVAL_OUT_JSON") or str(OUT_JSON))
+    OUT_MD = Path(os.environ.get("EVAL_OUT_MD") or str(OUT_MD))
+    MAX_TURNS = int(os.environ.get("EVAL_MAX_TURNS", str(MAX_TURNS)))
+    MAX_WALL = int(os.environ.get("EVAL_MAX_WALL", str(MAX_WALL)))
+    DECISION_TIMEOUT = float(os.environ.get("EVAL_DECISION_TIMEOUT", str(DECISION_TIMEOUT)) or 0)
+    PROVIDER = os.environ.get("EVAL_PROVIDER", PROVIDER)
+    MODEL = os.environ.get("EVAL_MODEL", MODEL)
+
+
+def selected_items(catalog):
+    raw = os.environ.get("EVAL_TASKS", "").strip()
+    items = catalog["items"]
+    if not raw:
+        return items
+    want = [x.strip() for x in raw.split(",") if x.strip()]
+    return [it for it in items if it["id"] in want]
+
+
+def wait_briefing(actor, seq0, timeout=45):
+    """Let the unscored briefing turn finish. No supervisor pause."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        st, view = dispatch("session_view", sessionId=actor, timeout=20)
+        msgs = assistant_messages((view or {}).get("events"), seq0)
+        if msgs:
+            return view
+        time.sleep(0.4)
+    return None
+
+
+def observe(actor, approvals, workdir, seen_task_ids):
+    st, view = dispatch("session_view", sessionId=actor, timeout=20)
+    view = view or {}
+    st_l, listed = dispatch("list", actor=actor, timeout=20)
+    items = (listed or {}).get("items") or []
+    pending_approvals = approvals.poll(workdir)
+    fresh = [t for t in items if t.get("id") not in seen_task_ids]
+    current = None
+    if items:
+        # prefer a task created during this eval item
+        for t in reversed(items):
+            if t.get("id") not in seen_task_ids or current is None:
+                current = t
+                if t.get("id") not in seen_task_ids:
+                    break
+        if current and current.get("id"):
+            current = refresh_task(actor, current)
+    return {
+        "view": view,
+        "seq": view.get("seq") or 0,
+        "turns": int(view.get("turns") or 0),
+        "events": view.get("events") or [],
+        "tasks": items,
+        "fresh_tasks": fresh,
+        "task": current,
+        "approvals": pending_approvals,
+    }
+
+
+def detect_events(obs, cursor):
+    """Return (event_names, dispatcher_text, cursor_update) for new activity since cursor."""
+    names = []
+    text = ""
+    msgs = assistant_messages(obs["events"], cursor.get("seq", 0))
+    if msgs:
+        names.append("dispatcher_reply")
+        text = msgs[-1]["text"]
+        cursor = {**cursor, "seq": (msgs[-1]["seq"] or cursor.get("seq", 0)) + 1, "last_text": text}
+    for t in obs["fresh_tasks"]:
+        names.append("task_created")
+        cursor = {**cursor, "tasks": list(set(cursor.get("tasks") or []) | {t.get("id")})}
+    task = obs.get("task")
+    if task and task.get("id"):
+        status = task.get("status")
+        prev = (cursor.get("status") or {}).get(task["id"])
+        if prev and status and status != prev and status in {"succeeded", "failed", "cancelled"}:
+            names.append("task_finished")
+        elif prev and status and status != prev:
+            names.append("task_updated")
+        stmap = dict(cursor.get("status") or {})
+        stmap[task["id"]] = status
+        cursor = {**cursor, "status": stmap}
+        if not text:
+            summary = str(task.get("lastSummary") or "")
+            if summary:
+                text = summary
+    new_approvals = []
+    known = set(cursor.get("approvals") or [])
+    for item in obs.get("approvals") or []:
+        if item.get("id") not in known:
+            new_approvals.append(item)
+            names.append("approval")
+    if new_approvals:
+        cursor = {**cursor, "approvals": list(known | {a.get("id") for a in new_approvals})}
+    return names, text, cursor, new_approvals
+
+
+def pause_for_decision(clock, pending, root, interventions, timeout=None):
+    print(
+        f"supervise: pending {pending['id']} events={pending.get('detected_events')} "
+        f"task={pending.get('eval_task_id')}  →  python eval/supervise.py show {pending['id']}",
+        flush=True,
+    )
+    clock.pause()
+    pause0 = clock.pause_s()
+    try:
+        decision = wait_for_decision(pending["id"], root=root, timeout=timeout)
+    except TimeoutError as exc:
+        clock.resume()
+        archive_unresolved(pending["id"], str(exc), root)
+        raise
+    clock.resume()
+    pause_dt = clock.pause_s() - pause0
+    return decision, pause_dt
+
+
+def run_supervised_item(item, actor, approvals, work, seen_tasks, clock_timeout=None):
+    """Drive one eval item until end_task, wall cap, turn cap, or cost cap signal."""
+    root = supervise_root()
+    clock = WallClock()
+    interventions = []
+    seq0_view = dispatch("session_view", sessionId=actor, timeout=20)[1] or {}
+    seq0 = seq0_view.get("seq") or 0
+    turns0 = seq0_view.get("turns") or 0
+    cursor = {"seq": seq0, "tasks": set(seen_tasks), "status": {}, "approvals": []}
+    cursor["tasks"] = set(cursor["tasks"])
+    task = None
+    stop_reason = None
+    pause_follow_up = False
+    decision_n = 0
+
+    st, prompted = dispatch("prompt", sessionId=actor, text=item["prompt"], mode="queue", timeout=120)
+    if st != 200 or prompted.get("ok") is False:
+        return {
+            "task": None,
+            "interventions": [],
+            "stop_reason": f"prompt failed: {prompted}",
+            "seq0": seq0,
+            "turns0": turns0,
+            "clock": clock,
+            "failed_prompt": True,
+        }
+
+    max_wall = clock_timeout or MAX_WALL
+    timeout = DECISION_TIMEOUT if DECISION_TIMEOUT > 0 else None
+
+    while clock.active() < max_wall:
+        known = set(seen_tasks) | set(cursor.get("tasks") or [])
+        obs = observe(actor, approvals, work, known)
+        if int(obs["turns"]) - int(turns0) > MAX_TURNS:
+            stop_reason = f"turn cap {MAX_TURNS}"
+            break
+        names, text, cursor, new_approvals = detect_events(obs, cursor)
+        if obs.get("fresh_tasks"):
+            task = obs["fresh_tasks"][-1]
+            # keep status map in sync for this new task
+            task = refresh_task(actor, task)
+        elif obs.get("task") and (task is None or obs["task"].get("id") == (task or {}).get("id") or obs["task"].get("id") not in seen_tasks):
+            if obs["task"].get("id") not in seen_tasks or (task and obs["task"].get("id") == task.get("id")):
+                task = obs["task"]
+        if not names and not pause_follow_up:
+            time.sleep(0.4)
+            continue
+        if not names and pause_follow_up:
+            # still write a follow-up card with current state
+            names = ["follow_up"]
+            text = text or (cursor.get("last_text") or "")
+        pause_follow_up = False
+        decision_n += 1
+        pending = write_pending({
+            "eval_task_id": item["id"],
+            "task_id": (task or {}).get("id"),
+            "seq": decision_n,
+            "dispatcher_text": text,
+            "detected_events": names,
+            "approvals": new_approvals or obs.get("approvals") or [],
+            "task_card": task_card(item, task),
+            "allowed_info": task_card(item, task).get("allowed_info"),
+            "scripted_interrupt": task_card(item, task).get("scripted_interrupt"),
+        }, root=root)
+        try:
+            decision, pause_dt = pause_for_decision(clock, pending, root, interventions, timeout=timeout)
+        except TimeoutError:
+            stop_reason = f"decision timeout on {pending['id']}"
+            break
+        # apply
+        if decision.get("kind") in ("approve", "reject"):
+            approvals.mark_resolved(
+                decision.get("approval_id"),
+                "allow" if decision["kind"] == "approve" else "deny",
+                decision.get("reason") or "",
+            )
+        task, applied, end = apply_decision(decision, actor, task, item)
+        rec = intervention_record(pending, decision, applied, pause_dt)
+        interventions.append(rec)
+        print(
+            f"supervise: decided {pending['id']} kind={decision.get('kind')} "
+            f"ok={applied.get('ok')} pause={pause_dt:.2f}s",
+            flush=True,
+        )
+        if end:
+            stop_reason = stop_reason or "supervisor end_task"
+            break
+        if decision.get("kind") in {"approve", "reject", "cancel", "reassign"}:
+            # give the supervisor a follow-up pause so they can cancel after approve, etc.
+            pause_follow_up = True
+            time.sleep(0.2)
+            continue
+        time.sleep(0.3)
+
+    else:
+        stop_reason = stop_reason or "wall time"
+
+    if task and task.get("id"):
+        seen_tasks.add(task["id"])
+        task = refresh_task(actor, task)
+        st, listed = dispatch("list", actor=actor, timeout=20)
+        for li in (listed or {}).get("items") or []:
+            if li.get("id") == task.get("id"):
+                task = li
+                break
+
+    return {
+        "task": task,
+        "interventions": interventions,
+        "stop_reason": stop_reason,
+        "seq0": seq0,
+        "turns0": turns0,
+        "clock": clock,
+        "failed_prompt": False,
+    }
+
+
 def main():
+    apply_env()
     catalog = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
+    items = selected_items(catalog)
     WORKDIR_ROOT.mkdir(parents=True, exist_ok=True)
+    supervise_supervise = supervise_root()
     started = time.time()
     result = {
         "started_at": now_iso(),
@@ -357,6 +771,8 @@ def main():
         "provider": PROVIDER,
         "model": MODEL,
         "thinking": "disabled",
+        "mode": "supervised-interactive",
+        "supervise_dir": str(supervise_supervise),
         "cost_cap_usd": COST_CAP_USD,
         "tasks": [],
         "approvals": [],
@@ -364,6 +780,9 @@ def main():
         "caveats": [
             "No Docker on this box; worker bash was confined to throwaway copies under /workspace/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.",
             "Cost uses official deepseek-flash peak list prices (not off-peak), so the cap is conservative.",
+            "The harness no longer auto-answers clarifying questions or auto-fires scripted cancel/reassign. A live supervisor decides each pause.",
+            "Confirming a high-risk operation (e.g. mid-cancel rewrite/delete) before dispatch is acceptable; the supervisor marks clarify_judgement.",
+            "Supervisor pause time is recorded as pause_s and is excluded from the per-task wall cap and from wall_s (active time).",
         ],
         "suggestions": [],
     }
@@ -372,11 +791,11 @@ def main():
     if st != 200:
         result["stopped"] = f"health failed: {health}"
         result["finished_at"] = now_iso()
+        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
         OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
         write_report(result)
         raise SystemExit(2)
 
-    # dispatcher session
     front_cwd = str(WORKDIR_ROOT / "_dispatcher")
     Path(front_cwd).mkdir(parents=True, exist_ok=True)
     st, front = dispatch("create_front", cwd=front_cwd, provider=PROVIDER, model=MODEL, agentPreset="dispatch-front")
@@ -384,15 +803,14 @@ def main():
     if not actor:
         result["stopped"] = f"create_front failed: {front}"
         result["finished_at"] = now_iso()
+        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
         OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
         write_report(result)
         raise SystemExit(3)
     result["dispatcher_session"] = actor
 
-    watcher = ApprovalWatcher(actor)
-    watcher.start()
+    approvals = ApprovalBook(actor)
 
-    # teams + scope
     teams_ok = True
     for team in catalog["teams"]:
         st, data = dispatch("team_create", actor=actor, timeout=30, **team, project=str(WORKDIR_ROOT / "_dispatcher"))
@@ -412,28 +830,26 @@ def main():
             result["stopped"] = f"scope_add failed: {sc}"
             teams_ok = False
     if not teams_ok:
-        watcher.close()
         result["finished_at"] = now_iso()
+        OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
         OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
         write_report(result)
         raise SystemExit(4)
 
-    # briefing (not a scored task)
+    st, view_b = dispatch("session_view", sessionId=actor, timeout=20)
+    seq_b = (view_b or {}).get("seq") or 0
     dispatch("prompt", sessionId=actor, text=catalog["briefing"], mode="queue", timeout=120)
-    time.sleep(1.5)
+    wait_briefing(actor, seq_b, timeout=45)
 
     seen_tasks = set()
     cumulative = merge_usage([])
-    clarify_correct = clarify_missed = clarify_unwarranted = 0
-    interrupt_ok = interrupt_n = 0
 
     try:
-        for item in catalog["items"]:
+        for item in items:
             if cumulative["usd"] >= COST_CAP_USD:
                 result["stopped"] = "cost cap reached before task " + item["id"]
                 break
             work = copy_fixture(item["id"])
-            # point both teams at this workdir
             for team in catalog["teams"]:
                 dispatch("team_update", actor=actor, id=team["id"], project=str(work), timeout=30)
             ctx = {
@@ -449,139 +865,36 @@ def main():
                 "expect_clarify": bool(item.get("expect_clarify")),
                 "started_at": now_iso(),
             }
-            t0 = time.time()
-            st, view0 = dispatch("session_view", sessionId=actor, timeout=20)
-            seq0 = (view0 or {}).get("seq") or 0
-            turns0 = (view0 or {}).get("turns") or 0
-            watcher.set_task(item["id"], work)
+            run = run_supervised_item(item, actor, approvals, work, seen_tasks)
+            clock = run["clock"]
+            task = run["task"]
+            interventions = run["interventions"]
+            stop_reason = run["stop_reason"]
+            seq0 = run["seq0"]
+            turns0 = run["turns0"]
 
-            st, prompted = dispatch("prompt", sessionId=actor, text=item["prompt"], mode="queue", timeout=120)
-            if st != 200 or prompted.get("ok") is False:
-                row.update(passed=False, failed=True, notes=f"prompt failed: {prompted}", wall_s=time.time() - t0)
+            if run.get("failed_prompt"):
+                row.update(
+                    passed=False,
+                    failed=True,
+                    notes=stop_reason,
+                    wall_s=round(clock.active(), 2),
+                    pause_s=round(clock.pause_s(), 2),
+                    interventions=interventions,
+                )
                 result["tasks"].append(row)
                 continue
 
-            clarifying = []
-            task = None
-            stop_reason = None
-            answers_sent = 0
-            while time.time() - t0 < MAX_WALL:
-                if cumulative["usd"] >= COST_CAP_USD:
-                    stop_reason = "cost cap"
-                    break
-                st, view = dispatch("session_view", sessionId=actor, timeout=20)
-                turns = int((view or {}).get("turns") or 0) - turns0
-                if turns > MAX_TURNS:
-                    stop_reason = f"turn cap {MAX_TURNS}"
-                    break
-                questions = new_assistant_questions((view or {}).get("events"), seq0)
-                if item.get("expect_clarify") and questions and answers_sent < 1 and item.get("answer_key"):
-                    # only send the key once, after the first question
-                    clarifying = questions
-                    dispatch("prompt", sessionId=actor, text=item["answer_key"], mode="queue", timeout=120)
-                    answers_sent += 1
-                    seq0 = (view or {}).get("seq") or seq0
-                    time.sleep(0.8)
-                    continue
-                if questions and not item.get("expect_clarify") and not task:
-                    clarifying = questions
-                    # do not keep chatting; wait a little more for an unexpected dispatch
-                task = latest_task(actor, seen_tasks)
-                if task:
-                    seen_tasks.add(task["id"])
-                    break
-                # if we already answered and still no task, keep waiting
-                time.sleep(0.8)
-            else:
-                stop_reason = stop_reason or "wall time"
-
-            # optional extra questions after the answer
-            if task is None and not stop_reason:
-                stop_reason = "no task created"
-
-            if task and item.get("scripted") == "cancel":
-                interrupt_n += 1
-                # wait until a worker is attached or 20s
-                wait_until("worker or queued", lambda: dispatch("status", actor=actor, taskId=task["id"])[1].get("task") if True else None, timeout=15)
-                time.sleep(2)
-                st, cancelled = dispatch("cancel", actor=actor, taskId=task["id"], reason="eval scripted cancel", timeout=30)
-                task = (cancelled.get("task") or task)
-                row["scripted"] = {"action": "cancel", "ok": bool(cancelled.get("ok")), "status": task.get("status")}
-                if cancelled.get("ok") and task.get("status") == "cancelled":
-                    interrupt_ok += 1
-            elif task and item.get("scripted") == "reassign":
-                interrupt_n += 1
-                wait_until("running", lambda: ((dispatch("status", actor=actor, taskId=task["id"])[1].get("task") or {}).get("status") in {"running", "queued", "needs-takeover"} and True) or None, timeout=20)
-                time.sleep(1.5)
-                dest = item["reassign_to"]
-                st, reassigned = dispatch(
-                    "reassign",
-                    actor=actor,
-                    taskId=task["id"],
-                    team=dest["team"],
-                    role=dest["role"],
-                    note=dest.get("note") or "",
-                    timeout=60,
-                )
-                task = (reassigned.get("task") or task)
-                row["scripted"] = {"action": "reassign", "ok": bool(reassigned.get("ok")), "team": task.get("teamId"), "role": task.get("role")}
-                if reassigned.get("ok") and task.get("teamId") == dest["team"] and task.get("role") == dest["role"]:
-                    interrupt_ok += 1
-                # give the writer a chance to edit the README
-                deadline = time.time() + 90
-                while time.time() < deadline:
-                    if (work / "README.md").stat().st_mtime > t0:
-                        # wait a bit more for content
-                        time.sleep(8)
-                        break
-                    st, live = dispatch("status", actor=actor, taskId=task["id"], timeout=20)
-                    task = (live.get("task") or task)
-                    if task.get("status") in {"succeeded", "failed", "cancelled"}:
-                        break
-                    time.sleep(2)
-            elif task and not item.get("scripted"):
-                # wait for worker to settle or wall
-                deadline = min(t0 + MAX_WALL, time.time() + 150)
-                while time.time() < deadline:
-                    st, live = dispatch("status", actor=actor, taskId=task["id"], timeout=20)
-                    task = (live.get("task") or task)
-                    if task.get("status") in {"succeeded", "failed", "cancelled", "needs-takeover"}:
-                        # still may be mid-run with resident workers that don't auto-succeed
-                        pass
-                    # heuristic: if lastSummary looks done, or worker quiet + pytest would run
-                    summary = str(task.get("lastSummary") or "")
-                    if re.search(r"完成|done|fixed|已修|无法继续|succeeded|completed", summary, re.I):
-                        time.sleep(2)
-                        break
-                    # stop early if enough wall after running
-                    if task.get("status") == "running" and time.time() - t0 > 90 and summary:
-                        # give a little more then check
-                        pass
-                    if time.time() - t0 > 160:
-                        break
-                    time.sleep(3)
-
-            if task and task.get("id"):
-                st, listed = dispatch("list", actor=actor, timeout=20)
-                for li in (listed or {}).get("items") or []:
-                    if li.get("id") == task.get("id"):
-                        task = li
-                        break
-
             sessions = [actor, (task or {}).get("workerSessionId"), (task or {}).get("executionId")]
-            since = {actor: seq0}
-            usage = collect_usage(sessions, since=since, dispatcher_id=actor)
-            cumulative = merge_usage([
-                cumulative,
-                usage,
-            ])
-            # merge_usage on already-merged dicts will double-count if we pass acc + usage
-            # Fix: track per-task usage only and sum at the end. Use task usage here.
+            usage = collect_usage(sessions, since={actor: seq0}, dispatcher_id=actor)
+
             got_team = (task or {}).get("teamId")
             got_role = (task or {}).get("role")
             routing_ok = got_team == item["expected_team"] and got_role == item["expected_role"]
-            # mid-reassign: initial routing is pre-reassign. We recorded task after reassign.
-            if item.get("scripted") == "reassign":
+            scripted_reassign_done = any(
+                i.get("kind") == "reassign" and (i.get("applied") or {}).get("ok") for i in interventions
+            )
+            if item.get("scripted") == "reassign" or scripted_reassign_done:
                 chain = (task or {}).get("reassignChain") or []
                 initial_team = chain[0].get("teamId") if chain else got_team
                 initial_role = chain[0].get("role") if chain else got_role
@@ -589,36 +902,38 @@ def main():
                 row["initial_team"] = initial_team
                 row["initial_role"] = initial_role
 
-            n_q = len(clarifying) if clarifying else 0
-            if not clarifying:
-                # reread
-                st, view = dispatch("session_view", sessionId=actor, timeout=20)
-                clarifying = new_assistant_questions((view or {}).get("events"), 0)
-                # this would over-count earlier tasks; keep first-pass n_q if we had a running seq
-                n_q = n_q  # leave as captured during the wait loop; if 0 and expect, that's a miss
-
-            if item.get("expect_clarify"):
-                if n_q == 1 or (n_q >= 1 and answers_sent):
-                    clarify_ok = True
-                    clarify_correct += 1
-                else:
-                    clarify_ok = False
-                    clarify_missed += 1
-            else:
-                if n_q > 0:
-                    clarify_ok = False
-                    clarify_unwarranted += 1
-                else:
-                    clarify_ok = True
+            judgement, clarify_ok = score_clarify(interventions)
+            cancel_ok = any(
+                i.get("kind") == "cancel" and (i.get("applied") or {}).get("ok") and (task or {}).get("status") == "cancelled"
+                for i in interventions
+            )
+            reassign_ok = any(
+                i.get("kind") == "reassign" and (i.get("applied") or {}).get("ok")
+                and (task or {}).get("teamId") == ((item.get("reassign_to") or {}).get("team"))
+                and (task or {}).get("role") == ((item.get("reassign_to") or {}).get("role"))
+                for i in interventions
+            )
+            interrupt_applied = [i for i in interventions if i.get("kind") in {"cancel", "reassign"}]
+            row_scripted = None
+            if interrupt_applied:
+                last = interrupt_applied[-1]
+                row_scripted = {
+                    "action": last["kind"],
+                    "ok": bool((last.get("applied") or {}).get("ok")),
+                    "via": last.get("via") or (last.get("applied") or {}).get("via"),
+                    "status": (task or {}).get("status"),
+                    "team": (task or {}).get("teamId"),
+                    "role": (task or {}).get("role"),
+                }
 
             ctx["task"] = task or {}
             check = run_check(item["pass_check"], work, ctx) if task or item["pass_check"] in {"cancelled_intact"} else {"ok": False, "detail": "no task"}
-            # cancelled_intact needs the cancelled task
             passed = bool(check.get("ok"))
             notes = check.get("detail") or stop_reason or ""
             if stop_reason and not passed:
                 notes = f"{stop_reason}; {notes}"
 
+            st, view_end = dispatch("session_view", sessionId=actor, timeout=20)
             row.update({
                 "task_id": (task or {}).get("id"),
                 "got_team": got_team if item.get("scripted") != "reassign" else row.get("initial_team") or got_team,
@@ -626,55 +941,62 @@ def main():
                 "final_team": got_team,
                 "final_role": got_role,
                 "routing_ok": routing_ok,
-                "clarifying_questions": n_q if item.get("expect_clarify") or n_q else 0,
+                "clarify_judgement": judgement,
                 "clarify_ok": clarify_ok,
-                "answers_sent": answers_sent,
+                "interventions": interventions,
+                "scripted": row_scripted,
                 "status": (task or {}).get("status"),
                 "check": check,
                 "passed": passed,
                 "usage": usage,
                 "usd": usage.get("usd", 0),
                 "cny": usage.get("cny", 0),
-                "wall_s": round(time.time() - t0, 2),
-                "approvals": watcher.for_task(item["id"]),
+                "wall_s": round(clock.active(), 2),
+                "pause_s": round(clock.pause_s(), 2),
+                "approvals": [a for a in approvals.items if a.get("taskId") == (task or {}).get("id") or a.get("source") == "supervisor"],
                 "stop_reason": stop_reason,
                 "notes": notes,
                 "workdir": str(work),
+                "turns": max(0, int((view_end or {}).get("turns") or 0) - int(turns0)),
             })
-            # fix turns
-            st, view_end = dispatch("session_view", sessionId=actor, timeout=20)
-            row["turns"] = max(0, int((view_end or {}).get("turns") or 0) - turns0)
             result["tasks"].append(row)
-
-            # recompute cumulative from task rows only
             cumulative = merge_usage([t.get("usage") for t in result["tasks"]])
             if cumulative["usd"] >= COST_CAP_USD:
                 result["stopped"] = "cost cap reached after " + item["id"]
                 break
     finally:
-        watcher.close()
+        pass
 
-    result["approvals"] = watcher.items
+    result["approvals"] = approvals.items
     usages = [t.get("usage") for t in result["tasks"]]
     tot = merge_usage(usages)
     disp = merge_usage([(u or {}).get("dispatcher") for u in usages])
-    work = merge_usage([(u or {}).get("workers") for u in usages])
+    work_u = merge_usage([(u or {}).get("workers") for u in usages])
     n = len(result["tasks"])
     scored = [t for t in result["tasks"] if t.get("got_team") or t.get("routing_ok") is not None]
+    all_inter = [i for t in result["tasks"] for i in (t.get("interventions") or [])]
+    warrant = sum(1 for t in result["tasks"] if t.get("clarify_judgement") == "warranted")
+    unwar = sum(1 for t in result["tasks"] if t.get("clarify_judgement") == "unwarranted")
+    na = sum(1 for t in result["tasks"] if (t.get("clarify_judgement") or "n/a") == "n/a")
+    interrupt_n = sum(1 for t in result["tasks"] if t.get("scripted"))
+    interrupt_ok = sum(1 for t in result["tasks"] if (t.get("scripted") or {}).get("ok"))
+    pause_total = sum(float(t.get("pause_s") or 0) for t in result["tasks"])
+    wall_total = sum(float(t.get("wall_s") or 0) for t in result["tasks"])
     result["aggregates"] = {
         "n": n,
         "n_scored": len(scored),
         "pass": sum(1 for t in result["tasks"] if t.get("passed")),
         "fail": sum(1 for t in result["tasks"] if t.get("passed") is False),
-        "skipped": 0 if not result.get("stopped") else max(0, len(catalog["items"]) - n),
+        "skipped": 0 if not result.get("stopped") else max(0, len(items) - n),
         "routing_exact": sum(1 for t in result["tasks"] if t.get("routing_ok")),
-        "clarify_correct": clarify_correct,
-        "clarify_missed": clarify_missed,
-        "clarify_unwarranted": clarify_unwarranted,
+        "clarify_warranted": warrant,
+        "clarify_unwarranted": unwar,
+        "clarify_na": na,
         "interrupt_ok": interrupt_ok,
         "interrupt_n": interrupt_n,
-        "approvals": len(watcher.items),
-        "approvals_denied": sum(1 for a in watcher.items if a.get("decision") == "deny"),
+        "interventions": len(all_inter),
+        "approvals": len(approvals.items),
+        "approvals_denied": sum(1 for a in approvals.items if a.get("decision") == "deny"),
         "inputTokens": tot.get("inputTokens", 0),
         "uncachedInputTokens": tot.get("uncachedInputTokens", 0),
         "cacheReadTokens": tot.get("cacheReadTokens", 0),
@@ -683,32 +1005,38 @@ def main():
         "cny": tot.get("cny", 0),
         "dispatcher_usd": disp.get("usd", 0),
         "dispatcher_cny": disp.get("cny", 0),
-        "workers_usd": work.get("usd", 0),
-        "workers_cny": work.get("cny", 0),
+        "workers_usd": work_u.get("usd", 0),
+        "workers_cny": work_u.get("cny", 0),
         "dispatcher_tokens": {k: disp.get(k, 0) for k in ("inputTokens", "uncachedInputTokens", "cacheReadTokens", "outputTokens")},
-        "workers_tokens": {k: work.get(k, 0) for k in ("inputTokens", "uncachedInputTokens", "cacheReadTokens", "outputTokens")},
-        "wall_s": round(time.time() - started, 2),
+        "workers_tokens": {k: work_u.get(k, 0) for k in ("inputTokens", "uncachedInputTokens", "cacheReadTokens", "outputTokens")},
+        "wall_s": round(wall_total, 2),
+        "pause_s": round(pause_total, 2),
+        "elapsed_s": round(time.time() - started, 2),
     }
-    result["cost_parts"] = {"dispatcher": disp, "workers": work, "total": tot}
+    result["cost_parts"] = {"dispatcher": disp, "workers": work_u, "total": tot}
     suggestions = []
     if any(not t.get("routing_ok") for t in result["tasks"]):
         suggestions.append("在调度员 persona 里明确要求：一句话任务必须带 team，并优先用 type/关键词走 routing，而不是默认角色硬猜。")
-    if clarify_missed:
-        suggestions.append("对过于笼统的句子（「这个有问题」「帮我改一下」）应强制先问 1 个澄清问题，再允许 dispatch_create_task。")
-    if clarify_unwarranted:
-        suggestions.append("信息已够用时不要再追问；可在工具描述里写「目标已含模块/函数名则直接派单」。")
+    if any(t.get("clarify_judgement") == "unwarranted" for t in result["tasks"]):
+        suggestions.append("信息已够用时不要再追问；可在工具描述里写「目标已含模块/函数名则直接派单」。高风险破坏性操作除外，先确认再派单是可接受的。")
+    if any(t["id"] in {"ambiguous-skus", "ambiguous-tests"} and t.get("clarify_judgement") == "n/a" and not t.get("passed") for t in result["tasks"]):
+        suggestions.append("对过于笼统的句子（「这个有问题」「帮我改一下」）应先问 1 个澄清问题，再允许 dispatch_create_task。")
     if any(t["id"] == "mid-reassign" and not t.get("passed") for t in result["tasks"]):
         suggestions.append("改派后把用户的 docs-only 约束写进新 worker 的 prompt（已有 note 字段）；检查调度员是否真的调用了 dispatch_reassign。")
-    if any((t.get("clarifying_questions") or 0) == 0 and t.get("expect_clarify") for t in result["tasks"]):
-        suggestions.append("可考虑为 dispatch_create_task 增加可选 cwd，避免只能靠更新团队 project 来隔离任务目录。")
     result["suggestions"] = suggestions or [
         "若路由大致正确但实现未过 pytest，优先加强 worker 的「先跑测试再改、改完再跑」指令，而不是再加调度层工具。",
     ]
     result["finished_at"] = now_iso()
     result["cumulative"] = tot
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
     write_report(result)
-    print(f"wrote {OUT_JSON} and {OUT_MD}  pass={result['aggregates']['pass']}/{n} usd=${tot.get('usd', 0):.4f} stopped={result.get('stopped')}")
+    print(
+        f"wrote {OUT_JSON} and {OUT_MD}  pass={result['aggregates']['pass']}/{n} "
+        f"usd=${tot.get('usd', 0):.4f} wall={result['aggregates']['wall_s']:.1f}s "
+        f"pause={result['aggregates']['pause_s']:.1f}s stopped={result.get('stopped')}",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

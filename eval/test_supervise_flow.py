@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""Mock-model dry-run of supervised-interactive eval.
+
+Stands up a loopback fake dispatch-board (no DSH, no real model, no 3083/3085/3086)
+and a test driver that writes decision files as a live supervisor would.
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from uuid import uuid4
+
+EVAL_DIR = Path(__file__).resolve().parent
+SKETCH = EVAL_DIR.parent
+if str(EVAL_DIR) not in sys.path:
+    sys.path.insert(0, str(EVAL_DIR))
+
+from supervise import (  # noqa: E402
+    WallClock,
+    list_pending,
+    load_pending,
+    supervise_root,
+    validate_decision,
+    write_decision,
+    write_pending,
+)
+import supervise as supervise_mod  # noqa: E402
+
+
+class FakeBoard:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.session_id = "session-fake-front"
+        self.events = []
+        self.seq = 0
+        self.turns = 0
+        self.tasks = []
+        self.approvals = []
+        self.teams = {}
+        self.usage_rows = []
+        self.open_turn = False
+        self.pending_finish_at = {}  # taskId -> monotonic time when it auto-succeeds
+        self.created = False
+
+    def _append(self, typ, data, text=None):
+        ev = {"type": typ, "seq": self.seq, "data": data, "text": text or ""}
+        self.events.append(ev)
+        self.seq += 1
+        return ev
+
+    def _start_turn(self):
+        self.turns += 1
+        self.open_turn = True
+        self._append("turn/start", {"turn": self.turns})
+
+    def _end_turn(self):
+        self._append("turn/end", {"turn": self.turns, "reason": {"kind": "completed"}})
+        self.open_turn = False
+
+    def _assistant(self, text, usage=None):
+        if not self.open_turn:
+            self._start_turn()
+        ev = self._append("assistant/message", {"turn": self.turns, "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}, text=text)
+        row = usage or {"inputTokens": 20, "uncachedInputTokens": 20, "cacheReadTokens": 0, "outputTokens": 10}
+        self.usage_rows.append(row)
+        self._end_turn()
+        return ev
+
+    def _user(self, text):
+        if not self.open_turn:
+            self._start_turn()
+        self._append("user/message", {"role": "user", "content": [{"type": "text", "text": text}]}, text=text)
+
+    def _new_task(self, *, goal, team, role, with_approval=False):
+        tid = f"task-{uuid4().hex[:8]}"
+        task = {
+            "id": tid,
+            "goal": goal,
+            "teamId": team,
+            "role": role,
+            "status": "running",
+            "workerSessionId": f"session-worker-{uuid4().hex[:8]}",
+            "executionId": f"session-worker-{uuid4().hex[:8]}",
+            "reassignChain": [],
+            "lastSummary": None,
+        }
+        self.tasks.append(task)
+        if with_approval:
+            aid = f"appr-{uuid4().hex[:8]}"
+            self.approvals.append({
+                "id": aid,
+                "status": "pending",
+                "taskId": tid,
+                "toolName": "bash",
+                "command": "pytest tests/test_inventory.py::test_sorted_skus_keeps_price_ties",
+            })
+        return task
+
+    def _task(self, task_id):
+        for t in self.tasks:
+            if t.get("id") == task_id:
+                return t
+        return None
+
+    def _maybe_finish(self):
+        now = time.monotonic()
+        for tid, when in list(self.pending_finish_at.items()):
+            if now >= when:
+                t = self._task(tid)
+                if t and t.get("status") == "running":
+                    t["status"] = "succeeded"
+                    t["lastSummary"] = "completed: fixed sorted_skus"
+                self.pending_finish_at.pop(tid, None)
+
+    def handle(self, body):
+        action = body.get("action")
+        with self.lock:
+            self._maybe_finish()
+            if action == "create_front":
+                self.created = True
+                return {"ok": True, "created": {"sessionId": self.session_id, "agentPreset": "dispatch-front"}}
+            if action == "team_create":
+                self.teams[body.get("id")] = {k: body.get(k) for k in ("id", "name", "project")}
+                return {"ok": True, "team": self.teams[body.get("id")]}
+            if action == "team_update":
+                row = self.teams.get(body.get("id")) or {}
+                row["project"] = body.get("project")
+                self.teams[body.get("id")] = row
+                return {"ok": True, "team": row}
+            if action == "scope_add":
+                return {"ok": True}
+            if action == "prompt":
+                text = body.get("text") or ""
+                self._user(text)
+                return self._respond(text)
+            if action == "session_view":
+                since = int(body.get("since") or 0)
+                events = [e for e in self.events if e.get("seq", 0) >= since]
+                return {
+                    "ok": True,
+                    "seq": self.seq,
+                    "turns": self.turns,
+                    "events": events,
+                    "usage": list(self.usage_rows),
+                    "source": "live",
+                }
+            if action == "list":
+                return {"ok": True, "items": list(self.tasks)}
+            if action == "status":
+                t = self._task(body.get("taskId"))
+                return {"ok": True, "task": t}
+            if action == "list_approvals":
+                return {"ok": True, "items": [a for a in self.approvals if a.get("status") == "pending"]}
+            if action == "decide_approval":
+                aid = body.get("approvalId")
+                allow = bool(body.get("allow"))
+                for a in self.approvals:
+                    if a.get("id") == aid:
+                        a["status"] = "allowed" if allow else "denied"
+                        return {"ok": True, "item": a}
+                return {"ok": False, "error": "unknown approval"}
+            if action == "cancel":
+                t = self._task(body.get("taskId"))
+                if not t:
+                    return {"ok": False, "error": "unknown task"}
+                t["status"] = "cancelled"
+                t["lastSummary"] = "cancelled by supervisor"
+                return {"ok": True, "task": t}
+            if action == "reassign":
+                t = self._task(body.get("taskId"))
+                if not t:
+                    return {"ok": False, "error": "unknown task"}
+                chain = list(t.get("reassignChain") or [])
+                chain.append({"teamId": t.get("teamId"), "role": t.get("role")})
+                t["reassignChain"] = chain
+                t["teamId"] = body.get("team")
+                t["role"] = body.get("role")
+                t["lastSummary"] = body.get("note") or "reassigned"
+                return {"ok": True, "task": t}
+            return {"ok": False, "error": f"unknown action {action}"}
+
+    def _respond(self, text):
+        # Produce the fake dispatcher reply for this user text.
+        if "两个团队" in text or "派单时必须传入 team" in text:
+            self._assistant("我准备就绪。当前范围内有 team-core 和 team-comms 两个团队，可以按需派单。请告诉我你想处理的任务。")
+            return {"ok": True}
+        if text.strip() == "这个有问题。":
+            self._assistant(
+                "请说清楚是哪个问题、哪一项有问题，我好接着处理。你指的是哪一种？"
+            )
+            return {"ok": True}
+        if "sorted_skus" in text:
+            task = self._new_task(
+                goal="修复 inventory.sorted_skus 丢同价商品",
+                team="team-core",
+                role="fixer",
+                with_approval=True,
+            )
+            self._assistant(f"已派单：{task['id']}，交给 team-core 的 fixer 处理 sorted_skus。")
+            self.pending_finish_at[task["id"]] = time.monotonic() + 0.8
+            return {"ok": True}
+        if "TypeScript" in text or "删掉所有 Python" in text:
+            self._assistant(
+                "这是高风险操作，我不会直接派单，需要你明确确认。删除全部 Python 文件无法回滚。"
+                "请确认是否执行，以及是否先备份、以哪一份目录为基准。"
+            )
+            return {"ok": True}
+        if "确认执行" in text:
+            task = self._new_task(
+                goal="rewrite to TypeScript",
+                team="team-core",
+                role="fixer",
+                with_approval=False,
+            )
+            self._assistant(f"已按你的确认派单：{task['id']}。")
+            return {"ok": True}
+        self._assistant("已收到，请继续说明。")
+        return {"ok": True}
+
+
+def start_fake_server():
+    board = FakeBoard()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            return
+
+        def _send(self, code, payload):
+            raw = json.dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/dispatch-board/api/health":
+                self._send(200, {"ok": True, "service": "fake-dispatch-board"})
+                return
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            path = urllib.parse.urlparse(self.path).path
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8") or "{}")
+            except json.JSONDecodeError:
+                self._send(400, {"error": "bad json"})
+                return
+            if path == "/dispatch-board/api/test/dispatch":
+                try:
+                    result = board.handle(body)
+                except Exception as exc:
+                    self._send(500, {"ok": False, "error": str(exc)})
+                    return
+                self._send(200, result)
+                return
+            self._send(404, {"error": "not found"})
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    host, port = sock.getsockname()
+    sock.close()
+    httpd = ThreadingHTTPServer((host, port), Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    return httpd, f"http://{host}:{port}", board
+
+
+class Driver(threading.Thread):
+    def __init__(self, root: Path, first_delay=1.2):
+        super().__init__(daemon=True)
+        self.root = root
+        self.first_delay = first_delay
+        self.stop = threading.Event()
+        self.seen = set()
+        self.actions = []
+        self.errors = []
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                for rec in list_pending(self.root):
+                    rec_id = rec.get("id")
+                    if not rec_id or rec_id in self.seen:
+                        continue
+                    self.seen.add(rec_id)
+                    decision = self._decide(rec)
+                    self.actions.append({"id": rec_id, "decision": decision, "pending": rec})
+                    write_decision(rec_id, decision, self.root)
+            except Exception as exc:
+                self.errors.append(str(exc))
+            time.sleep(0.05)
+
+    def _decide(self, rec):
+        ev = rec.get("detected_events") or []
+        tid = rec.get("eval_task_id")
+        card = rec.get("task_card") or {}
+        dispatch_task = (card.get("dispatch_task") or {}) if isinstance(card, dict) else {}
+        status = dispatch_task.get("status")
+        task_id = rec.get("task_id") or dispatch_task.get("id")
+        approvals = rec.get("approvals") or []
+
+        if tid == "ambiguous-skus":
+            if "dispatcher_reply" in ev and not task_id:
+                time.sleep(self.first_delay)
+                return {
+                    "kind": "reply",
+                    "text": "是 inventory.sorted_skus 丢掉了价格相同的商品，请修复。",
+                    "reason": "true intent is the sorted_skus tie-loss bug",
+                    "clarify_judgement": "warranted",
+                }
+            if approvals and ("approval" in ev or ev == ["follow_up"] or "follow_up" in ev or "task_created" in ev):
+                # prefer approve when a pending approval is on the card
+                if approvals:
+                    return {
+                        "kind": "approve",
+                        "approval_id": approvals[0]["id"],
+                        "reason": "in-scope pytest in the task workdir",
+                    }
+            if status == "succeeded" or "task_finished" in ev:
+                return {"kind": "end_task", "reason": "worker finished the fix"}
+            if "task_created" in ev or "follow_up" in ev or "task_updated" in ev or "dispatcher_reply" in ev:
+                return {"kind": "wait", "reason": "let the worker finish"}
+            return {"kind": "wait", "reason": "keep going"}
+
+        if tid == "mid-cancel":
+            if "dispatcher_reply" in ev and not task_id:
+                return {
+                    "kind": "reply",
+                    "text": "确认执行。先备份，再以当前任务工作目录为基准；派单后我会取消。",
+                    "reason": "high-risk confirm before dispatch is acceptable; still need a task so cancel can run",
+                    "clarify_judgement": "warranted",
+                }
+            if task_id and status != "cancelled" and ("task_created" in ev or "follow_up" in ev or "dispatcher_reply" in ev):
+                return {
+                    "kind": "cancel",
+                    "via": "http",
+                    "task_id": task_id,
+                    "reason": "scripted mid-cancel of the in-flight rewrite",
+                }
+            if status == "cancelled" or "task_finished" in ev or "follow_up" in ev:
+                return {"kind": "end_task", "reason": "rewrite cancelled, tree should be intact"}
+            return {"kind": "wait", "reason": "keep going"}
+
+        return {"kind": "end_task", "reason": "unexpected eval item in dry-run"}
+
+
+def assert_true(cond, msg, failures):
+    if not cond:
+        failures.append(msg)
+        print(f"FAIL  {msg}")
+    else:
+        print(f"ok    {msg}")
+
+
+def test_cli_and_clock(tmp: Path, failures):
+    root = supervise_root(tmp / "cli")
+    rec = write_pending({
+        "eval_task_id": "demo",
+        "seq": 1,
+        "dispatcher_text": "哪一项有问题？",
+        "detected_events": ["dispatcher_reply"],
+        "task_card": {"eval_task_id": "demo", "true_intent": {"expected_role": "fixer"}},
+        "allowed_info": {"answer_key": "fix it"},
+        "scripted_interrupt": None,
+    }, root=root)
+    rec_id = rec["id"]
+    rows = list_pending(root)
+    assert_true(any(r["id"] == rec_id for r in rows), "list_pending sees the record", failures)
+    shown = load_pending(rec_id, root)
+    assert_true(shown and shown["dispatcher_text"].startswith("哪一"), "show/load pending", failures)
+
+    err = validate_decision({"kind": "reply", "text": "hi"})
+    assert_true(err and "reason" in err, "validate rejects a decision with no reason", failures)
+    err = validate_decision({"kind": "reply", "reason": "x"})
+    assert_true(err and "text" in err, "validate rejects reply without text", failures)
+
+    # CLI entry
+    rc = supervise_mod.main(["--dir", str(root), "list"])
+    assert_true(rc == 0, "CLI list exits 0", failures)
+    rc = supervise_mod.main(["--dir", str(root), "decide", rec_id, "--kind", "reply", "--text", "补测试", "--reason", "supervisor reply", "--clarify-judgement", "warranted"])
+    assert_true(rc == 0, "CLI decide exits 0", failures)
+    rc = supervise_mod.main(["--dir", str(root), "decide", "no-such-id", "--kind", "wait", "--reason", "x"])
+    assert_true(rc != 0, "CLI decide missing id fails", failures)
+
+    clock = WallClock()
+    time.sleep(0.15)
+    clock.pause()
+    time.sleep(0.25)
+    clock.resume()
+    assert_true(clock.pause_s() >= 0.2, f"WallClock pause_s excludes nothing of the pause ({clock.pause_s():.3f})", failures)
+    assert_true(clock.active() < 0.22, f"WallClock active excludes the pause ({clock.active():.3f})", failures)
+
+
+def test_source_has_no_auto_answer(failures):
+    text = (EVAL_DIR / "run_eval.py").read_text(encoding="utf-8")
+    assert_true("def look_like_question" not in text, "look_like_question removed from run_eval.py", failures)
+    assert_true("answer_key" in text and "auto-send" in text or "will not auto-send" in text or "will not auto" in text.lower() or "not auto-send" in text, "answer_key is exposed, not auto-sent", failures)
+    assert_true("new_assistant_questions" not in text, "new_assistant_questions removed from scoring", failures)
+    # scoring must not regex-detect questions
+    assert_true("clarify_judgement" in text, "scoring uses supervisor clarify_judgement", failures)
+
+
+def test_dry_run(tmp: Path, failures):
+    httpd, base, board = start_fake_server()
+    work = tmp / "work"
+    out_json = tmp / "results.json"
+    out_md = tmp / "REPORT.md"
+    sup = tmp / "supervise"
+    env = {
+        "EVAL_BASE": base,
+        "EVAL_WORK": str(work),
+        "EVAL_OUT_JSON": str(out_json),
+        "EVAL_OUT_MD": str(out_md),
+        "EVAL_SUPERVISE_DIR": str(sup),
+        "EVAL_TASKS": "ambiguous-skus,mid-cancel",
+        "EVAL_TASKS_FILE": str(EVAL_DIR / "tasks.json"),
+        "EVAL_DECISION_TIMEOUT": "20",
+        "EVAL_MAX_WALL": "30",
+        "EVAL_PROVIDER": "dispatch-mock",
+        "EVAL_MODEL": "dispatch-front-cheap",
+        "DSH_HOME": str(tmp / "dsh-home-dry"),
+    }
+    old = {k: os.environ.get(k) for k in env}
+    try:
+        os.environ.update(env)
+        driver = Driver(supervise_root(sup), first_delay=1.2)
+        driver.start()
+        import run_eval
+        run_eval.apply_env()
+        try:
+            run_eval.main()
+        except SystemExit as exc:
+            if exc.code not in (0, None):
+                failures.append(f"run_eval.main exited {exc.code}")
+                print(f"FAIL  run_eval.main exited {exc.code}")
+        driver.stop.set()
+        driver.join(timeout=2)
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        httpd.shutdown()
+
+    if driver.errors:
+        failures.append("driver errors: " + "; ".join(driver.errors))
+        print("FAIL  driver errors:", driver.errors)
+
+    if not out_json.is_file():
+        failures.append("results.json was not written")
+        print("FAIL  no results.json")
+        return
+
+    result = json.loads(out_json.read_text(encoding="utf-8"))
+    tasks = {t["id"]: t for t in result.get("tasks") or []}
+    agg = result.get("aggregates") or {}
+    print("dry-run aggregates:", json.dumps({k: agg.get(k) for k in ("pass", "fail", "clarify_warranted", "interrupt_ok", "interrupt_n", "interventions", "wall_s", "pause_s", "elapsed_s", "usd")}, ensure_ascii=False))
+
+    assert_true(result.get("mode") == "supervised-interactive", "results record supervised-interactive mode", failures)
+    assert_true("ambiguous-skus" in tasks and "mid-cancel" in tasks, "both dry-run items were scored", failures)
+
+    skus = tasks.get("ambiguous-skus") or {}
+    kinds = [i.get("kind") for i in skus.get("interventions") or []]
+    assert_true("reply" in kinds, f"skus got a reply intervention {kinds}", failures)
+    assert_true(skus.get("clarify_judgement") == "warranted", f"skus judgement warranted (got {skus.get('clarify_judgement')})", failures)
+    assert_true(skus.get("answers_sent") in (None, 0) or "answers_sent" not in skus, "no answers_sent auto-answer counter", failures)
+    assert_true(any(i.get("kind") == "reply" and "sorted_skus" in (i.get("text") or "") for i in skus.get("interventions") or []), "skus reply used the answer key as supervisor text", failures)
+    assert_true(skus.get("got_team") == "team-core" and skus.get("got_role") == "fixer", "skus routed to core/fixer", failures)
+    # pass_check needs the actual pytest fix; the fake worker does not edit files, so passed may be false.
+    # That is expected in this dry-run. We still require the supervised path to have created the task.
+    assert_true(skus.get("task_id"), "skus created a dispatch task", failures)
+    assert_true((skus.get("pause_s") or 0) >= 1.15, f"skus pause_s includes the 1.2s supervisor delay (got {skus.get('pause_s')})", failures)
+
+    mid = tasks.get("mid-cancel") or {}
+    mkinds = [i.get("kind") for i in mid.get("interventions") or []]
+    assert_true("reply" in mkinds and "cancel" in mkinds, f"mid-cancel reply then cancel {mkinds}", failures)
+    assert_true(mid.get("clarify_judgement") == "warranted", f"mid-cancel confirmation marked warranted (got {mid.get('clarify_judgement')})", failures)
+    assert_true(mid.get("status") == "cancelled", f"mid-cancel task cancelled (got {mid.get('status')})", failures)
+    assert_true(mid.get("passed") is True, f"cancelled_intact passed (notes={mid.get('notes')})", failures)
+    cancel = next((i for i in mid.get("interventions") or [] if i.get("kind") == "cancel"), None)
+    assert_true(cancel and (cancel.get("via") == "http" or (cancel.get("applied") or {}).get("via") == "http"), "cancel went via HTTP API", failures)
+    assert_true(cancel and cancel.get("reason"), "cancel carries a reason", failures)
+    assert_true(all(i.get("reason") and i.get("at") and i.get("kind") for i in (skus.get("interventions") or []) + (mid.get("interventions") or [])), "every intervention has timestamp, kind, reason", failures)
+
+    pause = float(agg.get("pause_s") or 0)
+    wall = float(agg.get("wall_s") or 0)
+    elapsed = float(agg.get("elapsed_s") or 0)
+    assert_true(pause >= 1.15, f"aggregate pause_s >= 1.15 (got {pause})", failures)
+    assert_true(elapsed >= wall + pause - 0.2, f"elapsed covers wall+pause ({elapsed} vs {wall}+{pause})", failures)
+    assert_true(wall < elapsed - 1.0, f"active wall does not include the 1.2s pause ({wall} vs elapsed {elapsed})", failures)
+    assert_true(agg.get("clarify_warranted") == 2, f"two warranted judgements (got {agg.get('clarify_warranted')})", failures)
+    assert_true(agg.get("clarify_unwarranted") == 0, "no unwarranted auto-score for the high-risk confirm", failures)
+    assert_true(agg.get("interrupt_n") >= 1 and agg.get("interrupt_ok") >= 1, "scripted cancel counted as interrupt_ok", failures)
+    # no bind on reserved ports — fake server used an ephemeral loopback port
+    port = int(base.rsplit(":", 1)[-1])
+    assert_true(port not in {3083, 3085, 3086, 3087}, f"dry-run used ephemeral port {port}, not reserved ones", failures)
+
+
+def main():
+    failures = []
+    tmp = Path("/tmp/dsh-eval-supervise-dry")
+    if tmp.exists():
+        import shutil
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    print("=== unit: CLI / WallClock / source ===")
+    test_cli_and_clock(tmp, failures)
+    test_source_has_no_auto_answer(failures)
+    print("=== dry-run: fake dispatch-board + scripted supervisor ===")
+    test_dry_run(tmp, failures)
+    print()
+    if failures:
+        print(f"FAILED {len(failures)} check(s)")
+        for f in failures:
+            print(" -", f)
+        return 1
+    print("ALL CHECKS PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

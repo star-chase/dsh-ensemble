@@ -7,3 +7,9 @@ __pycache__/
 *.pem
 dsh-home*/
 /workspace/
+
+# Supervised-eval runtime queue (decisions are local, not committed)
+eval/supervise/run/
+eval/supervise/pending/
+eval/supervise/decisions/
+eval/supervise/archive/
