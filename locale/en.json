@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Dispatch Board",
+    "description": "Session wall, approval queue, and usage (isolation-loadable sketch)."
+  },
+  "panel": "Dispatch Board"
+}

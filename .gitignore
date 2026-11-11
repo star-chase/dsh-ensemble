@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.credentials.yaml
+*.pem
+dsh-home*/
+/workspace/

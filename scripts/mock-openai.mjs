@@ -1,0 +1,298 @@
+#!/usr/bin/env node
+/**
+ * Loopback OpenAI-compatible mock for dispatch-agent e2e tests.
+ * No paid / real model calls. Scripted tool use only.
+ *
+ * - dispatch-front-cheap + user "修复 X 的 bug" → dispatch_create_task
+ * - dispatch-front-cheap + 插话 / 改派 / 取消 / 审批 → corresponding tools
+ * - dispatch-worker-strong → one harmless bash call, then a short done message
+ */
+import { createServer } from 'node:http'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+const HOST = process.env.MOCK_HOST || '127.0.0.1'
+const PORT = Number(process.env.MOCK_PORT || 3086)
+const LOG = process.env.MOCK_LOG || ''
+
+function log(line) {
+  const row = `[${new Date().toISOString()}] ${line}`
+  console.log(row)
+  if (LOG) {
+    try {
+      mkdirSync(dirname(LOG), { recursive: true })
+      appendFileSync(LOG, row + '\n')
+    } catch { /* ignore */ }
+  }
+}
+
+function send(res, status, body, headers = {}) {
+  const data = typeof body === 'string' ? body : JSON.stringify(body)
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers })
+  res.end(data)
+}
+
+function completion({ model, message, finish }) {
+  return {
+    id: `chatcmpl-mock-${Date.now()}`,
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [{
+      index: 0,
+      message,
+      finish_reason: finish,
+    }],
+    usage: { prompt_tokens: 8, completion_tokens: 8, total_tokens: 16 },
+  }
+}
+
+function textReply(model, text) {
+  return completion({
+    model,
+    message: { role: 'assistant', content: text },
+    finish: 'stop',
+  })
+}
+
+function toolReply(model, name, args, id = `call_${name}`) {
+  return completion({
+    model,
+    message: {
+      role: 'assistant',
+      content: null,
+      tool_calls: [{
+        id,
+        type: 'function',
+        function: { name, arguments: JSON.stringify(args) },
+      }],
+    },
+    finish: 'tool_calls',
+  })
+}
+
+function messagesOf(body) {
+  return Array.isArray(body?.messages) ? body.messages : []
+}
+
+function isNoiseUser(text) {
+  const t = String(text || '').trim()
+  return (
+    t.startsWith('Current runtime context') ||
+    t.startsWith('Generate the session title') ||
+    t.startsWith('You are repeating the exact same tool call') ||
+    /Create a concise title for an AI/.test(t)
+  )
+}
+
+function lastUserText(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i]
+    if (m?.role === 'user') {
+      const t = textOf(m)
+      if (!isNoiseUser(t)) return t
+    }
+  }
+  return ''
+}
+
+function isTitleRequest(messages) {
+  const sys = messages.filter((m) => m.role === 'system').map((m) => textOf(m)).join('\n')
+  return /Create a concise title/.test(sys)
+}
+
+function textOf(m) {
+  if (!m) return ''
+  if (typeof m.content === 'string') return m.content
+  if (Array.isArray(m.content)) {
+    return m.content.map((p) => (typeof p === 'string' ? p : p?.text || p?.content || '')).join('\n')
+  }
+  return String(m.content || '')
+}
+
+function toolNames(body) {
+  const tools = body?.tools || []
+  const names = []
+  for (const t of tools) {
+    const n = t?.function?.name || t?.name
+    if (n) names.push(n)
+  }
+  if (Array.isArray(body?.functions)) {
+    for (const f of body.functions) if (f?.name) names.push(f.name)
+  }
+  return names
+}
+
+function hasToolResult(messages, name) {
+  return messages.some((m) => {
+    if (m.role === 'tool' || m.role === 'function') {
+      if (!name) return true
+      const blob = `${m.name || ''} ${m.tool_name || ''} ${textOf(m)}`
+      return blob.includes(name)
+    }
+    return false
+  })
+}
+
+function taskIdFromMessages(messages) {
+  const blob = messages.map((m) => textOf(m)).join('\n')
+  const m = blob.match(/task-[0-9a-f-]{8,}/i)
+  return m ? m[0] : null
+}
+
+function approvalIdFromMessages(messages) {
+  const blob = messages.map((m) => textOf(m)).join('\n')
+  const m = blob.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  return m ? m[0] : null
+}
+
+function bugGoal(text) {
+  const m = text.match(/修复\s*(.+?)\s*的\s*bug/)
+  return m ? `修复 ${m[1]} 的 bug` : text.slice(0, 80)
+}
+
+function decide(body) {
+  const model = body?.model || 'dispatch-front-cheap'
+  const messages = messagesOf(body)
+  if (isTitleRequest(messages)) {
+    const blob = messages.map((m) => textOf(m)).join('\n')
+    const m = blob.match(/"text"\s*:\s*"([^"]+)"/)
+    const title = (m ? m[1] : '调度任务').slice(0, 40)
+    return textReply(model, title)
+  }
+  const user = lastUserText(messages)
+  const names = toolNames(body)
+  const isWorker = /worker/i.test(model) || names.includes('bash') && !names.some((n) => n.startsWith('dispatch_'))
+
+  if (isWorker) {
+    const risky = /dsh-risk|审批|高风险/.test(user)
+    const alreadyRisk = hasToolResult(messages) && /dsh-risk-hold-worker/.test(JSON.stringify(messages))
+    if (risky && alreadyRisk) {
+      return textReply(model, '风险命令已执行。')
+    }
+    if (!risky && (messages.length > 24 || hasToolResult(messages))) {
+      return textReply(model, '已完成一次无害检查（echo），任务这一步结束。')
+    }
+    const command = risky
+      ? 'echo dsh-risk-hold-worker'
+      : 'echo dsh-worker-ok'
+    return toolReply(model, 'bash', {
+      command,
+      description: risky ? 'Risk-tagged harmless echo for approval test' : 'Harmless echo to mark worker progress',
+    }, risky ? 'call_bash_risk' : 'call_bash_1')
+  }
+
+  // Dispatcher
+  if (user.includes('[dispatch-milestone]')) {
+    return textReply(model, '已收到节点汇报。')
+  }
+  // After a tool result for the *current* intent, just acknowledge. Do not
+  // block a later 插话/改派/取消 just because create_task already ran.
+
+  const can = (n) => names.length === 0 || names.includes(n)
+
+  if (/取消/.test(user) && can('dispatch_cancel')) {
+    const taskId = taskIdFromMessages(messages)
+    if (taskId) return toolReply(model, 'dispatch_cancel', { taskId, reason: '用户要求取消' })
+  }
+  if (/改派/.test(user) && can('dispatch_reassign')) {
+    const taskId = taskIdFromMessages(messages)
+    if (taskId) return toolReply(model, 'dispatch_reassign', { taskId, note: '用户要求改派' })
+  }
+  if (/插话/.test(user) && can('dispatch_send_note')) {
+    const taskId = taskIdFromMessages(messages)
+    if (taskId) return toolReply(model, 'dispatch_send_note', { taskId, note: '先补一个测试再继续。' })
+  }
+  if (/批准|审批/.test(user)) {
+    if (/列出|查看|有哪些/.test(user) && can('dispatch_list_approvals') && !hasToolResult(messages, 'dispatch_list_approvals')) {
+      return toolReply(model, 'dispatch_list_approvals', {})
+    }
+    const approvalId = approvalIdFromMessages(messages)
+    if (approvalId && can('dispatch_decide_approval')) {
+      return toolReply(model, 'dispatch_decide_approval', { approvalId, allow: !/拒绝/.test(user) })
+    }
+  }
+  if (/偏好|记住/.test(user) && can('dispatch_remember_preference')) {
+    return toolReply(model, 'dispatch_remember_preference', { key: 'language', value: 'zh', note: 'e2e' })
+  }
+  if (/修复.+bug/.test(user) && can('dispatch_create_task')) {
+    const goal = bugGoal(user)
+    return toolReply(model, 'dispatch_create_task', {
+      goal,
+      prompt: `${goal}。先做无害检查（例如 echo），不要破坏环境。`,
+    })
+  }
+  return textReply(model, '需要更明确的任务目标，请用一句话说明要做什么。')
+}
+
+function writeStream(res, payload) {
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+  })
+  const msg = payload.choices[0].message
+  const base = { id: payload.id, object: 'chat.completion.chunk', created: payload.created, model: payload.model }
+  if (msg.tool_calls) {
+    const deltaCalls = msg.tool_calls.map((c, index) => ({
+      index,
+      id: c.id,
+      type: c.type,
+      function: { name: c.function.name, arguments: c.function.arguments },
+    }))
+    res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: null, tool_calls: deltaCalls }, finish_reason: null }] })}\n\n`)
+    res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })}\n\n`)
+  } else {
+    res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: msg.content || '' }, finish_reason: null }] })}\n\n`)
+    res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`)
+  }
+  res.write('data: [DONE]\n\n')
+  res.end()
+}
+
+async function readJson(req) {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const raw = Buffer.concat(chunks).toString('utf8').trim()
+  return raw ? JSON.parse(raw) : {}
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url || '/', `http://${HOST}:${PORT}`)
+  if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/v1/health')) {
+    send(res, 200, { ok: true, mock: true })
+    return
+  }
+  if (req.method === 'GET' && (url.pathname === '/v1/models' || url.pathname === '/models')) {
+    send(res, 200, {
+      object: 'list',
+      data: [
+        { id: 'dispatch-front-cheap', object: 'model', owned_by: 'dispatch-mock' },
+        { id: 'dispatch-worker-strong', object: 'model', owned_by: 'dispatch-mock' },
+      ],
+    })
+    return
+  }
+  if (req.method === 'POST' && /chat\/completions$/.test(url.pathname)) {
+    try {
+      const body = await readJson(req)
+      const msgs = Array.isArray(body.messages) ? body.messages : []
+      log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
+      const payload = decide(body)
+      const call = payload.choices[0].message.tool_calls?.[0]?.function?.name
+      log(`  -> ${call || payload.choices[0].message.content}`)
+      if (body.stream) writeStream(res, payload)
+      else send(res, 200, payload)
+    } catch (error) {
+      log(`error ${error}`)
+      send(res, 500, { error: { message: String(error) } })
+    }
+    return
+  }
+  send(res, 404, { error: { message: `no ${req.method} ${url.pathname}` } })
+})
+
+server.listen(PORT, HOST, () => {
+  log(`mock openai listening on http://${HOST}:${PORT}`)
+  if (process.env.MOCK_PID_FILE) writeFileSync(process.env.MOCK_PID_FILE, String(process.pid))
+})

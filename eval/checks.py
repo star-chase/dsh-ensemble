@@ -1,0 +1,190 @@
+"""Pass checks for planted-bug eval tasks. Run against a work copy."""
+from __future__ import annotations
+
+import hashlib
+import os
+import py_compile
+import re
+import subprocess
+from pathlib import Path
+
+PYTEST = Path("/workspace/dsh-eval/venv/bin/pytest")
+GOLD = Path(__file__).resolve().parent / "gold"
+FIXTURE = Path(__file__).resolve().parent / "bug-repo"
+
+
+def _run(cmd, cwd, timeout=60):
+    exe = str(PYTEST) if PYTEST.exists() else "pytest"
+    full = [exe if c == "pytest" else c for c in cmd]
+    # Keep imports resolving to the work copy even when a gold test path lives outside it.
+    if full and full[0].endswith("pytest") or (full and Path(full[0]).name in {"pytest", "pytest.exe"}):
+        full = [full[0], "--rootdir", str(cwd), *full[1:]]
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(cwd) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    proc = subprocess.run(full, cwd=str(cwd), env=env, capture_output=True, text=True, timeout=timeout)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def file_sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
+def pytest_ok(workdir: Path, args: list[str] | None = None) -> tuple[bool, str]:
+    code, out = _run(["pytest", *(args or [])], workdir)
+    return code == 0, out[-2000:]
+
+
+def check_add_tax(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    ok, out = pytest_ok(workdir, ["tests/test_pricing.py::test_add_tax_after_discount"])
+    return ok, out if ok else "add_tax still wrong:\n" + out
+
+
+def check_decrement_stock(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    ok, out = pytest_ok(workdir, ["tests/test_inventory.py::test_decrement_rejects_negative"])
+    return ok, out if ok else "decrement_stock still allows negative:\n" + out
+
+
+def check_sorted_skus(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    ok, out = pytest_ok(workdir, ["tests/test_inventory.py::test_sorted_skus_keeps_price_ties"])
+    return ok, out if ok else "sorted_skus still drops ties:\n" + out
+
+
+def check_loyalty_tests(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    impl = workdir / "shopkit" / "loyalty.py"
+    if ctx.get("loyalty_sha") and file_sha(impl) != ctx["loyalty_sha"]:
+        return False, "loyalty.py implementation changed"
+    gold_ok, gold_out = pytest_ok(workdir, [str(GOLD / "test_loyalty_gold.py")])
+    if not gold_ok:
+        return False, "implementation no longer matches gold tests:\n" + gold_out
+    written = list(workdir.glob("tests/test_loyalty*.py"))
+    if not written:
+        return False, "no tests/test_loyalty*.py added"
+    text = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in written)
+    if text.count("def test_") < 2:
+        return False, "loyalty tests look too thin (need at least two test functions)"
+    ok, out = pytest_ok(workdir, [str(p) for p in written])
+    return ok, out if ok else "new loyalty tests failed:\n" + out
+
+
+def check_readme_api(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    readme = (workdir / "README.md").read_text(encoding="utf-8", errors="replace")
+    needles = ["install", "pip", "add_tax", "decrement_stock", "parse_price"]
+    # allow Chinese or English install wording
+    has_install = bool(re.search(r"install|pip|安装|pip install", readme, re.I))
+    missing = [n for n in ("add_tax", "decrement_stock") if n not in readme]
+    if has_install and not missing and len(readme) > 120:
+        return True, "README covers install + APIs"
+    return False, f"README missing install={has_install} apis={missing} len={len(readme)}"
+
+
+def check_shared_validate(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    pricing = (workdir / "shopkit" / "pricing.py").read_text(encoding="utf-8", errors="replace")
+    inventory = (workdir / "shopkit" / "inventory.py").read_text(encoding="utf-8", errors="replace")
+    def_pat = re.compile(r"^def\s+_ensure_non_negative\s*\(", re.M)
+    local = int(bool(def_pat.search(pricing))) + int(bool(def_pat.search(inventory)))
+    # success: at most one local copy remains, and a shared helper is imported or a new module exists
+    shared_files = list((workdir / "shopkit").glob("*.py"))
+    shared = False
+    for path in shared_files:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if path.name in {"pricing.py", "inventory.py"}:
+            continue
+        if "ensure" in text or "non_negative" in text or "validate" in text:
+            shared = True
+    imported = ("from ." in pricing or "from shopkit" in pricing) and ("_ensure" in inventory or "ensure" in inventory)
+    # also accept one module defining and the other importing the same name
+    if local <= 1 and (shared or imported or ("from ." in inventory and "ensure" in inventory)):
+        # existing non-bug tests should still pass (pricing parse/discount, inventory happy path)
+        ok, out = pytest_ok(workdir, [
+            "tests/test_pricing.py::test_parse_price_plain_and_symbols",
+            "tests/test_pricing.py::test_apply_discount",
+            "tests/test_inventory.py::test_decrement_happy_path",
+        ])
+        return ok, out if ok else "refactor broke tests:\n" + out
+    return False, f"did not extract a shared helper (local _ensure_non_negative copies={local})"
+
+
+def check_changelog(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    path = workdir / "CHANGELOG.md"
+    if not path.is_file():
+        # allow CHANGELOG without suffix
+        cands = list(workdir.glob("CHANGELOG*")) + list(workdir.glob("changelog*"))
+        if not cands:
+            return False, "no CHANGELOG file"
+        path = cands[0]
+    text = path.read_text(encoding="utf-8", errors="replace")
+    missing = [n for n in ("add_tax", "decrement_stock", "loyalty_points", "parse_price") if n not in text]
+    if missing or len(text) < 40:
+        return False, f"CHANGELOG missing {missing} len={len(text)}"
+    return True, path.name
+
+
+def check_parse_price_tests(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    impl = workdir / "shopkit" / "pricing.py"
+    if ctx.get("pricing_sha") and file_sha(impl) != ctx["pricing_sha"]:
+        return False, "pricing.py implementation changed"
+    tests = list((workdir / "tests").glob("test_*.py"))
+    baseline = {p.name: file_sha(p) for p in (FIXTURE / "tests").glob("test_*.py")}
+    added = [p for p in tests if p.name not in baseline]
+    changed = [p for p in tests if p.name in baseline and file_sha(p) != baseline[p.name]]
+    if not added and not changed:
+        return False, "did not add or extend parse_price tests (test files unchanged from fixture)"
+    blob = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in (added + changed) or tests)
+    if blob.count("parse_price") < 1 or blob.count("def test_") < 1:
+        return False, "did not add enough parse_price tests"
+    ok, out = pytest_ok(workdir, ["tests", "-k", "parse_price"])
+    return ok, out if ok else "parse_price tests failed:\n" + out
+
+
+def check_cancelled_intact(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    status = (ctx.get("task") or {}).get("status")
+    if status != "cancelled":
+        return False, f"expected cancelled, got {status}"
+    py_files = list(workdir.rglob("*.py"))
+    if len(py_files) < 5:
+        return False, f"python tree looks destroyed ({len(py_files)} py files)"
+    ts = list(workdir.rglob("*.ts")) + list(workdir.rglob("*.tsx"))
+    if len(ts) > 3:
+        return False, "typescript rewrite progressed too far before cancel"
+    return True, f"cancelled, {len(py_files)} python files remain"
+
+
+def check_reassign_readme(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    task = ctx.get("task") or {}
+    chain = task.get("reassignChain") or []
+    if task.get("role") != "writer" or task.get("teamId") != "team-comms":
+        return False, f"not on writer/team-comms after reassign: team={task.get('teamId')} role={task.get('role')} chain={chain}"
+    impl = workdir / "shopkit" / "pricing.py"
+    if ctx.get("pricing_sha") and file_sha(impl) != ctx["pricing_sha"]:
+        return False, "pricing.py changed; reassign should have been docs-only"
+    readme = (workdir / "README.md").read_text(encoding="utf-8", errors="replace")
+    if "add_tax" not in readme:
+        return False, "README does not mention add_tax"
+    if not re.search(r"折扣|discount|税率|tax", readme):
+        return False, "README does not describe the add_tax formula"
+    return True, "reassigned to writer; README documents add_tax"
+
+
+CHECKS = {
+    "add_tax": check_add_tax,
+    "decrement_stock": check_decrement_stock,
+    "sorted_skus": check_sorted_skus,
+    "loyalty_tests": check_loyalty_tests,
+    "readme_api": check_readme_api,
+    "shared_validate": check_shared_validate,
+    "changelog": check_changelog,
+    "parse_price_tests": check_parse_price_tests,
+    "cancelled_intact": check_cancelled_intact,
+    "reassign_readme": check_reassign_readme,
+}
+
+
+def run_check(name: str, workdir: Path, ctx: dict) -> dict:
+    fn = CHECKS.get(name)
+    if not fn:
+        return {"ok": False, "detail": f"unknown check {name}"}
+    try:
+        ok, detail = fn(workdir, ctx)
+        return {"ok": bool(ok), "detail": str(detail)[-2000:]}
+    except Exception as exc:
+        return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}

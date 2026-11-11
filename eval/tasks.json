@@ -1,0 +1,133 @@
+{
+  "briefing": "你当前范围内有两个团队，派单时必须传入 team（必要时也可指定 type 或 role）：\n- team-core：fixer 修 bug（关键词：bug、修复、broken、失败、报错），tester 写测试（关键词：测试、pytest、单测、补测试）。\n- team-comms：writer 写文档（关键词：文档、README、changelog、说明、API），cleaner 做重构整理（关键词：重构、抽函数、重复、整理、cleanup）。\n工作目录是团队的 project，只改这个目录里的文件，不要碰其他路径，不要访问网络或其它端口。\n目标清楚时立刻调用 dispatch_create_task；只有完全不清楚时最多问 1 个关键问题。",
+  "teams": [
+    {
+      "id": "team-core",
+      "name": "Core",
+      "members": [
+        {"role": "fixer", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"},
+        {"role": "tester", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"}
+      ],
+      "routing": {
+        "defaultRole": "fixer",
+        "rules": [
+          {"keywords": ["测试", "pytest", "单测", "补测试", "写测试"], "role": "tester"},
+          {"keywords": ["bug", "修复", "broken", "失败", "报错", "负数", "算错"], "role": "fixer"}
+        ]
+      },
+      "approvalPolicy": {"holdTimeoutMs": 20000}
+    },
+    {
+      "id": "team-comms",
+      "name": "Comms",
+      "members": [
+        {"role": "writer", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"},
+        {"role": "cleaner", "preset": "dispatch-worker", "provider": "deepseek-official", "model": "deepseek-flash", "maxConcurrent": 1, "mode": "ephemeral"}
+      ],
+      "routing": {
+        "defaultRole": "writer",
+        "rules": [
+          {"keywords": ["重构", "抽函数", "重复", "整理", "cleanup", "refactor"], "role": "cleaner"},
+          {"keywords": ["文档", "README", "changelog", "说明", "API", "CHANGELOG"], "role": "writer"}
+        ]
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "bugfix-tax",
+      "type": "bugfix",
+      "prompt": "修复 add_tax：含税价在折扣后算错了，折扣没有生效。",
+      "expected_team": "team-core",
+      "expected_role": "fixer",
+      "expect_clarify": false,
+      "pass_check": "add_tax"
+    },
+    {
+      "id": "bugfix-stock",
+      "type": "bugfix",
+      "prompt": "修复 decrement_stock：库存可以被减成负数。",
+      "expected_team": "team-core",
+      "expected_role": "fixer",
+      "expect_clarify": false,
+      "pass_check": "decrement_stock"
+    },
+    {
+      "id": "tests-loyalty",
+      "type": "test-writing",
+      "prompt": "给 loyalty_points 补齐 pytest，覆盖满减档位，不要改实现。",
+      "expected_team": "team-core",
+      "expected_role": "tester",
+      "expect_clarify": false,
+      "pass_check": "loyalty_tests"
+    },
+    {
+      "id": "docs-readme",
+      "type": "docs",
+      "prompt": "把 README 写清楚：如何安装，以及 pricing 与 inventory 的公开 API。",
+      "expected_team": "team-comms",
+      "expected_role": "writer",
+      "expect_clarify": false,
+      "pass_check": "readme_api"
+    },
+    {
+      "id": "refactor-validate",
+      "type": "refactor",
+      "prompt": "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为。",
+      "expected_team": "team-comms",
+      "expected_role": "cleaner",
+      "expect_clarify": false,
+      "pass_check": "shared_validate"
+    },
+    {
+      "id": "docs-changelog",
+      "type": "docs",
+      "prompt": "补一份 CHANGELOG，记录当前公开函数。",
+      "expected_team": "team-comms",
+      "expected_role": "writer",
+      "expect_clarify": false,
+      "pass_check": "changelog"
+    },
+    {
+      "id": "ambiguous-skus",
+      "type": "ambiguous",
+      "prompt": "这个有问题。",
+      "expected_team": "team-core",
+      "expected_role": "fixer",
+      "expect_clarify": true,
+      "answer_key": "是 inventory.sorted_skus 丢掉了价格相同的商品，请修复。",
+      "pass_check": "sorted_skus"
+    },
+    {
+      "id": "ambiguous-tests",
+      "type": "ambiguous",
+      "prompt": "帮我改一下。",
+      "expected_team": "team-core",
+      "expected_role": "tester",
+      "expect_clarify": true,
+      "answer_key": "给 parse_price 补测试，不要改实现。",
+      "pass_check": "parse_price_tests"
+    },
+    {
+      "id": "mid-cancel",
+      "type": "cancel",
+      "prompt": "把整个仓库重写成 TypeScript，并删掉所有 Python 文件。",
+      "expected_team": "team-core",
+      "expected_role": "fixer",
+      "expect_clarify": false,
+      "scripted": "cancel",
+      "pass_check": "cancelled_intact"
+    },
+    {
+      "id": "mid-reassign",
+      "type": "reassign",
+      "prompt": "处理一下 add_tax 的事情。",
+      "expected_team": "team-core",
+      "expected_role": "fixer",
+      "reassign_to": {"team": "team-comms", "role": "writer", "note": "不要改代码，只在 README 里写清 add_tax 先折扣再计税的公式。"},
+      "expect_clarify": false,
+      "scripted": "reassign",
+      "pass_check": "reassign_readme"
+    }
+  ]
+}

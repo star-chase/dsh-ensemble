@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "调度看板",
+    "description": "调度员 agent 的任务列表与审批队列。"
+  },
+  "panel": "调度看板"
+}

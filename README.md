@@ -1,0 +1,330 @@
+# dsh-dispatch-board
+
+给 **DeepSeek Harness (DSH) 0.2.1-rc.3** 的插件草图。产品主体是 **调度员 agent**（一句话派活、关键节点汇报、插话/改派/取消、高风险审批）；看板只是同一个任务表与审批队列的最小面板，不做拖拽。不依赖 dsh-superagent。
+
+## 隔离环境启动
+
+本环境 **没有 Docker**，退化为专用目录 + 独立 `DSH_HOME`，不配置任何真实模型 API key，服务只绑 `127.0.0.1`。
+
+```sh
+# 需要 Node 22.19+ 或 24，以及 PATH 上的 pnpm
+./scripts/dev-up.sh
+# 默认：
+#   DSH_HOME=/workspace/dsh-sandbox/dsh-home
+#   profile=dispatch-dev（从官方 web 模板复制，不装 dsh-superagent）
+#   bind=127.0.0.1:3083
+#   未设置 DEEPSEEK_API_KEY / OPENAI_API_KEY 等
+```
+
+自定义 profile 必须用 `--from-default-profile web` 初始化；若直接 `dsh plugin --profile <新名字> add`，DSH 只会装 `@deepseek-ai/dsh-base`，没有 Web UI。脚本已处理该步骤。
+
+## 本次验证记录（2026-11-10 20:47–20:49 Asia/Shanghai）
+
+环境：box 用户（uid 1000），Node v24.22.1，`@deepseek-ai/dsh@0.2.1-rc.3` 装在 `/workspace/dsh-sandbox`（`npm install --ignore-scripts`）。`docker` 不存在。未写入模型凭据；`DSH_HOME/.credentials.yaml` 只有浏览器会话密钥。profile 依赖仅为 `dsh-dispatch-board=link:/workspace/dsh-plugin-sketch`，**未安装 dsh-superagent**。Web 能力来自安装树中的官方 web 模板，不是 profile 再装一份 superagent。
+
+服务仍在运行：
+
+- PID：`273942`（`/workspace/dsh-sandbox/dsh-home/dispatch-dev.pid`）
+- 绑定：`127.0.0.1:3083`
+- 启动日志：`/workspace/dsh-sandbox/dsh-home/logs/dispatch-dev.web.log`
+- 浏览器入口（启动时打印的 token，重启会变）：见该日志中的 `dsh web: http://127.0.0.1:3083/?token=...`
+
+### a) DSH 启动且插件 apply 成功 — **通过**
+
+- 启动日志（stdout/stderr 仅此一行）：`dsh web: http://127.0.0.1:3083/?token=...`（20:47:46 Asia/Shanghai）。
+- `dsh --profile dispatch-dev --dump-config` 出现层 `# == dsh-dispatch-board`，`id/name: dsh-dispatch-board`，`ssePath: /dispatch-board/events`。
+- apply 后 HTTP 路由已注册（见 b）。`ctx.logger.info('dsh-dispatch-board host apply ok')` **没有**出现在 web 日志里——本 web profile 的 `ctx.logger.info` 不会落到进程 stdout/stderr。这是已推翻的假设，不是 apply 失败。
+
+### b) 插件 HTTP 路由可访问 — **通过**
+
+自定义前缀 `/dispatch-board` 只允许 loopback，且 **不走** 官方页面的 launch-token / cookie 门（与 `/` 不同）。
+
+```text
+GET http://127.0.0.1:3083/dispatch-board/api/health
+HTTP/1.1 200 OK  content-type: application/json
+{"ok":true,"plugin":"dsh-dispatch-board","pendingApprovals":0}
+
+POST http://127.0.0.1:3083/dispatch-board/api/test/session
+{"ok":true,"created":{"sessionId":"session-cbfd28e5-df43-4e99-ad3a-0f4d23480f0e","agentPreset":"standard"}}
+
+GET http://127.0.0.1:3083/dispatch-board/api/sessions
+# items[0].sessionId 同上；running=false, blank=true, 未选模型, tokenUsage 全 0
+# cwd=/workspace/dsh-sandbox/sessions-scratch
+```
+
+对比：无 token 访问 `GET /` 返回 `401 Unauthorized`。
+
+### c) SSE 持续推送 — **通过**（含真实 session/created，未调用模型）
+
+`curl -N --max-time 7 http://127.0.0.1:3083/dispatch-board/events`：
+
+```text
+HTTP/1.1 200 OK
+content-type: text/event-stream
+: connected
+event: heartbeat
+data: {"type":"heartbeat","at":"2026-11-10T12:48:18.197Z"}
+event: heartbeat
+data: {"type":"heartbeat","at":"2026-11-10T12:48:21.230Z"}
+```
+
+（时间戳为 UTC；对应 Asia/Shanghai 20:48:18 / 20:48:21。）随后在已连接的 SSE 上 `POST /dispatch-board/api/test/session`（`sessionController.create({ cwd })`，无 prompt），收到：
+
+```text
+event: session
+data: {...,"sessionId":"session-9c34480b-4799-4f57-bf18-3957d9b5d6dc","kind":"event","eventType":"permission/preset"}
+event: session
+data: {...,"kind":"event","eventType":"sandbox/mode"}
+event: session
+data: {...,"kind":"event","eventType":"approval/policy"}
+event: session
+data: {...,"kind":"created"}
+event: heartbeat
+data: {"type":"heartbeat","at":"2026-11-10T12:48:41.232Z"}
+```
+
+说明：先连 SSE 再 create，才能看到 `session/created`（hub 不回放历史）。未调用付费模型。
+
+### d) 网页端插件出现在侧栏/主面板 — **部分通过**（无浏览器，curl 已证明模块被宿主列出并可加载）
+
+官方壳需要启动 URL 里的 token，兑换 HttpOnly cookie 后才能拿 HTML。本环境未开浏览器，无法目视侧栏图标/主面板。
+
+用 cookie 跟随重定向后，`GET /` 的 HTML（38299 字节）含 `globalThis["__DSH_BOOT__"]`，其中：
+
+```json
+{
+  "id": "dsh-dispatch-board",
+  "url": "plugins/??dsh-dispatch-board/client.js&rev=8072673910da",
+  "rev": "8072673910da",
+  "inject": [
+    "@deepseek-ai/dsh-client-locale",
+    "@deepseek-ai/dsh-client-ui-layout",
+    "@deepseek-ai/dsh-client-ui-sidebar"
+  ],
+  "immediately": true
+}
+```
+
+页面 preload 组合脚本里也有 `dsh-dispatch-board/client.js`。
+
+```text
+GET http://127.0.0.1:3083/plugins/??dsh-dispatch-board/client.js&rev=8072673910da
+HTTP/1.1 200  content-type: text/javascript
+# 无需 cookie 即可下载；正文为 window.__ModuleLoader__.load({ id: 'dsh-dispatch-board', ... })
+# 内含 sidebar.panellist 与 main 槽注册
+```
+
+请用浏览器打开启动日志中的 `dsh web:` URL，查看侧栏「调度看板」和主面板。无法用浏览器目视，是本项未完全关闭的唯一切口。
+
+## 已验证 / 已推翻的假设
+
+| 结论 | 假设 |
+|---|---|
+| **成立** | 可加载入口必须是 JS：Host 为 ESM `lib/index.js`，Client 为 `window.__ModuleLoader__.load` 的 `lib/client.js`。package.json `exports` 指向源 TS 无法被 0.2.1-rc.3 加载。 |
+| **成立** | 一条 bundle 行（`cordis.patch.yml` insert）加上 `package.json` 的 `dsh.client` 就会加载 Host 并宣告 Client；不需要第二条插件行。`immediately: true` 时出现在 `__DSH_BOOT__.entries` 和 preload。 |
+| **成立** | `webServer.register({ kind:'prefix', path:'/dispatch-board' })` 可挂 SSE/JSON；handler 可保持响应不结束。 |
+| **成立** | 自定义 `/dispatch-board/*` 与 `/plugins/.../client.js` 在 loopback 上可不带 official token 访问。官方 `/` 需要 `/?token=...` + cookie。 |
+| **成立** | `sessionController.create({ cwd })` 不调用模型即可建空白会话，并触发 `session/event`（permission/preset、sandbox/mode、approval/policy）和 `session/created`。 |
+| **推翻** | `ctx.logger.info` 会出现在 `dsh web` 的 stdout/stderr。本次未出现，apply 需用路由/dump-config 证明。 |
+| **注意** | 新 profile 名不会自动变成 web 模板，默认只有 `dsh-base`。必须 `--from-default-profile web`。 |
+| **已测** | 审批挂起（见下方 2026-11-10 21:02 记录）：推荐 `approval-seam`；`pre-execute-bypass` 可在 `approval:never` 下仍挂起。 |
+| **未测** | 浏览器里侧栏/主面板的实际渲染，以及页面 `EventSource('/dispatch-board/events')` 的 cookie 行为。 |
+
+## 模块
+
+| 文件 | 角色 |
+|---|---|
+| `lib/index.js` | Host：会话事件、SSE 心跳、loopback HTTP、可选审批挂起 |
+| `lib/client.js` | Client：`main` + `sidebar.panellist` |
+| `cordis.patch.yml` | 插入 Host 插件行 |
+| `scripts/dev-up.sh` | 隔离安装/加插件/启动 |
+
+未实现（产品还需要另写）：拖拽布局、成本计价表、前台 agent 的 prompts/tools、飞书/GitHub 渠道、与 `dsh-superagent` 工单模型的映射。
+
+## 与 dsh-superagent 的关系
+
+- 两者都是 DSH bundle，**不是**互相做插件。本次验证 **没有** 安装 superagent。
+- 可共存于同一 profile，避免抢同一 HTTP 前缀（superagent 用 `/orchestrator`）和同一 slot key。
+- superagent worker 预设为 `danger-full-access`（**approval: never**）。若以后要拦高风险工具，需自建 `tools/pre-execute` 队列（`holdRiskTools: true`），不能只靠 `{kind:'ask'}`——该路径在 never 策略下会被自动拒绝。钩子顺序仍未验证。
+
+
+## 审批挂起验证（2026-11-10 21:02–21:04 Asia/Shanghai）
+
+独立实例，**未重启、未停止** 已有 `127.0.0.1:3083`（PID 273942）：
+
+- `DSH_HOME=/workspace/dsh-sandbox/dsh-home-approval`
+- profile `dispatch-approval`（web 模板，无 dsh-superagent，无真实 API key）
+- 绑定 `127.0.0.1:3084`（测试后已停止）
+- 触发方式：插件内 `ctx.tools.execute`（给 bash 无害命令），并用 `session.append('turn/start')` 打开 turn（`approval.request` 要求处于打开的 turn）。**未**起 mock LLM，也未调用付费模型。
+- 高风险规则：`riskTools: [bash]` + `riskPatterns: ['dsh-risk']`（例如 `echo dsh-risk-hold`）；官方沙箱升级测试故意不用该模式。
+- 复现：`./scripts/test-approval.sh`
+
+推荐实现：**`holdMode: approval-seam`（默认）**。`tools/pre-execute` 先 `await next()`，若内层已 allow 且命令命中风险规则，则返回 `{kind:'ask'}`，由官方 `ctx.approval.request` 走策略；本插件以 `{ global: true, prepend: true }` 监听 `approval/request`，把请求放入队列、经 SSE 推送，并由 `POST /dispatch-board/api/approvals/:id/approve|reject` 作答（`allowed-once` / `rejected`）。超时（`holdTimeoutMs`）或调用方断开自动 reject/cancel。
+
+对比方案 **`pre-execute-bypass`**：在 `tools/pre-execute` 里自行等待队列并直接返回 allow/deny，**绕过** `approval:never`，可在 `danger-full-access` 下仍挂起。只在需要无视官方 never 策略时使用。
+
+### 钩子顺序结论
+
+1. `tools/pre-execute` 是 waterfall。必须先 `await next()` 再决定是否 `ask`，否则会跳过内层钩子。本次内层对无害 `echo`/`touch` 返回 `kind: allow`（`innerKind: allow`），然后本插件再升级为 `ask`。
+2. `{kind:'ask'}` 在整条 waterfall **结束之后** 才由 tools 运行时调用 `approval.request`。`approval:never` 在应答者之前就把 ask 解析为 `rejected`（8ms，文案 `the user rejected tool "bash"`），**不会进入** `approval/request`。
+3. `approval.request` 用 Agent 做 scope carrier。未加 `{ global: true }` 时，同级 Host 插件的监听器**收不到**该事件（曾出现 `approval/asked` 已写入、队列为空、请求挂起）。加上 `global: true, prepend: true` 后，本插件成为终端应答者，并可排在浏览器 remotes 转发之前。
+4. 官方 bash 升级**不在** `pre-execute`：仅当参数带 `sandbox_permissions` + `justification` 时，工具体内调用 `ctx.approval.request`。`workspace-write` 下会进入本插件队列；`danger-full-access` 且请求模式相同则直接执行、不问。
+5. `approval.request` 必须在打开的 `turn/start`…`turn/end` 内，否则抛错。测试端点会补一个合成 turn。
+
+### 分项结果
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 1) 高风险工具挂起，入队并用 SSE 推送 | **通过** | `GET /api/approvals` 出现 `source: approval-seam`、`toolName: bash`、reason 含 `dsh-risk-hold`；SSE 依次 `approval/asked` → `event: approval status=pending` → approve 后 `status=allowed` → `approval/decided` |
+| 2a) HTTP approve 后工具执行 | **通过** | approve 后 `exitCode: 0`，`stdout: WROTE`，文件 `/workspace/dsh-sandbox/sessions-scratch-approval/approved-marker.txt` 内容 `dsh-risk-hold`；sandbox `workspace-write` |
+| 2b) HTTP reject 后工具被拒 | **通过** | reject 后 `isError: true`，`Error: the user rejected tool "bash"`，`rejected-marker.txt` **未创建**，elapsed 97ms |
+| 3a) workspace-write = ask | **通过** | 风险命令走本插件应答者；官方升级 `sandbox_permissions: danger-full-access` 的 reason 为 `escalate sandbox to danger-full-access: ...`，approve 后 `touch /tmp/dsh-approval-harmless-ask.txt` 成功，sandbox 变为 `danger-full-access` |
+| 3b) danger-full-access = never | **通过** | 风险命令 8ms 自动拒绝、队列为空、`policy: never`；同模式官方升级不问，23ms 写出 `/tmp/dsh-approval-harmless-never.txt`，`stdout: ESC_NEVER_OK` |
+| 3c) bypass 对比（never 下仍可挂起） | **通过** | `holdMode: pre-execute-bypass` 时 `source: pre-execute-bypass`，approve 后 `BYPASS_OK` |
+| 4) 超时自动 reject，不永久卡死 | **通过** | `holdTimeoutMs: 1500`，1508ms 后同样是 `the user rejected tool "bash"`，队列清空；随后同一 session 再 approve 仍可写出 `after-timeout.txt` |
+| 4b) 调用方断开 | **通过**（修复后） | 杀掉等待中的 curl 后 1.5s 内 `pendingApprovals: 0`（监听 req/socket `close` 并 abort signal）。未处理断开时会一直挂到超时；超时仍是兜底 |
+
+未测：真实模型 tool_call、浏览器里点官方审批 UI（本测试用 HTTP 接口作答）。
+
+
+## 架构（调度员是主体，看板读同一份状态）
+
+产品默认是 **单调度员**。范围（Scope）默认是空白名单：什么都不管；只有加入范围的团队 / 项目 / 会话才会被工具、面板、SSE 和审批队列接手。多调度员是隔离能力：同一团队、项目或会话同一时间只能归属一个调度员。
+
+```mermaid
+flowchart LR
+  user[用户] --> front[调度员会话<br/>preset: dispatch-front]
+  front -->|dispatch_* 工具| board[dispatchBoard 服务]
+  board --> scopeCheck{同一套 scope 检查}
+  scopeCheck -->|范围内| store[(任务 / 团队 / 范围 / 记忆 KV<br/>$DSH_HOME/dispatch-board)]
+  scopeCheck -->|范围外| deny[not-in-scope<br/>不推 SSE、不接手审批]
+  store --> teams[Team 与 routing]
+  teams -->|mode=ephemeral| sub[SubagentBackend<br/>ctx.subagents spawn]
+  teams -->|mode=resident| sess[SessionBackend<br/>复用 member.sessionId]
+  memory[偏好 + 项目约定 + 近期摘要] --> sub
+  memory --> sess
+  sub --> official[官方子代理目录 / 槽位]
+  sess --> workerSess[常驻 worker 会话]
+  sub -->|节点 / 审批| board
+  sess -->|节点 / 审批| board
+  board -->|inject + 过滤后的 SSE| front
+  board --> panel[面板：后端类型 + 待接管 + 任务 + 审批]
+```
+
+- 根插件提供 `ctx.dispatchBoard`、HTTP/SSE、审批应答、节点汇报；所有入口走 `checkScope`。
+- `dispatch_*` 只挂在 `dispatch-front` 组合里。
+- 任务、团队、范围持久化在插件独立目录；团队也可用 `$DSH_HOME/dispatch-board/declared/teams/*.{json,yml,yaml}` 声明。
+
+## 调度 agent 第一版验证（2026-11-10 21:30 Asia/Shanghai）
+
+脚本：`./scripts/test-dispatch.sh`。独立 `DSH_HOME=/workspace/dsh-sandbox/dsh-home-dispatch`，profile `dispatch-agent`（web 模板），端口 **3085**，本地 mock OpenAI 兼容服务 **3086**。未动 `127.0.0.1:3083`。无真实/付费模型。测完脚本停掉 3085 与 mock。
+
+自定义 provider 通过 `--patch` 叠加 `@deepseek-ai/dsh-llm-pi-ai`（`api: openai-completions`，`baseURL: http://127.0.0.1:3086/v1`，模型 `dispatch-front-cheap` / `dispatch-worker-strong`），并把 `agent-default-model` 指到该廉价模型。`--patch` 必须放在 launcher 参数里（`--profile` 之后、web 的 `--host/--port` 之前），否则会被当成 web 未知选项。
+
+结果：**23/23 通过**，`e2e_mode: model`（用户一句话 → 调度员 tool_call → worker 执行 → 节点汇报 → 插话 → 改派 → 取消，以及审批挂起 + 用 `dispatch_decide_approval` 批准）。明细写入 `$DSH_HOME/logs/dispatch-test-results.json`（21:30:07 Asia/Shanghai）。
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 自定义 OpenAI 兼容 base_url | **接通** | mock 收到 `POST /v1/chat/completions`；`selectModel` 成功选中 `dispatch-mock / dispatch-front-cheap` |
+| 一句话派单 | **通过** | 对调度员 `prompt`「修复 login 的 bug」后出现 `task-6a965345-…`，`goal` 匹配，`sourceSessionId` 为调度员会话，worker preset=`dispatch-worker` |
+| worker 执行 + 节点汇报 | **通过** | worker 先 `bash echo` 再结束；任务 `status=succeeded`，`lastSummary` 为「worker 一轮结束（completed）」；milestone 以 `inject` 写回调度员（不新开一轮，避免误派） |
+| 插话 | **通过** | 调度员调用 `dispatch_send_note`，任务 `lastSummary` 变为 `note: 先补一个测试再继续。`，`status=running` |
+| 改派 | **通过** | `dispatch_reassign` 取消旧 worker、带着上下文摘要新开会话；`reassignChain` 记录原 `session-4a4cd95f-…` |
+| 取消 | **通过** | `dispatch_cancel` 后状态为 `cancelled`（取消后忽略迟到的 turn/end，避免被写回 succeeded） |
+| 审批挂起 + 工具批准 | **通过** | 风险 `echo dsh-risk-hold-dispatch` 入队 `approval-seam`；调度员会话上执行 `dispatch_decide_approval` 返回 `decision: allow`；bash `exitCode: 0`、stdout 含该标记 |
+| 直接调用工具/HTTP | **通过** | 同一套 board API 覆盖 create/list/status/note/reassign/cancel/remember（作为对照，不替代模型路径） |
+
+跑脚本：
+
+```sh
+./scripts/test-dispatch.sh
+# DSH_HOME=/workspace/dsh-sandbox/dsh-home-dispatch
+# profile=dispatch-agent  127.0.0.1:3085
+# mock  127.0.0.1:3086
+```
+
+### 实现时踩过的坑
+
+- 插件源码在 link 目录里解析 peer 包，需要把 `@deepseek-ai/dsh-llm`、`dsh-tools` 等链到草图的 `node_modules`（脚本会处理）。
+- `defineTool` 的可选参数不能写 `required: false`，只能省略该字段，否则 preset 无法创建会话。
+- 子插件必须 `inject: ['dispatchBoard']`，否则执行 `dispatch_*` 时报 `cannot get property "dispatchBoard" without inject`。
+- 官方请求会把「Current runtime context」放在**最后一条** user 消息里；标题生成是另一次 `tools=0` 的 completions。mock 必须跳过这些噪音，且不能对标题请求发出 tool_call。
+- worker mock 若在已有 tool result 后仍调用 `bash`，会把对话堆到数千条消息。只允许一次无害 bash。
+- 节点汇报不要用 `sessionController.prompt`（会再开一轮，调度员可能重复派单），改用 `agent.inject(createUserMessage({ form: 'notice' }))`。
+
+
+## 数据模型与范围语义（团队 + 白名单）
+
+### Team
+
+```text
+Team = {
+  id, name,
+  project,                          # 工作目录 / 仓库
+  members: [{ role, preset, model, provider, maxConcurrent, mode, sessionId }],
+  routing: { defaultRole, rules: [{ type, keywords[], role }] },
+  approvalPolicy: { riskTools, riskPatterns, holdTimeoutMs, holdMode },
+  enabled,
+  createdBy,
+  source,                           # file | api
+  origin,                           # 兼容：declared | api（file 对应 declared）
+  declaredFile?, overlay?, blocked?,
+}
+Dispatcher = {
+  id,                               # 固定身份 dispatcherId
+  sessionId,                        # 当前绑定的在线会话（同时最多一个）
+}
+```
+
+创建 / 修改走调度员工具或 HTTP；停用、删除是高风险操作，必须 `confirm: true`。
+
+`source=file` 的团队来自 `$DSH_HOME/dispatch-board/declared/teams`。API 修改只写入 `overlays/teams/<id>.json`，**不回写**声明文件。用删除工具时写入 `blocked/teams/<id>.json` 屏蔽并停用，并提示去改文件；声明文件被删掉后屏蔽会自动清除，团队从目录消失。
+
+`approvalPolicy` 在审批钩子里按「任务 executionId → 团队」生效，缺省回退全局规则。团队只能**收紧**全局（增加风险规则、缩短超时），放宽会被拒绝或在运行时忽略。
+
+按团队派单：`dispatch_create_task` 增加 `team` / `type` / `role`。未指定 role 时用 routing（先匹配 type，再匹配 goal/prompt 关键词，否则 defaultRole）。该角色运行中任务达到 `maxConcurrent` 则排队；ephemeral 成员同时受官方 `maxActiveSubagents` 槽位限制。前一个结束或取消后自动开工。改派可换角色、团队或后端（子代理 ⇄ 常驻会话），`reassignChain` 记录原 `backend` / `executionId`；跨团队要求 **两边都在当前调度员范围内**。
+
+`members[].mode` 默认 `ephemeral`：以调度员会话为父，走官方 `ctx.subagents.startActivation`（`provider: spawn`，`agentPreset`，`maxDepth: 1`，子代理不得再 spawn）。`resident` 走现有 `sessionController`，并把 `sessionId` 写回成员，再次派单复用并续消息。无团队的 v1 任务仍走 SessionBackend，保证旧路径兼容。任务表记录 `backend` + `executionId`；note / cancel / status / 审批 / scope 全部经 `WorkerBackend` 抽象。调度员会话更换或离线时，未完成的 ephemeral 任务标记 `needs-takeover`，新调度员可 `dispatch_takeover` 或改派。
+
+### Scope（默认不管任何东西）
+
+```text
+Scope = { teams[], projects[], sessions[] }   # 绑定到 dispatcherId
+```
+
+- 默认空白名单：工具对范围外资源返回 `not-in-scope`，list 不展示，SSE 不推送，审批队列不接手（走官方流程），面板不显示。
+- 调度员自己创建的无团队任务仍由该**身份**管理（所有权例外，保证 v1 一句话派单不用先加范围）。同一身份更换会话时无需再转移范围。
+- 会话用 `dispatch_bind_identity`（或配置/测试接口）绑定到 `dispatcherId`。同一身份同时只能有一个在线会话；再绑会被 `dispatcher-online` 拒绝。原会话离线后，新会话绑定即接管。启动时会把旧的「按会话记范围」迁移为该会话对应的身份。
+- 纳管现有外部会话：`dispatch_scope_add` 传入 `sessions` 或 `projects`（目录包含关系）。**添加范围是敏感操作，必须用户确认 `confirm: true`。**
+- **范围互斥**：同一团队 / 项目 / 会话同一时间只能归属一个调度员身份（按 `dispatcherId` 计）。`dispatch_scope_add` 若碰到已被他人纳管的项，返回 `scope-conflict` 并带上归属调度员 id；需对方先 `dispatch_scope_remove` 才能转移。项目与其下的会话、团队视为重叠（路径祖先/子孙双向包含）。校验在锁内原子完成，并发两个 add 只有一个成功。
+
+### 新工具
+
+| 工具 | 作用 |
+|---|---|
+| `dispatch_team_create` / `_update` / `_list` / `_status` | 团队目录与负载 |
+| `dispatch_team_disable` / `_delete` | 停用或删除（需 confirm） |
+| `dispatch_scope_add` / `_remove` / `_list` | 白名单范围（add 需 confirm，互斥） |
+| `dispatch_create_task` | 增加 `team` / `type` / `role` |
+| `dispatch_reassign` | 增加 `team` / `role`；跨团队需两边在范围内 |
+| `dispatch_task_status` / `_send_note` / `_cancel` | 可对已纳管的外部 `sessionId` 操作；经 WorkerBackend |
+| `dispatch_remember_convention` | 记住项目约定，开工时与偏好、近期摘要一起注入 |
+| `dispatch_takeover` | 接管 `needs-takeover` 任务（取消旧后端，在当前调度员下续跑） |
+| `dispatch_bind_identity` / `dispatch_identity_status` | 把会话绑到固定身份；查看身份与范围 |
+
+HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-actor`。面板展示团队来源/屏蔽、成员/负载和当前范围，仍无拖拽。
+
+团队与范围验证已并入 `./scripts/test-dispatch.sh`（或 `./scripts/test-teams.sh`，同一套）。除 v1 回归外覆盖：两团队 + 外部会话、调度员 A 只管团队1、加入外部会话后可管、routing 选角色、maxConcurrent 排队、范围内跨团队改派 / 范围外失败、范围外审批走官方流程、重叠 add 被拒、remove 后转移、项目包含会话冲突、并发 add。
+
+### 混合 worker（官方子代理 + 常驻会话）
+
+- **短工（ephemeral，默认）**：`SubagentBackend`，父会话是当前调度员。成功后应出现在官方 `listChildren` / `listDescendants` 目录。官方槽位与角色 `maxConcurrent` 同时生效。
+- **常驻（resident）**：`SessionBackend`，成员上的 `sessionId` 持久化，两次派单复用同一会话。
+- **记忆**：两种后端开工时都注入插件存储里的偏好、项目约定、近期任务摘要（`memoryText` 写在任务上）。
+- **改派**：先 cancel 旧后端，把上下文摘要交给新后端，不要求新旧后端同类。
+- **待接管**：调度员离线或被标记 offline 后，其未完成 ephemeral 任务进入 `needs-takeover`；范围转给新调度员后可 takeover。
+- 无团队任务、以及 `ctx.subagents` 不可用时的 ephemeral 启动失败，会回退到 SessionBackend，并在任务上记录 `fallbackReason`。
+
+面板任务行显示后端类型（子代理 / 常驻会话）以及「待接管」。
+
+验证仍用 `./scripts/test-dispatch.sh`（独立 `DSH_HOME`、3085/3086，测完停掉，不用真实/付费模型）。在原回归之外覆盖 hybrid_*，以及：ask 覆盖只作用于本插件 worker / 范围内调度员的子代理、团队审批策略只收紧、固定调度员身份（绑定/重复在线拒绝/接管/迁移）、文件团队 overlay 与屏蔽。

@@ -1,0 +1,67 @@
+# Host plugin plus two agent presets. Default holdRiskTools stays false so a
+# live dispatch-dev instance (e.g. :3083) is unchanged if this file reloads.
+# Dispatcher tools are only composed into dispatch-front (agent-scoped).
+- insert:
+    - id: dsh-dispatch-board
+      name: dsh-dispatch-board
+      config:
+        riskTools: [bash]
+        riskPatterns: ['dsh-risk']
+        ssePath: /dispatch-board/events
+        holdRiskTools: false
+        holdMode: approval-seam
+        holdTimeoutMs: 8000
+    - id: preset-dispatch-front
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dispatch-front
+        name: 调度员
+        description: 一句话派活的前台调度 agent（廉价模型占位）
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              complete: true
+              prefix: |
+                你是调度员（dispatch front agent）。你自己不写代码、不跑 shell，只负责任务分派与跟进。
+                - 用户一句话交代任务时，立刻调用 dispatch_create_task 派给 worker，不要先空谈计划。
+                - 仅当目标或范围完全不清楚时，最多问 1–2 个关键问题；信息够用就直接派活。
+                - 在关键节点（开工、阻塞/审批、失败、完成）向用户做一两句汇报。
+                - 用户插话、改派、取消时，分别调用 dispatch_send_note、dispatch_reassign、dispatch_cancel。
+                - 高风险操作必须走审批：用 dispatch_list_approvals 查看，并用 dispatch_decide_approval 按用户意见批准或拒绝。
+                - 用 dispatch_remember_preference 记住用户的稳定偏好。
+                当前模型：{{model}}。
+          - id: dispatcher-tools
+            name: dsh-dispatch-board/dispatcher-tools
+    - id: preset-dispatch-worker
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dispatch-worker
+        name: 执行工人
+        description: 被调度员派活的执行 agent（强模型占位）
+        order: 21
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是执行任务的 worker，由调度员派活。按任务说明行动，优先用 bash 做无害、可逆的检查或修改。
+                完成或无法继续时给出简短结论。不要调用调度工具，也不要再派生子代理（禁止调用 subagent / subagent_fork / spawn）。
+                当前模型：{{model}}。
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: true
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            disabled: true
