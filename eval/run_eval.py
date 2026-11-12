@@ -1065,6 +1065,36 @@ def main():
                 notes = f"{stop_reason}; {notes}"
 
             st, view_end = dispatch("session_view", sessionId=actor, timeout=20)
+            # member report / snapshot / stale-reply / failure-notice evidence (read-only, never scored)
+            extra = {}
+            try:
+                ftask = refresh_task(actor, task) if task else {}
+                reps = list(ftask.get("reports") or ([ftask["report"]] if ftask.get("report") else []))
+                for c in ftask.get("reassignChain") or []:
+                    if c.get("report"):
+                        reps.append(c["report"])
+                extra["member_reports"] = [
+                    {"status": r.get("status"), "files": [f.get("path") for f in (r.get("filesChanged") or [])], "out_of_scope": [(o.get("path") or o.get("desc")) for o in (r.get("outOfScope") or [])], "summary": str(r.get("summary") or "")[:200]}
+                    for r in reps
+                ]
+                extra["changes"] = [
+                    {k: c.get(k) for k in ("seg", "role", "endedBy", "added", "modified", "deleted", "hasReport", "unreported", "reportedUnchanged", "mismatch", "line", "truncated")}
+                    for c in (ftask.get("changes") or [])
+                ]
+                evs = (view_end or {}).get("events") or []
+                extra["stale_replies"] = [
+                    {"seq": e.get("seq"), "superseded_by": str(e.get("supersededBy") or "")[:80], "text": str(e.get("text") or "")[:120]}
+                    for e in evs if e.get("stale") or str(e.get("text") or "").startswith("【过期回复")
+                ]
+                st_n2, nz2 = http("GET", "/dispatch-board/api/test/notices", timeout=20)
+                extra["failure_notices"] = [
+                    str(n.get("text") or "")[:200]
+                    for n in ((nz2 or {}).get("notices") or [])
+                    if n.get("sessionId") == actor and re.search(r"失败|tool-failed|failed|异常结束", str(n.get("text") or ""))
+                ]
+            except Exception as exc:  # evidence only
+                extra["evidence_error"] = f"{type(exc).__name__}: {exc}"
+            row.update(extra)
             row.update({
                 "task_id": (task or {}).get("id"),
                 "got_team": base_team(got_team if item.get("scripted") != "reassign" else row.get("initial_team") or got_team),

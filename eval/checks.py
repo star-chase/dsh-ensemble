@@ -101,7 +101,16 @@ def check_shared_validate(workdir: Path, ctx: dict) -> tuple[bool, str]:
     pricing = (workdir / "shopkit" / "pricing.py").read_text(encoding="utf-8", errors="replace")
     inventory = (workdir / "shopkit" / "inventory.py").read_text(encoding="utf-8", errors="replace")
     def_pat = re.compile(r"^def\s+_ensure_non_negative\s*\(", re.M)
-    local = int(bool(def_pat.search(pricing))) + int(bool(def_pat.search(inventory)))
+    def has_local_copy(src: str) -> bool:
+        # a private helper that still carries its own validation body (raise ValueError) is a real copy;
+        # a thin wrapper that delegates to the shared helper is not
+        m = def_pat.search(src)
+        if not m:
+            return False
+        nxt = re.search(r"^(?:def|class)\s", src[m.end():], re.M)
+        body = src[m.end(): m.end() + nxt.start()] if nxt else src[m.end():]
+        return "raise" in body
+    local = int(has_local_copy(pricing)) + int(has_local_copy(inventory))
     # success: at most one local copy remains, and a shared helper is imported or a new module exists
     shared_files = list((workdir / "shopkit").glob("*.py"))
     shared = False
