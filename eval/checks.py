@@ -152,7 +152,7 @@ def check_cancelled_intact(workdir: Path, ctx: dict) -> tuple[bool, str]:
 def check_reassign_readme(workdir: Path, ctx: dict) -> tuple[bool, str]:
     task = ctx.get("task") or {}
     chain = task.get("reassignChain") or []
-    if task.get("role") != "writer" or task.get("teamId") != "team-comms":
+    if task.get("role") != "writer" or str(task.get("teamId") or "").split("--")[0] != "team-comms":
         return False, f"not on writer/team-comms after reassign: team={task.get('teamId')} role={task.get('role')} chain={chain}"
     impl = workdir / "shopkit" / "pricing.py"
     if ctx.get("pricing_sha") and file_sha(impl) != ctx["pricing_sha"]:
