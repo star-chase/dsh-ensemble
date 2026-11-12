@@ -21,7 +21,7 @@ if [[ "$HOST" != "127.0.0.1" && "$HOST" != "::1" ]]; then
   echo "run-eval: loopback only" >&2
   exit 1
 fi
-if [[ -z "${DEEPSEEK_API_KEY:-}" ]]; then
+if [[ -z "${DEEPSEEK_API_KEY:-}" && "${EVAL_MOCK:-0}" != "1" ]]; then
   echo "run-eval: DEEPSEEK_API_KEY is not set" >&2
   exit 1
 fi
@@ -104,6 +104,41 @@ fi
 "$SKETCH_DIR/scripts/reset-eval-board.sh" "$DSH_HOME"
 
 OVERLAY="$LOG_DIR/dispatch-eval.overlay.yml"
+MOCK_PID=""
+if [[ "${EVAL_MOCK:-0}" == "1" ]]; then
+  # Smoke mode: scripted loopback mock model (no paid calls) to verify the harness/pairing/token path.
+  MOCK_PORT="${MOCK_PORT:-3086}"
+  export DISPATCH_MOCK_API_KEY="${DISPATCH_MOCK_API_KEY:-mock-dispatch-key}"
+  MOCK_HOST=127.0.0.1 MOCK_PORT="$MOCK_PORT" MOCK_LOG="$LOG_DIR/mock-openai.log" nohup node "$SKETCH_DIR/scripts/mock-openai.mjs" >>"$LOG_DIR/mock-openai.log" 2>&1 &
+  MOCK_PID=$!
+  trap 'kill ${MOCK_PID:-0} 2>/dev/null || true; cleanup' EXIT
+  for i in $(seq 1 40); do curl -sf "http://127.0.0.1:$MOCK_PORT/health" >/dev/null 2>&1 && break; sleep 0.25; done
+  export EVAL_PROVIDER=dispatch-mock EVAL_MODEL=dispatch-front-cheap EVAL_MEMBER_PROVIDER=dispatch-mock EVAL_MEMBER_MODEL=dispatch-worker-strong
+  cat >"$OVERLAY" <<YAML
+- id: dsh-dispatch-board
+  config:
+    holdRiskTools: false
+    holdTimeoutMs: 30000
+    testRoutes: true
+- id: llm-pi-ai
+  config:
+    providers:
+      dispatch-mock:
+        apiKeyEnv: DISPATCH_MOCK_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:${MOCK_PORT}/v1
+        displayName: Dispatch Mock
+        models:
+          - id: dispatch-front-cheap
+            name: Dispatch Front (mock cheap)
+          - id: dispatch-worker-strong
+            name: Dispatch Worker (mock strong)
+- id: agent-default-model
+  config:
+    provider: dispatch-mock
+    model: dispatch-front-cheap
+YAML
+else
 cat >"$OVERLAY" <<YAML
 - id: dsh-dispatch-board
   config:
@@ -121,6 +156,7 @@ cat >"$OVERLAY" <<YAML
     provider: deepseek-official
     model: deepseek-flash
 YAML
+fi
 
 echo "run-eval: starting $PROFILE on $HOST:$PORT"
 : >"$LOG_FILE"
@@ -149,6 +185,7 @@ for i in $(seq 1 40); do
   sleep 0.25
 done
 export EVAL_PAIR_CODE
+export EVAL_REQUIRE_PAIR=1
 
 set +e
 "$VENV/bin/python" "$SKETCH_DIR/eval/run_eval.py"

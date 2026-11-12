@@ -98,7 +98,12 @@ def http(method, path, body=None, timeout=60):
             payload = json.loads(raw) if raw else {"error": raw}
         except Exception:
             payload = {"error": raw[:500]}
+        if exc.code in (401, 403):
+            AUTH_FAILS.append({"path": path, "status": exc.code})
         return exc.code, redact(payload)
+
+
+AUTH_FAILS = []
 
 
 def pair_user():
@@ -805,7 +810,11 @@ def run_supervised_item(item, actor, approvals, work, seen_tasks, clock_timeout=
 
 def main():
     apply_env()
-    pair_user()
+    if not pair_user() and os.environ.get("EVAL_REQUIRE_PAIR") == "1":
+        print("run_eval: user pairing failed (no EVAL_PAIR_CODE or code rejected); refusing to run", file=sys.stderr)
+        raise SystemExit(5)
+    if USER_TOKEN:
+        print("run_eval: paired as user (token held in memory only)", flush=True)
     catalog = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
     items = selected_items(catalog)
     WORKDIR_ROOT.mkdir(parents=True, exist_ok=True)
@@ -874,7 +883,7 @@ def main():
         team_ids = []
         for team in catalog["teams"]:
             tid = scoped_team(team["id"])
-            members = [{**m, "cwd": str(work)} for m in team["members"]]
+            members = [{**m, "cwd": str(work), **({"provider": os.environ["EVAL_MEMBER_PROVIDER"], "model": os.environ["EVAL_MEMBER_MODEL"]} if os.environ.get("EVAL_MEMBER_PROVIDER") else {})} for m in team["members"]]
             body = {k: v for k, v in team.items() if k not in ("id", "members", "name")}
             st, data = dispatch("team_create", timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), **{k: v for k, v in body.items() if k != "project"})
             if not data.get("ok"):
@@ -1088,6 +1097,7 @@ def main():
         "若路由大致正确但实现未过 pytest，优先加强 worker 的「先跑测试再改、改完再跑」指令，而不是再加调度层工具。",
     ]
     result["finished_at"] = now_iso()
+    result["auth_failures"] = AUTH_FAILS
     result["cumulative"] = tot
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
