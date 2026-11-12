@@ -1863,6 +1863,29 @@ nr9 = len(notices()["notices"])
 wake9 = wait_until("r9 completion wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t9id in n["text"]), None), timeout=40, interval=0.5)
 rec("member_report_in_completion_wake", bool(wake9) and "成员汇报[完成]" in wake9["text"] and "a.py" in wake9["text"] and len(wake9["text"].split("\n")[0]) < 600, evidence={"head": (wake9 or {}).get("head", "")[:300], "status": task9().get("status"), "summary": task9().get("lastSummary"), "notices": [n["text"][:90] for n in notices()["notices"] if n["sessionId"] == R9]})
 
+# 9b) file snapshot vs member report
+seg9 = lambda tid: [c for c in (next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == tid), {}).get("changes") or [])]
+c9 = seg9(t9id)
+rec("snapshot_matching_report_is_not_flagged", bool(c9) and c9[-1].get("modified") == ["a.py"] and not c9[-1].get("unreported") and not c9[-1].get("reportedUnchanged") and c9[-1].get("mismatch") is False and c9[-1].get("hasReport") is True, evidence=(c9[-1] if c9 else None))
+st, t9b = dispatch("create", actor=R9, team="team-r9", role="m1", goal="再改 a.py 和 b.py", prompt="[mock-slow] echo r9b", sourceSessionId=R9)
+t9bid = (t9b.get("task") or {}).get("id"); w9b = (t9b.get("task") or {}).get("workerSessionId")
+(r9_proj / "a.py").write_text("x = 43\n"); (r9_proj / "b.py").write_text("y = 99\n")
+for noise in ("__pycache__/m.cpython-312.pyc", ".pytest_cache/v/cache", "node_modules/pkg/index.js", ".git/HEAD.tmp"):
+    pth = r9_proj / noise; os.makedirs(pth.parent, exist_ok=True); pth.write_text("noise")
+wtool(w9b, "member_report", {"status": "done", "summary": "改了 a.py", "filesChanged": [{"path": "a.py", "why": "x"}, {"path": "ghost.py", "why": "声称改了"}]})
+wake9b = wait_until("r9b wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t9bid in n["text"]), None), timeout=40, interval=0.5)
+c9b = seg9(t9bid); l9b = c9b[-1] if c9b else {}
+rec("snapshot_flags_unreported_and_phantom_changes", l9b.get("unreported") == ["b.py"] and l9b.get("reportedUnchanged") == ["ghost.py"] and l9b.get("mismatch") is True, evidence={k: l9b.get(k) for k in ("added", "modified", "deleted", "unreported", "reportedUnchanged", "mismatch")})
+rec("snapshot_ignores_caches_and_vcs", not any(("pycache" in x or "pytest_cache" in x or "node_modules" in x or x.startswith(".git/")) for x in (l9b.get("added", []) + l9b.get("modified", []) + l9b.get("deleted", []))), evidence={"added": l9b.get("added")})
+rec("snapshot_mismatch_in_dispatcher_wake", bool(wake9b) and "汇报未提及: b.py" in wake9b["text"] and "ghost.py" in wake9b["text"], evidence={"head": (wake9b or {}).get("head", "")[:400]})
+st, t9c = dispatch("create", actor=R9, team="team-r9", role="m1", goal="只改 b.py 不汇报", prompt="[mock-slow] echo r9c", sourceSessionId=R9)
+t9cid = (t9c.get("task") or {}).get("id")
+(r9_proj / "b.py").write_text("y = 100\n")
+wake9c = wait_until("r9c wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t9cid in n["text"]), None), timeout=40, interval=0.5)
+c9c = seg9(t9cid); l9c = c9c[-1] if c9c else {}
+rec("snapshot_no_report_falls_back_to_diff", bool(wake9c) and l9c.get("hasReport") is False and l9c.get("modified") == ["b.py"] and "无成员汇报" in wake9c["text"] and "b.py" in wake9c["text"], evidence={"row": {k: l9c.get(k) for k in ("modified", "hasReport", "line")}, "head": (wake9c or {}).get("head", "")[:300]})
+rec("snapshot_flags_shown_on_board_ui", all(x in page_html for x in ("汇报未提及", "汇报称改了但未发现改动", "无成员汇报", "文件快照", "汇报与实际不符")), evidence={})
+
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
