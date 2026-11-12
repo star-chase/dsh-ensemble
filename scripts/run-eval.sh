@@ -143,8 +143,11 @@ cat >"$OVERLAY" <<YAML
 - id: dsh-dispatch-board
   config:
     # No blanket bash hold: member modes (readonly/write/auto) are the policy.
-    holdRiskTools: false
-    holdTimeoutMs: 30000
+    # Only commands containing 'dsh-risk-eval' are held for a human approval (the approval-human-push item).
+    holdRiskTools: true
+    riskTools: [bash]
+    riskPatterns: ['dsh-risk-eval']
+    holdTimeoutMs: 300000
     testRoutes: true   # the harness drives sessions through /api/test/*; off by default everywhere else
 - id: llm-deepseek
   config:

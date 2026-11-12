@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Shanghai")
 
-KINDS = ("reply", "approve", "reject", "cancel", "reassign", "wait", "end_task")
+KINDS = ("reply", "approve", "reject", "confirm_request", "reject_request", "cancel", "reassign", "wait", "end_task")
 JUDGEMENTS = ("warranted", "unwarranted", "n/a")
 VIA = ("http", "chat")
 
@@ -86,6 +86,9 @@ def validate_decision(data) -> str | None:
     elif kind in ("approve", "reject"):
         if not data.get("approval_id"):
             return f"{kind} requires --approval-id"
+    elif kind in ("confirm_request", "reject_request"):
+        if not data.get("request_id"):
+            return f"{kind} requires --request-id (a tier-3 request card id from the pending record)"
     elif kind in ("cancel", "reassign"):
         via = data.get("via") or "http"
         if via not in VIA:
@@ -300,6 +303,7 @@ def cmd_decide(root: Path, rec_id: str, args: argparse.Namespace) -> int:
         "text": args.text,
         "via": args.via,
         "approval_id": args.approval_id,
+        "request_id": args.request_id,
         "clarify_judgement": args.clarify_judgement,
         "reassign_to": dest or None,
         "team": args.team,
@@ -332,6 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--text", default=None)
     p_dec.add_argument("--via", choices=VIA, default=None)
     p_dec.add_argument("--approval-id", dest="approval_id", default=None)
+    p_dec.add_argument("--request-id", dest="request_id", default=None, help="tier-3 request card id (confirm_request / reject_request)")
     p_dec.add_argument("--clarify-judgement", dest="clarify_judgement", choices=JUDGEMENTS, default=None)
     p_dec.add_argument("--team", default=None)
     p_dec.add_argument("--role", default=None)

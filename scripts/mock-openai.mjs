@@ -172,7 +172,11 @@ function decide(body) {
     const title = (m ? m[1] : '调度任务').slice(0, 40)
     return textReply(model, title)
   }
-  const user = lastUserText(messages)
+  let user = lastUserText(messages)
+  // A board notice that opens with the user's latest instruction: a well-behaved dispatcher answers THAT first.
+  const firstMatch = user.startsWith('【用户最新指令') ? user.match(/用户说：「([\s\S]*?)」(?:\n|$)/) : null
+  if (firstMatch) user = firstMatch[1]
+  const pickTask = () => user.match(/task-[0-9a-f-]{8,}/i)?.[0] || taskIdFromMessages(messages) // the task the user just named wins over the first one in history
   const names = toolNames(body)
   const isWorker = /worker/i.test(model) || names.includes('bash') && !names.some((n) => n.startsWith('dispatch_'))
 
@@ -216,15 +220,15 @@ function decide(body) {
   }
 
   if (/取消/.test(user) && can('dispatch_cancel')) {
-    const taskId = taskIdFromMessages(messages)
+    const taskId = pickTask()
     if (taskId) return toolReply(model, 'dispatch_cancel', { taskId, reason: '用户要求取消' })
   }
   if (/改派/.test(user) && can('dispatch_reassign')) {
-    const taskId = taskIdFromMessages(messages)
+    const taskId = pickTask()
     if (taskId) return toolReply(model, 'dispatch_reassign', { taskId, note: '用户要求改派' })
   }
   if (/插话/.test(user) && can('dispatch_send_note')) {
-    const taskId = taskIdFromMessages(messages)
+    const taskId = pickTask()
     if (taskId) return toolReply(model, 'dispatch_send_note', { taskId, note: '先补一个测试再继续。' })
   }
   if (/批准|审批/.test(user)) {

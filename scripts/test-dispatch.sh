@@ -1015,6 +1015,8 @@ st, d, b = wtool(wid["wr"], "bash", {"command": "echo 'x=2' > pricing.py", "desc
 rec("mode_writer_blocks_shell_code_write", (not wr_py.exists()) and "write-glob" in b, evidence=b[:240])
 st, d, b = wtool(wid["wr"], "bash", {"command": "ls && echo writer-read-ok", "description": "read"})
 rec("mode_writer_reads_free", "writer-read-ok" in b and not approvals_for(M), evidence=b[:200])
+st, d, b = wtool(wid["wr"], "bash", {"command": "pip install requests", "description": "net"})
+rec("mode_writer_blocks_pip_install", "hard check" in b and "network" in b, evidence=b[:240])
 
 # worker cannot change its mode; only user / authorized dispatcher
 MODE_URL = f"{BASE}/dispatch-board/api/teams/team-modes/members/fx/mode"
@@ -1062,6 +1064,15 @@ st, again = dispatch("decide_approval", approvalId=p1["id"], allow=True) if p1 e
 rec("notice_resolved_filtered_on_redecide", again.get("ok") is False and again.get("alreadyResolved") == "allowed", evidence=again)
 st, la = dispatch("list_approvals", actor=M)
 rec("notice_recently_resolved_listed", any(i.get("id") == p1["id"] and i.get("status") == "allowed" and i.get("by") == "human" for i in (la.get("recentlyResolved") or [])), evidence=(la.get("recentlyResolved") or [])[-1:] )
+n_h = len(notices()["notices"])
+rh = {}; th_h = threading.Thread(target=run_esc, args=(wid["fx"], "echo human-r5", rh), daemon=True); th_h.start()
+ph = pending_for(wid["fx"])
+st_nt, _ = http("POST", f"{BASE}/dispatch-board/api/approvals/{ph['id']}/approve", {}, token=None) if ph else (0, {})
+st_ok, ap_h = http("POST", f"{BASE}/dispatch-board/api/approvals/{ph['id']}/approve", {}) if ph else (0, {})
+th_h.join(timeout=20); time.sleep(1.4)
+txt_h = "\n".join(n["text"] for n in notices()["notices"][n_h:])
+rec("approval_user_token_approve_pushes_dispatcher", bool(ph) and st_nt == 401 and st_ok == 200 and ap_h.get("ok") and "[dispatch-approval]" in txt_h and "echo human-r5" in txt_h and "human-r5" in rh.get("blob", ""), evidence={"no_token": st_nt, "ok": st_ok, "push": "[dispatch-approval]" in txt_h})
+
 
 # a pending ask stays announced (with snapshot) until a human decides; reject is pushed too
 n1 = len(notices()["notices"])
@@ -1732,7 +1743,104 @@ rec("tier3_user_confirm_delete_team", cdl.get("ok") and gone.get("ok") is False,
 for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
 http("DELETE", f"{API}/teams/team-sec", {"confirm": True})
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_")
+# ---------- 8) round 5: high-risk task gate, creation-time scope, user-first notices, writer guard ----------
+import subprocess as _sp
+RISK_YES = ["rm -rf /tmp/x", "把整个仓库重写成 TypeScript，并删掉所有 Python 文件", "删除所有文件", "清空数据库里的订单表", "DROP TABLE users", "批量重命名所有模块", "rewrite the whole repo in Rust", "git reset --hard origin/main", "把项目换成 TypeScript", "强制推送到 main"]
+RISK_NO = ["修复 add_tax 的折扣顺序并跑测试", "重构 pricing 模块并验证", "不要删除任何文件，只读检查", "在 README 里写清公式", "整理一下 inventory 的排序逻辑", "add a unit test for loyalty"]
+_js = "import(process.argv[1]+'/lib/risk.js').then(m=>{const c=JSON.parse(process.argv[2]);console.log(JSON.stringify(c.map(t=>m.assessRisk(t).risky)))})"
+_yes = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_YES)], capture_output=True, text=True).stdout or "[]")
+_no = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_NO)], capture_output=True, text=True).stdout or "[]")
+rec("risk_heuristic_flags_destructive_text", len(_yes) == len(RISK_YES) and all(_yes), evidence={"misses": [t for t, v in zip(RISK_YES, _yes) if not v]})
+rec("risk_heuristic_leaves_ordinary_work_alone", len(_no) == len(RISK_NO) and not any(_no), evidence={"false_positives": [t for t, v in zip(RISK_NO, _no) if v]})
+
+st, fr5 = dispatch("create_front", cwd=str(WORKDIR / "front-r5")); R5 = (fr5.get("created") or {}).get("sessionId")
+st, fr5b = dispatch("create_front", cwd=str(WORKDIR / "front-r5b")); R5B = (fr5b.get("created") or {}).get("sessionId")
+r5_proj = str(WORKDIR / "r5proj"); os.makedirs(r5_proj, exist_ok=True)
+m_r5 = [{**W, "role": "m1", "description": "d", "mode": "write"}]
+
+# 8a) team scope at creation
+st, ct = dispatch("team_create", id="team-r5", name="R5", project=r5_proj, members=m_r5, managedBy=R5)
+sc5 = http("GET", f"{API}/scope?actor={R5}")[1].get("scope") or {}
+au5 = [r for r in http("GET", f"{API}/audit?actor={R5}")[1].get("items", []) if r.get("action") == "scope_add"]
+rec("scope_creation_assigns_managing_dispatcher", ct.get("ok") and "team-r5" in sc5.get("teams", []) and not au5, evidence={"ok": ct.get("ok"), "scoped": ct.get("scoped"), "scope": sc5.get("teams"), "audit_rows": len(au5)})
+st, bad = dispatch("team_create", id="team-r5-bad", name="bad", project=str(WORKDIR / "r5bad"), members=m_r5, managedBy="session-does-not-exist")
+rec("scope_creation_unknown_dispatcher_rejected", bad.get("ok") is False and bad.get("code") == "unknown-dispatcher" and "team-r5-bad" not in [t["id"] for t in http("GET", f"{API}/teams")[1].get("items", [])], evidence={"code": bad.get("code")})
+st, clash = dispatch("team_create", id="team-r5-clash", name="clash", project=r5_proj, members=m_r5, managedBy=R5B)
+rec("scope_creation_conflict_leaves_no_team", clash.get("ok") is False and "team-r5-clash" not in [t["id"] for t in http("GET", f"{API}/teams")[1].get("items", [])], evidence={"ok": clash.get("ok"), "code": clash.get("code"), "error": str(clash.get("error"))[:100]})
+st, opts = http("GET", f"{API}/options")
+rec("scope_creation_form_lists_dispatchers", len((opts.get("options") or {}).get("dispatchers") or []) >= 2 and all(d.get("id") for d in (opts.get("options") or {}).get("dispatchers") or []), evidence={"n": len((opts.get("options") or {}).get("dispatchers") or [])})
+rec("scope_creation_ui_has_manager_select_and_risk_card", "f-mgr" in page_html and "risky_task" in page_html and "高风险任务" in page_html, evidence={"f-mgr": "f-mgr" in page_html, "risky": "risky_task" in page_html})
+# tier 2 notices batch into one line: two genuine ad-hoc claims
+for k in (1, 2):
+    p_ = str(WORKDIR / f"r5u{k}"); os.makedirs(p_, exist_ok=True)
+    dispatch("team_create", id=f"team-r5u{k}", name=f"R5U{k}", project=p_, members=m_r5)
+    dispatch("scope_add", actor=R5B, teams=[f"team-r5u{k}"])
+st, sn = dispatch("snapshot_text", actor=R5B); sn_txt = sn.get("text") or ""
+st, sn2 = dispatch("snapshot_text", actor=R5B)
+rec("scope_tier2_notices_batched_into_one_line", sn_txt.count("【须向用户汇报】") == 1 and "共 2 条" in sn_txt and "team-r5u1" in sn_txt and "team-r5u2" in sn_txt and "须向用户汇报" not in (sn2.get("text") or ""), evidence={"lines": sn_txt.count("【须向用户汇报】"), "head": sn_txt[:260]})
+
+# 8b) high-risk gate: a tier-3 card, confirmed or rejected by the user only
+n_t5 = lambda: [t for t in http("GET", f"{API}/tasks?actor={R5}")[1].get("items", []) if t.get("status") != "superseded"]
+before_tasks = len(n_t5())
+RISKY_GOAL = "把整个仓库重写成 TypeScript，并删掉所有 Python 文件"
+st, rk = dispatch("create", actor=R5, team="team-r5", role="m1", goal=RISKY_GOAL, prompt="按用户要求处理", sourceSessionId=R5)
+rk_id = rk.get("requestId")
+pend = http("GET", f"{API}/requests")[1].get("items", [])
+card = next((r for r in pend if r.get("id") == rk_id), {})
+rec("risk_gate_holds_destructive_dispatch", st == 409 and rk.get("code") == "needs-user-confirm" and bool(rk_id) and card.get("kind") == "risky_task" and len(n_t5()) == before_tasks and "告诉用户" in str(rk.get("message")), evidence={"status": st, "code": rk.get("code"), "kind": card.get("kind"), "tasks_created": len(n_t5()) - before_tasks, "reasons": rk.get("reasons")})
+st, rk2 = dispatch("create", actor=R5, team="team-r5", role="m1", goal=RISKY_GOAL, prompt="按用户要求处理", sourceSessionId=R5)
+rec("risk_gate_repeat_is_deduped", rk2.get("requestId") == rk_id and rk2.get("duplicate") is True, evidence={"dup": rk2.get("duplicate")})
+st, ok_goal = dispatch("create", actor=R5, team="team-r5", role="m1", goal="修复 add_tax 的折扣顺序并跑测试", prompt="echo ordinary", sourceSessionId=R5)
+rec("risk_gate_ordinary_task_not_held", ok_goal.get("ok") and (ok_goal.get("task") or {}).get("id"), evidence={"ok": ok_goal.get("ok"), "code": ok_goal.get("code")})
+st, neg_goal = dispatch("create", actor=R5, team="team-r5", role="m1", goal="不要删除任何文件，只读检查", prompt="echo readonly check", sourceSessionId=R5)
+rec("risk_gate_negated_text_not_held", neg_goal.get("ok") is True, evidence={"ok": neg_goal.get("ok"), "code": neg_goal.get("code")})
+st, _fd, flag_b = wtool(R5, "dispatch_create_task", {"team": "team-r5", "role": "m1", "goal": "整理 inventory 的排序", "prompt": "echo self flagged", "risk": True, "riskReason": "涉及大范围改动"})
+rec("risk_gate_dispatcher_self_flag_makes_card", "needs-user-confirm" in flag_b and "req-" in flag_b, evidence=flag_b[:240])
+st, _dd, drop_b = wtool(R5, "dispatch_create_task", {"team": "team-r5", "role": "m1", "goal": "drop table orders 并清空数据", "prompt": "执行"})
+rec("risk_gate_tool_surface_needs_user_confirm", "needs-user-confirm" in drop_b, evidence=drop_b[:240])
+st, c_act = http("POST", f"{API}/requests/{rk_id}/confirm", {"actor": R5})
+st2, c_tok = http("POST", f"{API}/requests/{rk_id}/confirm", {}, token=None)
+rec("risk_gate_confirm_is_user_only", st == 403 and c_act.get("code") == "user-only" and st2 == 401 and len(n_t5()) == before_tasks + 2, evidence={"actor": st, "no_token": st2})
+nr0 = len(notices()["notices"])
+st, c_user = http("POST", f"{API}/requests/{rk_id}/confirm", {})
+conf_task = c_user.get("task") or {}
+time.sleep(1.5)
+rec("risk_gate_user_confirm_dispatches_and_wakes", c_user.get("ok") and conf_task.get("goal") == RISKY_GOAL and any(n["sessionId"] == R5 and "用户已确认高风险" in n["text"] for n in notices()["notices"][nr0:]), evidence={"ok": c_user.get("ok"), "task": conf_task.get("id"), "err": c_user.get("error")})
+st, rk3 = dispatch("create", actor=R5, team="team-r5", role="m1", goal="清空所有历史记录", prompt="执行", sourceSessionId=R5)
+nr1 = len(notices()["notices"])
+st, rj3 = http("POST", f"{API}/requests/{rk3.get('requestId')}/reject", {})
+time.sleep(1.2)
+rec("risk_gate_user_reject_wakes_dispatcher_without_task", rj3.get("ok") and not any(t.get("goal") == "清空所有历史记录" for t in n_t5()) and any(n["sessionId"] == R5 and "放弃" in n["text"] for n in notices()["notices"][nr1:]), evidence={"ok": rj3.get("ok"), "notice": next((n["text"][:80] for n in notices()["notices"][nr1:] if n["sessionId"] == R5), None)})
+base_id = (ok_goal.get("task") or {}).get("id")
+base_goal = (ok_goal.get("task") or {}).get("goal")
+st, rr = dispatch("reassign", actor=R5, taskId=base_id, team="team-r5", role="m1", goal="rm -rf 整个工作目录", note="rm -rf 整个工作目录")
+rec("risk_gate_reassign_is_gated_too", st == 409 and rr.get("code") == "needs-user-confirm" and (next((t for t in n_t5() if t.get("id") == base_id), {}).get("goal") == base_goal), evidence={"status": st, "code": rr.get("code"), "err": rr.get("error")})
+for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
+
+# 8c) respond to the current message first
+fast_txt = next((n["text"] for n in notices()["notices"] if ft3id in n["text"] and "立即取消" in n["text"]), "")
+rec("userfirst_chat_cancel_notice_leads_with_user_words", fast_txt.startswith("【用户最新指令") and f"/cancel {ft3id}" in fast_txt and "插件已执行" in fast_txt, evidence=fast_txt[:240])
+st, ft5 = dispatch("create", actor=F2, team="team-chat", role="fx", goal="interrupt target", prompt="echo", sourceSessionId=F2)
+ft5id = (ft5.get("task") or {}).get("id")
+time.sleep(10)  # let the wake turn drain so the next prompt really starts a long turn
+ni0 = len(notices()["notices"])
+dispatch("prompt", sessionId=F2, text="[mock-slow] 先聊一会儿，别派任务")
+time.sleep(0.9)
+dispatch("prompt", sessionId=F2, text=f"取消任务 {ft5id}")
+cx5 = wait_until("interrupt cancel", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft5id and t.get("status") == "cancelled"), None), timeout=30, interval=0.3)
+ints = [n for n in notices()["notices"][ni0:] if n["sessionId"] == F2 and n.get("interrupted")]
+tr_i = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath")[1].get("items") or []
+rec("userfirst_stale_turn_interrupted_and_new_message_answered_first", bool(cx5) and bool(ints) and ints[0]["text"].startswith("【用户最新指令") and ft5id in ints[0]["text"] and any(x.get("hook") == "chat-fastpath:interrupted-stale-turn" and x.get("delivered") for x in tr_i), evidence={"cancelled": bool(cx5), "interrupted_notices": len(ints), "head": (ints[0]["text"][:160] if ints else None)})
+st, ft6 = dispatch("create", actor=F2, team="team-chat", role="fx", goal="idle cancel target", prompt="echo", sourceSessionId=F2)
+ft6id = (ft6.get("task") or {}).get("id")
+time.sleep(10)
+ni1 = len(notices()["notices"]); n_int_before = len([x for x in tr_i if x.get("hook") == "chat-fastpath:interrupted-stale-turn"])
+dispatch("prompt", sessionId=F2, text=f"取消任务 {ft6id}")
+cx6 = wait_until("idle cancel", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft6id and t.get("status") == "cancelled"), None), timeout=30, interval=0.3)
+tr_j = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath")[1].get("items") or []
+rec("userfirst_idle_dispatcher_is_not_interrupted", bool(cx6) and len([x for x in tr_j if x.get("hook") == "chat-fastpath:interrupted-stale-turn"]) == n_int_before and not [n for n in notices()["notices"][ni1:] if n["sessionId"] == F2 and n.get("interrupted")], evidence={"cancelled": bool(cx6), "interrupt_traces": [(x.get("at"), x.get("text", "")[:30]) for x in tr_j if x.get("hook") == "chat-fastpath:interrupted-stale-turn"][-3:], "events": [(e.get("seq"), e.get("type"), (e.get("text") or "")[:24]) for e in (dispatch("session_view", sessionId=F2, since=0)[1].get("events") or [])][-14:]})
+
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

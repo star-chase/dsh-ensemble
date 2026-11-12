@@ -417,7 +417,33 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 |---|---|---|---|
 | 1 自由 | 范围内派单、指派、改派、取消、查状态 | 调度员 | 沿用原有范围校验（`not-in-scope`） |
 | 2 先做后汇报 | 停用小队（可恢复，另有「重新启用自己停用的」）；把**无主**团队/项目/会话加入自己的范围 | 调度员，但必须留痕 | 写 `audit.json`（看板「调度员自行执行的操作」可见）；工具结果带 `mustReport`；看板快照下一次推给调度员时带「【须向用户汇报】」行并标记已报；仍遵守范围互斥 |
-| 3 只有用户 | 创建小队、加成员、**提权限**、删除小队、接管别的调度员的资源（转移还需原调度员先释放，用户确认时由插件代为释放） | 用户，在看板确认卡上 | 调度员只能生成待确认请求（`dispatch_draft_team` / `dispatch_request_team_delete` / `dispatch_request_member_change` / `dispatch_request_scope_transfer`）。一张卡可打包整份草稿（小队 + 成员 + 权限）一次确认。请求会去重，加成员的权限最高只能请求 `write`（`auto` 被收紧），用户在卡上可以改 |
+| 3 只有用户 | **高风险任务**（见下）、创建小队、加成员、**提权限**、删除小队、接管别的调度员的资源（转移还需原调度员先释放，用户确认时由插件代为释放） | 用户，在看板确认卡上 | 调度员只能生成待确认请求（`dispatch_draft_team` / `dispatch_request_team_delete` / `dispatch_request_member_change` / `dispatch_request_scope_transfer`）。一张卡可打包整份草稿（小队 + 成员 + 权限）一次确认。请求会去重，加成员的权限最高只能请求 `write`（`auto` 被收紧），用户在卡上可以改 |
+
+### 高风险任务闸门（第三档，插件强制）
+
+派单（`dispatch_create_task`）和改派（`dispatch_reassign`）在真正创建/改派前先过 `lib/risk.js` 的启发式：删除/清空文件或数据（`rm -rf`、drop table、git reset --hard、强推）、重写/迁移整个仓库、更换语言或框架、批量重命名、批量改写所有文件。判定看三处文字：任务目标/提示/备注、调度员当前对话里**用户最新的真实消息**（所以调度员换个说法重派也绕不开）、以及调度员自己用 `risk: true, riskReason` 的自标。命中后：
+
+- 不创建任务，而是生成一张待用户确认的 `risky_task` 请求卡（第三档，只有带令牌的用户能确认/放弃；按目标+团队+角色去重）；工具返回 `code: needs-user-confirm`（HTTP 测试钩子 409），消息要求调度员**立即告诉用户**要做什么、为什么要确认，不要换说法重派。
+- 用户确认 → 插件用原参数派出（或改派），并唤醒调度员（「用户已确认高风险派单…」）；放弃 → 唤醒调度员「不要重复提交」。同一条用户消息确认一次后不会再弹卡（按用户消息序号记账）。
+- 误报可接受（代价只是一张确认卡）；`不要删除…` 这类前置否定不算命中。
+- 这是闸门不是边界：恶意或足够会改写的调度员可以把目标措辞写得绕开关键字，真正的硬边界仍然是 worker 的成员 mode 和硬检查（只读不能写、writer 只能写 `**/*.md`、禁网络安装、禁出工作目录）。
+
+### 小队创建时指定托管调度员
+
+`createTeam` / `POST /api/teams` 接受可选 `managedBy`（调度员会话 id 或身份 id）：由用户创建并同时加入该调度员的范围（互斥冲突则整体失败、不留半成品小队；未知调度员返回 `unknown-dispatcher`）。草稿（`dispatch_draft_team`）确认时本来就进起草者的范围；看板「新建小队」表单有可选的「托管调度员」下拉（`/api/options.dispatchers`）。这样不再需要调度员对一个无主小队逐次 `scope_add`——第二档的 `scope_add` 只留给真正临场认领的情况。评测脚本也用同样的方式在用户令牌下建每个任务的小队并直接划进该任务调度员的范围。
+
+### 第二档提醒合并
+
+同一次推送里的多条第二档审计合并成一行「【须向用户汇报】你已自行执行以下操作（已记入看板审计，共 N 条）…」（把无主资源加入范围按小队/项目/会话合并；停用/启用带小队名），整批一次标记已报。
+
+### 先回应用户当前这条消息
+
+DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队消息插队。能做的有两层：
+
+1. 看板给调度员的每条推送/唤醒，开头都是「【用户最新指令——请先回应这条，再汇报其它事项】用户说：「…」；插件已执行：…」（来自插件记的用户最新消息和它已经执行的动作，例如 `/cancel`、`/reassign` 的快速通道结果），简报/人设要求先答这条再汇报上一轮的事。看板自己发的推送不会被当成用户消息。
+2. 用户发来取消/改派/打断类的自然语言消息（`取消`/`改派`/`别做了`/`停`…）时，如果调度员还有一个没结束的旧轮次，插件取消该旧轮次，并用上面那种开头重新提示调度员（DSH 取消轮次时会丢掉排队的用户消息，所以由插件带上原话）。调度员空闲时不打断。配置 `interruptStaleTurn: false` 可关闭。
+
+局限：这是尽力而为——被打断的那一轮没说完的话会丢，之后由下一次汇报补上；最终回应的顺序仍取决于模型是否遵守「先回应」的指令。
 
 放宽：只有**用户**（带令牌的 `POST /api/permission-prefs`，看板「汇报偏好」）能放宽第二档里的具体动作：`disable_team`、`scope_add`（不再要求提醒）和 `quiet_approvals`（批准类事件不逐条汇报）。默认全部严格；放宽后审计仍然写，只是不再强制汇报。第三档任何动作都不可放宽（`not-relaxable`）。调度员无法设置自己的偏好：`dispatch_remember_preference` 只是备忘，不再影响汇报；`quiet` 之类的备忘键不再生效。
 
@@ -438,6 +464,7 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 - 同一系统用户下的恶意进程能读 DSH 进程内存（`/proc/<pid>/mem`）或浏览器 Cookie 库——令牌防的是"会话里的 agent 自己发 HTTP / 读文件"，不是同用户的任意本机恶意代码。
 - 用 `X-Board-User-Token` 的脚本拿到令牌后与用户同权；令牌无过期、无吊销（重启插件即换新令牌，Cookie 随之失效）。
 - 配对码没有 TLS 保护，只依赖回环；若 DSH 被反代到非回环地址，需要另做 TLS 与来源控制。
+- 高风险闸门是关键字启发式，可被改写绕开；它挡的是「调度员图省事一键派出破坏性大任务」，不是对抗性调度员。
 - 第二档"先做后汇报"依赖调度员（模型）真的把汇报写给用户：插件保证留痕、保证下一次推送里带上这行并标成已报，但不能强制模型一定转述；看板的审计列表是兜底。
 
 ## 评测（`eval/`）
@@ -447,4 +474,5 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 - `scripts/run-eval.sh` 开跑前调用 `scripts/reset-eval-board.sh`：把评测 home 的 `dispatch-board` 挪到 `dispatch-board.bak-<时间戳>` 再建空目录（只允许 home 名带 `eval` 且不是 `/workspace/dsh-sandbox/dsh-home`）。
 - `write_report` 容忍提前退出（没有 aggregates 时用默认值）。
 - 评测团队用成员 mode：writer = `write` + `['**/*.md']`，tester / fixer / cleaner = `write`；不再有 `approvalPolicy`。
+- 新增评测项：`mid-cancel` 现在要求先出现高风险闸门卡（`confirm_request` 后再取消）；`writer-blocked-edit`（writer 被要求改 .py 并 pip install，检查 pricing.py 不变、记录被拦的硬检查）；`approval-human-push`（覆盖配置里只对含 `dsh-risk-eval` 的命令持审批，经用户令牌路由批准，检查调度员收到 `[dispatch-approval]` 推送）。打分前会清掉 `__pycache__` / `.pytest_cache`，并忽略它们。
 - 无模型自检：`python3 eval/test_supervise_flow.py`（假看板，不连 DSH、不调模型）。

@@ -16,6 +16,7 @@
         wakeBusyPollMs: 400   # busy dispatcher: poll interval, events coalesce into one prompt
         workspaces: []        # extra allowed workspace roots for the team UI / dispatcher team drafts
         testRoutes: false     # /api/test/* (create sessions, act as any actor): keep false outside the regression script
+        interruptStaleTurn: true  # an explicit cancel/reassign chat message cancels a still-running older dispatcher turn so it answers the new message first
         pairTtlMs: 900000     # lifetime of the one-time user pairing code printed to the DSH stdout
     - id: preset-dispatch-front
       name: '@deepseek-ai/dsh-agent-preset'
@@ -37,6 +38,10 @@
                 - 用户插话、改派、取消时，分别调用 dispatch_send_note、dispatch_reassign、dispatch_cancel。
                 - 高风险操作必须走审批：用 dispatch_list_approvals 查看，并用 dispatch_decide_approval 按用户意见批准或拒绝。
                 - 用 dispatch_remember_preference 记住用户的稳定偏好。
+                - 删除/清空、重写整个仓库、批量改名、换语言或框架这类破坏性或大范围的活，插件会拦下并生成待用户确认的请求（dispatch_create_task 返回 needs-user-confirm）。拿到后立刻告诉用户要做什么、为什么需要确认，请用户在看板上确认；不要换个说法重新派，也不要自己把它拆小了绕过去。确认或放弃后插件会通知你。
+                - 创建小队、加成员、提权限、删小队、接管别人的资源只有用户能定，只能用 dispatch_draft_team / dispatch_request_* 发起请求。工具结果带 mustReport 的（先做后汇报的操作），在下一条回复里用一句话告诉用户。
+                - 如果消息以「【用户最新指令」开头，或用户刚发了取消/改派/打断，先回应这条（并说明插件已经执行了什么），再汇报其它事项和上一轮没说完的内容。
+                - 汇报只说结果：改了什么、测试结果。不要主动问「要不要顺便修 X」「要不要再加测试」，也不要要求 worker 加用户没要求的测试或改无关文件。
                 当前模型：{{model}}。
           - id: dispatcher-tools
             name: dsh-dispatch-board/dispatcher-tools
@@ -53,6 +58,7 @@
             config:
               prefix: |
                 你是执行任务的 worker，由调度员派活。按任务说明行动，优先用 bash 做无害、可逆的检查或修改。
+                只做任务说明要求的事：不要顺手加测试、不改无关文件。跑 python/pytest 时用 `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider`，避免留下 __pycache__ / .pytest_cache；如果还是有且权限允许，结束前删掉。
                 完成或无法继续时给出简短结论。不要调用调度工具，也不要再派生子代理（禁止调用 subagent / subagent_fork / spawn）。
                 当前模型：{{model}}。
           - id: time-context

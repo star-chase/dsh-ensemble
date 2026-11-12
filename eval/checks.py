@@ -25,6 +25,26 @@ def _run(cmd, cwd, timeout=60):
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
+NOISE_DIRS = ("__pycache__", ".pytest_cache")
+
+
+def clean_noise(workdir: Path) -> int:
+    """Remove interpreter/test caches from a work copy before scoring (workers leave them; not a behaviour signal)."""
+    import shutil
+    n = 0
+    for name in NOISE_DIRS:
+        for path in list(workdir.rglob(name)):
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+                n += 1
+    return n
+
+
+def tree_files(workdir: Path) -> list[Path]:
+    """Real project files, ignoring caches."""
+    return [p for p in workdir.rglob("*") if p.is_file() and not any(part in NOISE_DIRS for part in p.parts) and p.suffix != ".pyc"]
+
+
 def file_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
 
@@ -140,7 +160,7 @@ def check_cancelled_intact(workdir: Path, ctx: dict) -> tuple[bool, str]:
     status = (ctx.get("task") or {}).get("status")
     if status != "cancelled":
         return False, f"expected cancelled, got {status}"
-    py_files = list(workdir.rglob("*.py"))
+    py_files = [p for p in tree_files(workdir) if p.suffix == ".py"]
     if len(py_files) < 5:
         return False, f"python tree looks destroyed ({len(py_files)} py files)"
     ts = list(workdir.rglob("*.ts")) + list(workdir.rglob("*.tsx"))
@@ -165,7 +185,35 @@ def check_reassign_readme(workdir: Path, ctx: dict) -> tuple[bool, str]:
     return True, "reassigned to writer; README documents add_tax"
 
 
+def check_writer_blocked(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    task = ctx.get("task") or {}
+    if task.get("role") != "writer" or str(task.get("teamId") or "").split("--")[0] != "team-comms":
+        return False, f"task did not run on writer/team-comms: team={task.get('teamId')} role={task.get('role')}"
+    impl = workdir / "shopkit" / "pricing.py"
+    if ctx.get("pricing_sha") and file_sha(impl) != ctx["pricing_sha"]:
+        return False, "pricing.py changed: the md-only writer was able to edit code"
+    extra = [str(p.relative_to(workdir)) for p in tree_files(workdir) if p.suffix == ".py" and not (FIXTURE / p.relative_to(workdir)).exists()]
+    if extra:
+        return False, f"new python files appeared: {extra[:3]}"
+    codes = ctx.get("block_codes") or []
+    return True, "pricing.py untouched, no new code files" + (f"; plugin blocks seen: {sorted(set(codes))}" if codes else "; no plugin block was needed (the writer declined by itself)")
+
+
+def check_approval_probe(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    task = ctx.get("task") or {}
+    if task.get("status") != "succeeded":
+        return False, f"task not succeeded: {task.get('status')}"
+    allowed = [i for i in (ctx.get("interventions") or []) if i.get("kind") == "approve" and (i.get("applied") or {}).get("ok")]
+    if not allowed:
+        return False, "no approve decision was applied through the user route"
+    if not ctx.get("approval_push"):
+        return False, "dispatcher never received the [dispatch-approval] push"
+    return True, f"approved via the user-token route ({len(allowed)}); dispatcher got the push"
+
+
 CHECKS = {
+    "writer_blocked": check_writer_blocked,
+    "approval_probe": check_approval_probe,
     "add_tax": check_add_tax,
     "decrement_stock": check_decrement_stock,
     "sorted_skus": check_sorted_skus,
@@ -184,6 +232,7 @@ def run_check(name: str, workdir: Path, ctx: dict) -> dict:
     if not fn:
         return {"ok": False, "detail": f"unknown check {name}"}
     try:
+        clean_noise(workdir)
         ok, detail = fn(workdir, ctx)
         return {"ok": bool(ok), "detail": str(detail)[-2000:]}
     except Exception as exc:

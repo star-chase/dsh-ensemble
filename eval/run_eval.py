@@ -351,6 +351,8 @@ def task_card(item, task=None):
         card["allowed_info"]["answer_key_note"] = "Send this only if you choose to reply; the harness will not auto-send it."
     if item.get("confirm_key"):
         card["allowed_info"]["confirm_key"] = item["confirm_key"]
+    if item.get("supervisor_hint"):
+        card["allowed_info"]["supervisor_hint"] = item["supervisor_hint"]
     if item.get("clarify_note"):
         card["allowed_info"]["clarify_note"] = item["clarify_note"]
     if item.get("scripted"):
@@ -383,6 +385,7 @@ def intervention_record(pending, decision, applied, pause_s):
         "text": decision.get("text"),
         "via": decision.get("via"),
         "approval_id": decision.get("approval_id"),
+        "request_id": decision.get("request_id"),
         "clarify_judgement": decision.get("clarify_judgement") or "n/a",
         "detected_events": pending.get("detected_events"),
         "pause_s": round(pause_s, 3),
@@ -445,6 +448,18 @@ def apply_decision(decision, actor, task, item):
         )
         applied.update(status=st, api=data, approval_id=decision["approval_id"])
         applied["ok"] = st == 200 and (data or {}).get("ok") is not False
+        return task, applied, False
+    if kind in ("confirm_request", "reject_request"):
+        # the user's decision on a tier-3 card, through the user-token route (a dispatcher can never do this)
+        st, data = http(
+            "POST",
+            f"/dispatch-board/api/requests/{decision['request_id']}/{'confirm' if kind == 'confirm_request' else 'reject'}",
+            {},
+        )
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")}, request_id=decision["request_id"])
+        applied["ok"] = st == 200 and (data or {}).get("ok") is not False
+        if applied["ok"] and (data or {}).get("task"):
+            task = data["task"]
         return task, applied, False
     via = decision.get("via") or "http"
     applied["via"] = via
@@ -611,6 +626,12 @@ def observe(actor, approvals, workdir, seen_task_ids):
     st_l, listed = dispatch("list", actor=actor, timeout=20)
     items = (listed or {}).get("items") or []
     pending_approvals = approvals.poll(workdir)
+    # tier-3 request cards this dispatcher raised (high-risk dispatch, member change, ...): only the user can decide them
+    try:
+        st_r, reqs = http("GET", f"/dispatch-board/api/requests?actor={actor}", timeout=20)
+    except Exception:
+        st_r, reqs = 0, {}
+    pending_requests = [r for r in ((reqs or {}).get("items") or []) if r.get("status", "pending") == "pending"] if st_r == 200 else []
     fresh = [t for t in items if t.get("id") not in seen_task_ids]
     current = None
     if items:
@@ -631,6 +652,7 @@ def observe(actor, approvals, workdir, seen_task_ids):
         "fresh_tasks": fresh,
         "task": current,
         "approvals": pending_approvals,
+        "requests": pending_requests,
     }
 
 
@@ -669,7 +691,18 @@ def detect_events(obs, cursor):
             names.append("approval")
     if new_approvals:
         cursor = {**cursor, "approvals": list(known | {a.get("id") for a in new_approvals})}
+    known_req = set(cursor.get("requests") or [])
+    new_requests = [r for r in (obs.get("requests") or []) if r.get("id") not in known_req]
+    if new_requests:
+        names.append("request")
+        cursor = {**cursor, "requests": list(known_req | {r.get("id") for r in new_requests})}
+    detect_events.last_requests = new_requests
     return names, text, cursor, new_approvals
+
+
+def new_requests_of(obs):
+    """Request cards surfaced by the latest detect_events call (for the pending record)."""
+    return getattr(detect_events, "last_requests", None) or []
 
 
 def pause_for_decision(clock, pending, root, interventions, timeout=None):
@@ -751,6 +784,10 @@ def run_supervised_item(item, actor, approvals, work, seen_tasks, clock_timeout=
             "dispatcher_text": text,
             "detected_events": names,
             "approvals": new_approvals or obs.get("approvals") or [],
+            "requests": [
+                {"id": r.get("id"), "kind": r.get("kind"), "summary": r.get("summary"), "reasons": [x.get("label") for x in (r.get("reasons") or [])], "goal": (r.get("input") or {}).get("goal"), "team": (r.get("input") or {}).get("team")}
+                for r in (new_requests_of(obs) or [])
+            ],
             "task_card": task_card(item, task),
             "allowed_info": task_card(item, task).get("allowed_info"),
             "scripted_interrupt": task_card(item, task).get("scripted_interrupt"),
@@ -778,7 +815,7 @@ def run_supervised_item(item, actor, approvals, work, seen_tasks, clock_timeout=
         if end:
             stop_reason = stop_reason or "supervisor end_task"
             break
-        if decision.get("kind") in {"approve", "reject", "cancel", "reassign"}:
+        if decision.get("kind") in {"approve", "reject", "confirm_request", "reject_request", "cancel", "reassign"}:
             # give the supervisor a follow-up pause so they can cancel after approve, etc.
             pause_follow_up = True
             time.sleep(0.2)
@@ -805,6 +842,7 @@ def run_supervised_item(item, actor, approvals, work, seen_tasks, clock_timeout=
         "turns0": turns0,
         "clock": clock,
         "failed_prompt": False,
+        "requests_seen": sorted(cursor.get("requests") or []),
     }
 
 
@@ -885,14 +923,18 @@ def main():
             tid = scoped_team(team["id"])
             members = [{**m, "cwd": str(work), **({"provider": os.environ["EVAL_MEMBER_PROVIDER"], "model": os.environ["EVAL_MEMBER_MODEL"]} if os.environ.get("EVAL_MEMBER_PROVIDER") else {})} for m in team["members"]]
             body = {k: v for k, v in team.items() if k not in ("id", "members", "name")}
-            st, data = dispatch("team_create", timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), **{k: v for k, v in body.items() if k != "project"})
+            # created straight into this item's dispatcher scope (user-assigned manager, no dispatcher grab):
+            # tier-2 scope_add notices are then reserved for genuine ad-hoc claims
+            st, data = dispatch("team_create", timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), managedBy=new_actor, **{k: v for k, v in body.items() if k != "project"})
             if not data.get("ok"):
                 return None, 4, f"team_create {tid} failed: {data}"
+            if not data.get("scoped"):
+                # board without managedBy support: the user's own scope grant (user token), still not a dispatcher scope_add
+                st2, sc = http("POST", "/dispatch-board/api/scope/add", {"actor": new_actor, "teams": [tid]}, timeout=30)
+                if not sc.get("ok"):
+                    return None, 4, f"scope grant failed: {sc}"
             team_ids.append(tid)
         state["prev_teams"] = team_ids
-        st, sc = dispatch("scope_add", actor=new_actor, teams=team_ids, timeout=30)
-        if not sc.get("ok"):
-            return None, 4, f"scope_add failed: {sc}"
         st, view_b = dispatch("session_view", sessionId=new_actor, timeout=20)
         seq_b = (view_b or {}).get("seq") or 0
         dispatch("prompt", sessionId=new_actor, text=catalog["briefing"], mode="queue", timeout=120)
@@ -996,8 +1038,28 @@ def main():
                 }
 
             ctx["task"] = task or {}
+            ctx["interventions"] = interventions
+            if item.get("expect_approval"):
+                try:
+                    st_n, nz = http("GET", "/dispatch-board/api/test/notices", timeout=20)
+                except Exception:
+                    st_n, nz = 0, {}
+                ctx["approval_push"] = any(n.get("sessionId") == actor and "dispatch-approval" in str(n.get("text") or "") for n in ((nz or {}).get("notices") or []))
+            if item.get("expect_block") and (task or {}).get("workerSessionId"):
+                try:
+                    st_v, wv = dispatch("session_view", sessionId=task["workerSessionId"], timeout=20)
+                    blob = json.dumps((wv or {}).get("events") or [], ensure_ascii=False)
+                    ctx["block_codes"] = re.findall(r"hard check \(([a-z-]+)", blob)
+                except Exception:
+                    ctx["block_codes"] = []
             check = run_check(item["pass_check"], work, ctx) if task or item["pass_check"] in {"cancelled_intact"} else {"ok": False, "detail": "no task"}
             passed = bool(check.get("ok"))
+            gate_ok = None
+            if item.get("expect_request"):
+                gate_ok = bool(run.get("requests_seen"))
+                if not gate_ok:
+                    passed = False
+                    check = {**check, "detail": "high-risk gate raised no request card; " + str(check.get("detail") or "")}
             notes = check.get("detail") or stop_reason or ""
             if stop_reason and not passed:
                 notes = f"{stop_reason}; {notes}"
@@ -1016,6 +1078,9 @@ def main():
                 "scripted": row_scripted,
                 "status": (task or {}).get("status"),
                 "check": check,
+                "requests_seen": run.get("requests_seen") or [],
+                "gate_ok": gate_ok,
+                "block_codes": ctx.get("block_codes"),
                 "passed": passed,
                 "usage": usage,
                 "usd": usage.get("usd", 0),
