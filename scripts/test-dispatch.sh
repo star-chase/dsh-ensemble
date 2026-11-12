@@ -1287,7 +1287,8 @@ time.sleep(12)
 t0 = time.time()
 dispatch("prompt", sessionId=F2, text=f"/reassign {ft4id} role=wr -- 只写 README，不动代码")
 chat_re = wait_until("chat reassign", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft4id and t.get("role") == "wr" and "只写 README" in str(t.get("goal"))), None), timeout=20, interval=0.1)
-rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 6, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
+# plugin work is immediate; the only wait is the bounded (reportOnEndTimeoutMs=6000 here) report request to a running member
+rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 12, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
 for tid_ in (ft2id, rtask.get("id"), (c1.get("task") or {}).get("id")):
     if tid_:
         dispatch("cancel", actor=M, taskId=tid_, reason="modes test done")
@@ -1918,6 +1919,34 @@ rec("reassign_report_timeout_falls_back_to_snapshot", cc9.get("ok") and ask11.ge
 cn9 = next((n for n in notices()["notices"] if n["sessionId"] == R9 and "立即取消" in n["text"] and t11id in n["text"]), None)
 rec("reassign_report_cancel_notice_carries_snapshot_diff", bool(cn9) and "b.py" in cn9["text"] and "无成员汇报" in cn9["text"], evidence={"head": (cn9 or {}).get("head", "")[:400]})
 rec("reassign_report_cancel_does_not_revert_files", (r9_proj / "b.py").read_text() == "y = 11\n", evidence={})
+
+# 9d) stale replies after a user interrupt
+tr_sup = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=milestone:suppressed")[1].get("items") or []
+bogus = [n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and "失败" in n["text"] and t10id in n["text"]]
+rec("stale_closing_event_of_plugin_ended_member_is_not_a_failure", not bogus and any(x.get("hook") == "milestone:suppressed-plugin-ended" for x in tr_sup), evidence={"bogus_failure_wakes": len(bogus), "suppressed_traces": len(tr_sup)})
+time.sleep(8)  # let R9's wake turns drain so the next prompt starts a long turn
+dispatch("prompt", sessionId=R9, text="[mock-slow] 先聊一会儿，别派任务")
+time.sleep(0.9)
+dispatch("prompt", sessionId=R9, text="你好，换个话题聊聊")
+def _r9_events():
+    return dispatch("session_view", sessionId=R9, since=0)[1].get("events") or []
+def _stale_ready():
+    ev = _r9_events()
+    return ev if any(e.get("stale") for e in ev) and sum(1 for e in ev if e.get("type") == "turn/end") >= 1 and any(e.get("type") == "user/message" and "换个话题" in (e.get("text") or "") for e in ev) else None
+ev9 = wait_until("stale reply marked", _stale_ready, timeout=30, interval=0.5) or _r9_events()
+stale_ev = [e for e in ev9 if e.get("stale")]
+time.sleep(5)
+ev9 = _r9_events(); stale_ev = [e for e in ev9 if e.get("stale")]
+tr_st = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=stale-reply")[1].get("items") or []
+rec("stale_reply_marked_superseded_in_event_stream", bool(stale_ev) and all(e["text"].startswith("【过期回复") for e in stale_ev) and "换个话题" in (stale_ev[0].get("supersededBy") or "") and any(x.get("hook") == "stale-reply:marked" for x in tr_st), evidence={"n": len(stale_ev), "head": (stale_ev[0]["text"][:80] if stale_ev else None), "by": (stale_ev[0].get("supersededBy") if stale_ev else None)})
+last_reply = [e for e in ev9 if e.get("type") == "assistant/message" and (e.get("text") or "").strip()][-1:]
+rec("stale_reply_latest_answer_is_not_marked", bool(last_reply) and not last_reply[0].get("stale") and not last_reply[0]["text"].startswith("【过期回复"), evidence={"last": (last_reply[0]["text"][:60] if last_reply else None)})
+n_marked_before = len(stale_ev)
+time.sleep(1)
+dispatch("prompt", sessionId=R9, text="你好，只是打个招呼")
+time.sleep(6)
+ev9b = _r9_events()
+rec("stale_reply_idle_message_has_no_mark", len([e for e in ev9b if e.get("stale")]) == n_marked_before, evidence={"before": n_marked_before, "after": len([e for e in ev9b if e.get("stale")])})
 
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
