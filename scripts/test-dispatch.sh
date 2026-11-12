@@ -973,19 +973,19 @@ st2, wtl, wb = wtool(wid["fx"], "dispatch_member_set_mode", {"teamId": "team-mod
 st3, tm = http("GET", f"{BASE}/dispatch-board/api/teams/team-modes?actor={M}")
 fx_now = next((m for m in ((tm.get("team") or {}).get("members") or []) if m["role"] == "fx"), {})
 rec("mode_worker_cannot_change", wchg.get("code") == "worker-forbidden" and fx_now.get("mode") == "write" and ("isError\": true" in wb or "unknown" in wb.lower() or "not" in wb.lower()), evidence={"http": wchg, "tool": wb[:160], "mode": fx_now.get("mode")})
-st, noconf = http("POST", MODE_URL, {"actor": M, "mode": "readonly"})
-rec("mode_change_dispatcher_needs_confirm", st == 400 and noconf.get("code") == "needs-confirm", evidence=noconf)
-st, upd_nc = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-modes", {"actor": M, "members": [{**W, "role": "fx", "mode": "readonly"}]})
-rec("mode_team_update_mode_needs_confirm", st == 400 and upd_nc.get("code") == "needs-confirm", evidence=upd_nc)
+st, noconf = http("POST", MODE_URL, {"actor": M, "mode": "readonly", "confirm": True})
+rec("mode_change_by_dispatcher_rejected_user_only", st == 403 and noconf.get("code") == "user-only", evidence=noconf)
+st, upd_nc = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-modes", {"actor": M, "confirm": True, "members": [{**W, "role": "fx", "mode": "readonly"}]})
+rec("mode_team_update_by_dispatcher_rejected_user_only", st == 403 and upd_nc.get("code") == "user-only", evidence=upd_nc)
 st, user_chg = http("POST", MODE_URL, {"mode": "readonly"})  # no actor = the user on the board
 p_after = pol(wid["fx"])
 st, d, b = wtool(wid["fx"], "write", {"file_path": str(pathlib.Path(md_dir) / "fx-after-ro.txt"), "content": "x"})
 rec("mode_change_by_user_repins_resident",
     user_chg.get("ok") and (user_chg.get("member") or {}).get("mode") == "readonly" and p_after.get("preset") == "read-only"
     and "readonly-edit" in b, evidence={"chg": user_chg.get("ok"), "preset": p_after.get("preset"), "blob": b[:160]})
-st, disp_chg = http("POST", MODE_URL, {"actor": M, "mode": "write", "confirm": True})
+st, disp_chg = http("POST", MODE_URL, {"mode": "write"})  # restored by the user (a dispatcher can no longer do this)
 p_back = pol(wid["fx"])
-rec("mode_change_by_dispatcher_confirmed", disp_chg.get("ok") and p_back.get("preset") == "workspace-write", evidence={"ok": disp_chg.get("ok"), "preset": p_back.get("preset")})
+rec("mode_change_by_user_restores_write", disp_chg.get("ok") and p_back.get("preset") == "workspace-write", evidence={"ok": disp_chg.get("ok"), "preset": p_back.get("preset")})
 
 # approvals: native asks are forwarded to the queue; human resolution pushes into the dispatcher
 ESC = lambda cmd: {"command": cmd, "description": "esc", "sandbox_permissions": "danger-full-access", "justification": "e2e"}
@@ -1114,8 +1114,8 @@ rec("cwd_reassign_follows_new_member_cwd", c5.get("ok") and (c5.get("task") or {
 plain_sid = next((m.get("sessionId") for m in (dispatch("team_status", actor=M, teamId="team-cwd")[1].get("team") or {}).get("members", []) if m["role"] == "plain"), None)
 newcwd = os.path.join(md_dir, "member-sub2"); os.makedirs(newcwd, exist_ok=True)
 members_new = [{**W, "role": "pinned", "mode": "write", "cwd": newcwd, "lifecycle": "ephemeral"}, {**W, "role": "plain", "mode": "write", "lifecycle": "resident", "cwd": newcwd, "sessionId": plain_sid}]
-st, ucw = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-cwd", {"actor": M, "members": members_new})
-rec("cwd_member_cwd_change_needs_confirm_for_dispatcher", st == 400 and ucw.get("code") == "needs-confirm", evidence=ucw)
+st, ucw = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-cwd", {"actor": M, "confirm": True, "members": members_new})
+rec("cwd_member_cwd_change_by_dispatcher_rejected_user_only", st == 403 and ucw.get("code") == "user-only", evidence=ucw)
 st, ucu = http("PATCH", f"{BASE}/dispatch-board/api/teams/team-cwd", {"members": members_new})
 after = {m["role"]: m for m in ((ucu.get("team") or {}).get("members") or [])}
 rec("cwd_member_cwd_change_by_user_resets_resident_session", ucu.get("ok") and after.get("pinned", {}).get("cwd") == newcwd and (plain_sid is None or not after.get("plain", {}).get("sessionId")), evidence={"plain_before": plain_sid, "plain_after": after.get("plain", {}).get("sessionId")})
@@ -1363,6 +1363,30 @@ ui_file.unlink(); dispatch("reload_declared")
 st, dd = http("DELETE", f"{UI}/api/teams/team-ui", {"confirm": True})
 st, gone = http("GET", f"{UI}/api/teams/team-ui")
 rec("ui_team_delete_confirmed", dd.get("ok") and dd.get("deleted") == "team-ui" and gone.get("ok") is False, evidence={"delete": dd, "after": gone.get("error")})
+
+# ---------- 5b) the dispatcher has no direct team creation / member / mode path ----------
+removed_tools = ("dispatch_team_create", "dispatch_team_update", "dispatch_member_set_mode")
+tool_rows = {}
+for tn in removed_tools:
+    st, d, b = wtool(UIA, tn, {"name": "x", "teamId": "team-modes", "role": "fx", "mode": "auto", "confirm": True, "members": []})
+    tool_rows[tn] = ("isError\": true" in b) and ("ToolNotFound" in b or "unknown tool" in b)
+st, d, b = wtool(UIA, "dispatch_draft_team", {"name": "工具在", "members": [{"role": "zz", "description": "d"}]})
+rec("ui_removed_team_tools_absent", all(tool_rows.values()) and "isError\": true" not in b and "draftId" in b, evidence={"absent": tool_rows, "draft_tool_works": "draftId" in b})
+if "draftId" in b:
+    for dd_ in (http("GET", f"{UI}/api/team-drafts?actor={UIA}")[1].get("items") or []):
+        http("POST", f"{UI}/api/team-drafts/{dd_['id']}/reject", {})
+teams_before = sorted(t["id"] for t in http("GET", f"{UI}/api/teams")[1].get("items", []))
+st, h_create = http("POST", f"{UI}/api/teams", {"actor": UIA, "id": "team-sneaky", "name": "sneaky", "project": ui_dir, "members": [{"role": "a"}]})
+st2, h_update = http("PATCH", f"{UI}/api/teams/team-modes", {"actor": UIA, "members": [{**W, "role": "fx", "mode": "auto"}, {**W, "role": "intruder", "mode": "auto"}], "confirm": True})
+st3, f_create = dispatch("team_create", actor=UIA, asActor=True, id="team-sneaky2", name="sneaky2", project=ui_dir, members=[{"role": "a"}])
+st4, f_update = dispatch("team_update", actor=UIA, asActor=True, id="team-modes", name="renamed-by-dispatcher")
+teams_after = sorted(t["id"] for t in http("GET", f"{UI}/api/teams")[1].get("items", []))
+mt = http("GET", f"{UI}/api/teams/team-modes")[1].get("team") or {}
+rec("ui_dispatcher_cannot_create_or_edit_teams_over_http", st == 403 and h_create.get("code") == "user-only" and st2 == 403 and h_update.get("code") == "user-only" and f_create.get("code") == "user-only" and f_update.get("code") == "user-only" and teams_before == teams_after and mt.get("name") == "Modes" and not any(m["role"] == "intruder" for m in mt.get("members", [])) and next(m for m in mt["members"] if m["role"] == "fx")["mode"] != "auto", evidence={"codes": [h_create.get("code"), h_update.get("code"), f_create.get("code"), f_update.get("code")], "same_teams": teams_before == teams_after, "name": mt.get("name")})
+st, user_ok = http("POST", f"{UI}/api/teams", {"id": "team-user-made", "name": "用户手建", "project": ui_dir, "members": [{"role": "a", "description": "d"}]})
+st2, user_edit = http("PATCH", f"{UI}/api/teams/team-user-made", {"members": [{"role": "a", "description": "d", "mode": "auto"}, {"role": "b", "description": "e"}]})
+http("DELETE", f"{UI}/api/teams/team-user-made", {"confirm": True})
+rec("ui_user_side_create_and_edit_still_work", user_ok.get("ok") and user_edit.get("ok") and [m["role"] for m in user_edit["team"]["members"]] == ["a", "b"], evidence={"create": user_ok.get("ok"), "edit": user_edit.get("ok")})
 
 # ---------- 6) dispatcher-drafted teams (draft -> confirm card -> user confirm) ----------
 st, fd = dispatch("create_front", cwd=str(WORKDIR / "front-draft"))

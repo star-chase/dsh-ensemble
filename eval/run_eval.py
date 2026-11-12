@@ -860,7 +860,7 @@ def main():
             tid = scoped_team(team["id"])
             members = [{**m, "cwd": str(work)} for m in team["members"]]
             body = {k: v for k, v in team.items() if k not in ("id", "members", "name")}
-            st, data = dispatch("team_create", actor=new_actor, timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), **{k: v for k, v in body.items() if k != "project"})
+            st, data = dispatch("team_create", timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), **{k: v for k, v in body.items() if k != "project"})
             if not data.get("ok"):
                 return None, 4, f"team_create {tid} failed: {data}"
             team_ids.append(tid)

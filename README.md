@@ -279,7 +279,7 @@ Dispatcher = {
 }
 ```
 
-创建 / 修改走调度员工具或 HTTP；停用、删除是高风险操作，必须 `confirm: true`。
+创建 / 修改只由用户（看板表单或 HTTP，不带 actor）完成，或经用户确认的调度员草稿；调度员只能 `dispatch_draft_team` 起草。停用、删除是高风险操作，必须 `confirm: true`。
 
 `source=file` 的团队来自 `$DSH_HOME/dispatch-board/declared/teams`。API 修改只写入 `overlays/teams/<id>.json`，**不回写**声明文件。用删除工具时写入 `blocked/teams/<id>.json` 屏蔽并停用，并提示去改文件；声明文件被删掉后屏蔽会自动清除，团队从目录消失。
 
@@ -305,7 +305,8 @@ Scope = { teams[], projects[], sessions[] }   # 绑定到 dispatcherId
 
 | 工具 | 作用 |
 |---|---|
-| `dispatch_team_create` / `_update` / `_list` / `_status` | 团队目录与负载 |
+| `dispatch_draft_team` | 起草小队（只是草稿，用户在看板确认才创建；见下文） |
+| `dispatch_team_list` / `_status` | 团队目录与负载（调度员**没有**直接建团队 / 改团队 / 改成员权限的工具） |
 | `dispatch_team_disable` / `_delete` | 停用或删除（需 confirm） |
 | `dispatch_scope_add` / `_remove` / `_list` | 白名单范围（add 需 confirm，互斥） |
 | `dispatch_create_task` | 增加 `team` / `type` / `role` |
@@ -345,7 +346,7 @@ HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-a
 | `write`（默认） | `workspace-write` | 可写 cwd + tmp；读命令与 cwd 内测试无需审批；要升权的命令走原生审批 |
 | `auto` | `auto`（实验性，若本 profile 没有则回退） | 回退为 `workspace-write`，并由插件对「通过硬检查的升权请求」静默放行（不进队列，不通知） |
 
-worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/teams/:id/members/:role/mode` 对 worker 会话返回 `worker-forbidden`）。只有用户（看板/HTTP，不带 actor）或有范围的调度员（必须 `confirm:true`）能改；改完会重新套用到常驻会话。`dispatch_team_update` 里改 mode 同样需要 confirm。**改派永远不改原会话的 mode**，而是换到 mode 合适的成员（`dispatch_reassign` 可传 `mode`；没有合适成员返回 `mode-mismatch`）。
+worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` 对 worker 会话返回 `worker-forbidden`）。**调度员也不能改**：`dispatch_team_create` / `dispatch_team_update` / `dispatch_member_set_mode` 已删除，带 actor 的 `POST /api/teams`、`PATCH /api/teams/:id`、`POST …/members/:role/mode` 一律返回 `user-only`。只有用户（看板/HTTP，不带 actor）能改；改完会重新套用到常驻会话。**改派永远不改原会话的 mode**，而是换到 mode 合适的成员（`dispatch_reassign` 可传 `mode`；没有合适成员返回 `mode-mismatch`）。
 
 ### 原生模式的缺口与写死的硬检查（`lib/modes.js`，在 `tools/pre-execute` 里最先跑）
 
@@ -381,7 +382,7 @@ worker **改不了自己的 mode**（`dispatch_member_set_mode` / `POST /api/tea
 | 工具 / 路由 | 作用 |
 |---|---|
 | `dispatch_task_result` / `GET /api/tasks/:id/result` | 取任务完整结果 |
-| `dispatch_member_set_mode` / `POST /api/teams/:id/members/:role/mode` | 改成员 mode（worker 禁止，调度员需 confirm） |
+| `POST /api/teams/:id/members/:role/mode` | 改成员 mode（仅用户；带 actor 的调度员 / worker 会话被拒） |
 | `POST /api/tasks/:id/cancel` / `…/reassign` | 插件立即执行并通知/打断调度员 |
 | `GET /api/test/notices`（测试用） | 已发给调度员的通知、自动放行记录、已处理审批 |
 
