@@ -181,6 +181,11 @@ function decide(body) {
   const isWorker = /worker/i.test(model) || names.includes('bash') && !names.some((n) => n.startsWith('dispatch_'))
 
   if (isWorker) {
+    // The plugin asks a member to report before it ends it (cancel/reassign): answer with a report, unless the task says [mock-noreport].
+    if (/请立刻调用 member_report/.test(user)) {
+      if (toolCallsSinceLastUser(messages).has('member_report')) return textReply(model, '已汇报。')
+      return toolReply(model, 'member_report', { status: 'cancelled', summary: '被要求停止；停止前已改动 a.py。', filesChanged: [{ path: 'a.py', why: 'mock 汇报' }] }, 'call_report_1')
+    }
     const risky = /dsh-risk|审批|高风险/.test(user)
     const alreadyRisk = hasToolResult(messages) && /dsh-risk-hold-worker/.test(JSON.stringify(messages))
     if (risky && alreadyRisk) {
@@ -319,6 +324,8 @@ const server = createServer(async (req, res) => {
       log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
       if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(','))
       if (/\[mock-slow\]/.test(lastUserText(msgs))) await new Promise((r) => setTimeout(r, 3500))
+      // a member that never answers the plugin's report request (the plugin must fall back to the file snapshot)
+      if (/请立刻调用 member_report/.test(lastUserText(msgs)) && msgs.some((m) => m.role === 'user' && /\[mock-noreport\]/.test(textOf(m)))) await new Promise((r) => setTimeout(r, 9000))
       const payload = decide(body)
       const call = payload.choices[0].message.tool_calls?.[0]?.function?.name
       log(`  -> ${call || payload.choices[0].message.content}`)

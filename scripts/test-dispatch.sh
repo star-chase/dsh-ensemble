@@ -175,6 +175,7 @@ cat >"$OVERLAY" <<YAML
     holdTimeoutMs: 20000
     noticeDelayMs: 700
     testRoutes: true   # regression only: /api/test/* is OFF by default
+    reportOnEndTimeoutMs: 6000
 - id: llm-pi-ai
   config:
     providers:
@@ -1885,6 +1886,38 @@ wake9c = wait_until("r9c wake", lambda: next((n for n in notices()["notices"] if
 c9c = seg9(t9cid); l9c = c9c[-1] if c9c else {}
 rec("snapshot_no_report_falls_back_to_diff", bool(wake9c) and l9c.get("hasReport") is False and l9c.get("modified") == ["b.py"] and "无成员汇报" in wake9c["text"] and "b.py" in wake9c["text"], evidence={"row": {k: l9c.get(k) for k in ("modified", "hasReport", "line")}, "head": (wake9c or {}).get("head", "")[:300]})
 rec("snapshot_flags_shown_on_board_ui", all(x in page_html for x in ("汇报未提及", "汇报称改了但未发现改动", "无成员汇报", "文件快照", "汇报与实际不符")), evidence={})
+
+# 9c) cancel / reassign: ask the running member for a short report first; no answer -> snapshot diff; never revert
+st, t10 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="改代码", prompt="[mock-slow] echo r10", sourceSessionId=R9)
+t10id = (t10.get("task") or {}).get("id")
+(r9_proj / "a.py").write_text("x = 7\n"); (r9_proj / "b.py").write_text("y = 8\n")
+st, rr9 = http("POST", f"{API}/tasks/{t10id}/reassign", {"actor": R9, "team": "team-r9", "role": "m2", "note": "改给写文档的人，不要改代码，只写 README"}, timeout=60)
+pm9 = rr9.get("previousMember") or {}
+ask9 = rr9.get("memberReport") or {}
+rec("reassign_report_old_member_asked_and_answered", rr9.get("ok") and ask9.get("requested") is True and ask9.get("received") is True and (pm9.get("report") or {}).get("status") == "cancelled" and pm9.get("hasReport") is True, evidence={"ask": ask9, "report": (pm9.get("report") or {}).get("status"), "ok": rr9.get("ok"), "err": rr9.get("error")})
+rec("reassign_report_actual_changes_of_old_member", sorted(pm9.get("changedFiles") or []) == ["a.py", "b.py"] and pm9.get("unreported") == ["b.py"] and "b.py" in str(rr9.get("dispatcherNote")), evidence={"changed": pm9.get("changedFiles"), "unreported": pm9.get("unreported"), "note": rr9.get("dispatcherNote")})
+tk10 = next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == t10id), {})
+rec("reassign_report_kept_in_chain_and_given_to_new_member", ((tk10.get("reassignChain") or [{}])[-1].get("report") or {}).get("status") == "cancelled" and "原成员停止前已经改动" in str(tk10.get("prompt")) and "a.py" in str(tk10.get("prompt")) and tk10.get("role") == "m2", evidence={"chain_report": ((tk10.get("reassignChain") or [{}])[-1].get("report") or {}).get("status"), "role": tk10.get("role")})
+rn9 = next((n for n in notices()["notices"] if n["sessionId"] == R9 and "立即改派" in n["text"] and t10id in n["text"]), None)
+rec("reassign_report_dispatcher_notice_names_actual_changes", bool(rn9) and "实际改动" in rn9["text"] and "b.py" in rn9["text"] and "没有回滚" in rn9["text"], evidence={"head": (rn9 or {}).get("head", "")[:500]})
+rec("reassign_report_files_not_reverted", (r9_proj / "a.py").read_text() == "x = 7\n" and (r9_proj / "b.py").read_text() == "y = 8\n", evidence={})
+# the reassigned task's final wake carries the earlier member's changes too
+wake10 = wait_until("r10 final wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t10id in n["text"] and "改派前" in n["text"]), None), timeout=40, interval=0.5)
+rec("reassign_report_final_wake_mentions_earlier_member_changes", bool(wake10) and "a.py" in wake10["text"] and "b.py" in wake10["text"], evidence={"head": (wake10 or {}).get("head", "")[:500]})
+# no answer -> snapshot fallback
+st, t11 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="不回应汇报请求", prompt="[mock-slow] [mock-noreport] echo r11", sourceSessionId=R9)
+t11id = (t11.get("task") or {}).get("id")
+(r9_proj / "b.py").write_text("y = 11\n")
+t0_ = time.time()
+st, cc9 = http("POST", f"{API}/tasks/{t11id}/cancel", {"actor": R9, "reason": "不做了"}, timeout=60)
+el_ = time.time() - t0_
+ask11 = cc9.get("memberReport") or {}
+tk11 = next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == t11id), {})
+row11 = (tk11.get("changes") or [{}])[-1]
+rec("reassign_report_timeout_falls_back_to_snapshot", cc9.get("ok") and ask11.get("requested") is True and ask11.get("received") is False and tk11.get("status") == "cancelled" and row11.get("hasReport") is False and row11.get("modified") == ["b.py"] and 5 <= el_ < 14 and "无成员汇报" in str(cc9.get("changes")), evidence={"ask": ask11, "elapsed_s": round(el_, 1), "changes": cc9.get("changes"), "row": {k: row11.get(k) for k in ("hasReport", "modified", "endedBy")}})
+cn9 = next((n for n in notices()["notices"] if n["sessionId"] == R9 and "立即取消" in n["text"] and t11id in n["text"]), None)
+rec("reassign_report_cancel_notice_carries_snapshot_diff", bool(cn9) and "b.py" in cn9["text"] and "无成员汇报" in cn9["text"], evidence={"head": (cn9 or {}).get("head", "")[:400]})
+rec("reassign_report_cancel_does_not_revert_files", (r9_proj / "b.py").read_text() == "y = 11\n", evidence={})
 
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]

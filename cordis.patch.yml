@@ -17,6 +17,8 @@
         workspaces: []        # extra allowed workspace roots for the team UI / dispatcher team drafts
         testRoutes: false     # /api/test/* (create sessions, act as any actor): keep false outside the regression script
         interruptStaleTurn: true  # an explicit cancel/reassign chat message cancels a still-running older dispatcher turn so it answers the new message first
+        reportOnEndTimeoutMs: 10000  # cancel/reassign: ask the running member for a short report first (0 = skip); no answer -> file snapshot diff
+        snapshotSettleMs: 300         # wait before the end-of-work file snapshot so in-flight edits land
         pairTtlMs: 900000     # lifetime of the one-time user pairing code printed to the DSH stdout
     - id: preset-dispatch-front
       name: '@deepseek-ai/dsh-agent-preset'
