@@ -147,7 +147,6 @@ HTTP/1.1 200  content-type: text/javascript
 - 可共存于同一 profile，避免抢同一 HTTP 前缀（superagent 用 `/orchestrator`）和同一 slot key。
 - superagent worker 预设为 `danger-full-access`（**approval: never**）。若以后要拦高风险工具，需自建 `tools/pre-execute` 队列（`holdRiskTools: true`），不能只靠 `{kind:'ask'}`——该路径在 never 策略下会被自动拒绝。钩子顺序仍未验证。
 
-
 ## 审批挂起验证（2026-11-10 21:02–21:04 Asia/Shanghai）
 
 独立实例，**未重启、未停止** 已有 `127.0.0.1:3083`（PID 273942）：
@@ -185,7 +184,6 @@ HTTP/1.1 200  content-type: text/javascript
 | 4b) 调用方断开 | **通过**（修复后） | 杀掉等待中的 curl 后 1.5s 内 `pendingApprovals: 0`（监听 req/socket `close` 并 abort signal）。未处理断开时会一直挂到超时；超时仍是兜底 |
 
 未测：真实模型 tool_call、浏览器里点官方审批 UI（本测试用 HTTP 接口作答）。
-
 
 ## 架构（调度员是主体，看板读同一份状态）
 
@@ -251,7 +249,6 @@ flowchart LR
 - worker mock 若在已有 tool result 后仍调用 `bash`，会把对话堆到数千条消息。只允许一次无害 bash。
 - 节点汇报不要用 `sessionController.prompt`（会再开一轮，调度员可能重复派单），改用 `agent.inject(createUserMessage({ form: 'notice' }))`。
 
-
 ## 数据模型与范围语义（团队 + 白名单）
 
 ### Team
@@ -279,7 +276,7 @@ Dispatcher = {
 }
 ```
 
-创建 / 修改只由用户（看板表单或 HTTP，不带 actor）完成，或经用户确认的调度员草稿；调度员只能 `dispatch_draft_team` 起草。停用、删除是高风险操作，必须 `confirm: true`。
+创建 / 修改只由用户（看板表单或 HTTP，不带 actor）完成，或经用户确认的调度员草稿；调度员只能 `dispatch_draft_team` 起草。停用 / 删除 / 加成员 / 提权限的分级见下文「权限分级与用户身份」（没有任何调度员可自填的 `confirm` 开关）。
 
 `source=file` 的团队来自 `$DSH_HOME/dispatch-board/declared/teams`。API 修改只写入 `overlays/teams/<id>.json`，**不回写**声明文件。用删除工具时写入 `blocked/teams/<id>.json` 屏蔽并停用，并提示去改文件；声明文件被删掉后屏蔽会自动清除，团队从目录消失。
 
@@ -298,7 +295,7 @@ Scope = { teams[], projects[], sessions[] }   # 绑定到 dispatcherId
 - 默认空白名单：工具对范围外资源返回 `not-in-scope`，list 不展示，SSE 不推送，审批队列不接手（走官方流程），面板不显示。
 - 调度员自己创建的无团队任务仍由该**身份**管理（所有权例外，保证 v1 一句话派单不用先加范围）。同一身份更换会话时无需再转移范围。
 - 会话用 `dispatch_bind_identity`（或配置/测试接口）绑定到 `dispatcherId`。同一身份同时只能有一个在线会话；再绑会被 `dispatcher-online` 拒绝。原会话离线后，新会话绑定即接管。启动时会把旧的「按会话记范围」迁移为该会话对应的身份。
-- 纳管现有外部会话：`dispatch_scope_add` 传入 `sessions` 或 `projects`（目录包含关系）。**添加范围是敏感操作，必须用户确认 `confirm: true`。**
+- 纳管现有外部会话：`dispatch_scope_add` 传入 `sessions` 或 `projects`（目录包含关系）。把**无主**资源加入自己的范围是第二档（先做、后汇报，写审计）；已被他人纳管的只能走第三档请求卡 `dispatch_request_scope_transfer`。
 - **范围互斥**：同一团队 / 项目 / 会话同一时间只能归属一个调度员身份（按 `dispatcherId` 计）。`dispatch_scope_add` 若碰到已被他人纳管的项，返回 `scope-conflict` 并带上归属调度员 id；需对方先 `dispatch_scope_remove` 才能转移。项目与其下的会话、团队视为重叠（路径祖先/子孙双向包含）。校验在锁内原子完成，并发两个 add 只有一个成功。
 
 ### 新工具
@@ -307,8 +304,9 @@ Scope = { teams[], projects[], sessions[] }   # 绑定到 dispatcherId
 |---|---|
 | `dispatch_draft_team` | 起草小队（只是草稿，用户在看板确认才创建；见下文） |
 | `dispatch_team_list` / `_status` | 团队目录与负载（调度员**没有**直接建团队 / 改团队 / 改成员权限的工具） |
-| `dispatch_team_disable` / `_delete` | 停用或删除（需 confirm） |
-| `dispatch_scope_add` / `_remove` / `_list` | 白名单范围（add 需 confirm，互斥） |
+| `dispatch_team_disable` | 停用 / 重新启用自己停用过的小队（第二档：审计 + 须向用户汇报） |
+| `dispatch_request_team_delete` / `_member_change` / `_scope_transfer` | 第三档：只生成待用户确认的请求卡，不会生效 |
+| `dispatch_scope_add` / `_remove` / `_list` | 白名单范围（add 仅限无主资源，第二档；互斥） |
 | `dispatch_create_task` | 增加 `team` / `type` / `role` |
 | `dispatch_reassign` | 增加 `team` / `role`；跨团队需两边在范围内 |
 | `dispatch_task_status` / `_send_note` / `_cancel` | 可对已纳管的外部 `sessionId` 操作；经 WorkerBackend |
@@ -366,7 +364,7 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 - **静默模式**：调度员记住偏好（如 `dispatch_remember_preference` 存 `quiet_approvals=true`，或带「批完不用逐条汇报」备注）后，决定结果带 `quiet:true`，通知里带「不要向用户复述」，快照里带偏好行。
 - **立即取消 / 改派**：看板按钮或 HTTP `POST /api/tasks/:id/cancel|reassign` 由**插件直接执行**，再通知调度员并**打断它当前这一轮**（`sessionController.cancel` + 带新现状重发）。聊天里发 `/cancel [task-id] [原因]`、`/reassign task-id role=… mode=… -- 新指令`（或单独一句「取消」且只有一个在跑任务）也由插件直接执行；注意 DSH 会把调度员正在跑的一轮期间发来的排队消息留到这一轮结束，所以聊天命令只有在调度员空闲时才是即时的，看板按钮永远即时。自然语言改派仍由调度员模型处理。
 - **改派语义**：任务的 `goal`/`title` 改为新指令（保留 `originalGoal`），用户的约束原话作为【用户的约束（原话，必须遵守）】放进新 worker 的 prompt 最前面，并带上新成员的模式限制。
-- **上下文串扰**：任务结束只给调度员一行短结果 + 「详情用 `dispatch_task_result`」；完整结果在任务记录里（`GET /api/tasks/:id/result`）。**工作目录由成员定义固定**：成员 `cwd`（创建/编辑成员时设置，短工与常驻都一样；短工在建会话时套用），没有就用团队 project。`dispatch_create_task` / `dispatch_reassign` 没有 `cwd` 参数；若硬传一个不同的值返回 `cwd-fixed`（同值无害）。改成员 `cwd` 属高风险：调度员需 `confirm`，人在看板/HTTP 改则直接生效，常驻会话被重置（下次派单在新目录新建会话）。改派到新成员时目录跟着新成员走。
+- **上下文串扰**：任务结束只给调度员一行短结果 + 「详情用 `dispatch_task_result`」；完整结果在任务记录里（`GET /api/tasks/:id/result`）。**工作目录由成员定义固定**：成员 `cwd`（创建/编辑成员时设置，短工与常驻都一样；短工在建会话时套用），没有就用团队 project。`dispatch_create_task` / `dispatch_reassign` 没有 `cwd` 参数；若硬传一个不同的值返回 `cwd-fixed`（同值无害）。改成员 `cwd` 属高风险：调度员没有这个路径（`user-only`），人在看板改则直接生效，常驻会话被重置（下次派单在新目录新建会话）。改派到新成员时目录跟着新成员走。
 
 ### 完成事件唤醒调度员（wake）
 
@@ -395,7 +393,7 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 - 没有 Lead / 整队运行；改为显示「托管：<调度员>」或「未托管」（`managedBy`，由各调度员范围计算），成员显示空闲/忙碌（`load.members[role].free`）。
 - 运行记录列出该小队的任务；删除文件声明的小队只写屏蔽（见上文），页面会提示。
 - 「自动生成简介」是名字/成员/工作区套模板，不调用模型。
-- 用户在页面上改成员 mode / cwd 不需要 confirm（confirm 只针对调度员）；改 cwd 会重置常驻会话。
+- 用户在页面上改成员 mode / cwd 直接生效（需要用户令牌，见下文）；改 cwd 会重置常驻会话。
 
 接口（均在既有 HTTP API 上）：`GET /api/options`（工作区、预设、模型候选）、`GET /api/teams[/id]` 增加 `managedBy`，团队增加 `description`，成员增加 `description/cwd/thinking`；创建、编辑、删除沿用 `POST/PATCH/DELETE /api/teams`。截图：`docs/screens/*.png`（`DISPATCH_SCREENSHOTS=1 ./scripts/test-dispatch.sh` 时用演示数据重拍，脚本 `scripts/screenshot_teams.py`，headless chrome）。
 
@@ -405,9 +403,42 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 
 - 草稿权限只能是默认（`write`）或更严（`readonly`）；请求 `auto` 会被收紧为 `write`（卡上标「权限已收紧」，并在 notes 里说明）。只有用户在卡上自己改才能放宽。
 - 工作区和成员 `cwd` 必须落在允许的工作区内（插件默认工作区、配置 `workspaces`、已有小队的 project，成员 cwd 也可在本小队 project 下），否则 `workspace-not-allowed` / `cwd-not-allowed`。
-- 确认 / 放弃只有用户能做：`POST /api/team-drafts/:id/confirm|reject`（卡片和纯 HTTP 不带 actor；带 actor 的会话得到 `user-only`，调度员没有对应工具）。确认可带 `team:{name,description,project,members:[{role,mode,writeGlobs}]}` 作为用户的修改。
+- 确认 / 放弃只有用户能做：`POST /api/requests/:id/confirm|reject`（旧路径 `/api/team-drafts/...` 同义；**必须带用户令牌**，不带令牌 401，带 actor 的也拒绝为 `user-only`；调度员没有对应工具）。HTTP 上不再有 `POST /api/team-drafts`（起草只走工具；测试走测试接口）。确认可带 `team:{name,description,project,members:[{role,mode,writeGlobs}]}` 作为用户的修改。
 - 确认后创建小队并加入**起草它的调度员**的范围（遵守不重叠：撞别人范围返回 `scope-conflict`，不留下半成品小队，草稿保留），再唤醒该调度员去用它。
-- `GET /api/team-drafts?actor=…` 只返回该调度员自己的草稿；不带 actor（看板）看全部。
+- `GET /api/requests?actor=…`（同 `/api/team-drafts`）只返回该调度员自己的草稿；不带 actor（看板）看全部。
+
+## 权限分级与用户身份（2026-11-12 起）
+
+目标：调度员（和 worker）能做什么，由**插件**按档位决定，而不是由它们自己填一个 `confirm: true`；"是不是用户"由**令牌**证明，而不是"请求里没带 actor"。
+
+### 三档权限
+
+| 档 | 动作 | 谁决定 | 记录 / 通知 |
+|---|---|---|---|
+| 1 自由 | 范围内派单、指派、改派、取消、查状态 | 调度员 | 沿用原有范围校验（`not-in-scope`） |
+| 2 先做后汇报 | 停用小队（可恢复，另有「重新启用自己停用的」）；把**无主**团队/项目/会话加入自己的范围 | 调度员，但必须留痕 | 写 `audit.json`（看板「调度员自行执行的操作」可见）；工具结果带 `mustReport`；看板快照下一次推给调度员时带「【须向用户汇报】」行并标记已报；仍遵守范围互斥 |
+| 3 只有用户 | 创建小队、加成员、**提权限**、删除小队、接管别的调度员的资源（转移还需原调度员先释放，用户确认时由插件代为释放） | 用户，在看板确认卡上 | 调度员只能生成待确认请求（`dispatch_draft_team` / `dispatch_request_team_delete` / `dispatch_request_member_change` / `dispatch_request_scope_transfer`）。一张卡可打包整份草稿（小队 + 成员 + 权限）一次确认。请求会去重，加成员的权限最高只能请求 `write`（`auto` 被收紧），用户在卡上可以改 |
+
+放宽：只有**用户**（带令牌的 `POST /api/permission-prefs`，看板「汇报偏好」）能放宽第二档里的具体动作：`disable_team`、`scope_add`（不再要求提醒）和 `quiet_approvals`（批准类事件不逐条汇报）。默认全部严格；放宽后审计仍然写，只是不再强制汇报。第三档任何动作都不可放宽（`not-relaxable`）。调度员无法设置自己的偏好：`dispatch_remember_preference` 只是备忘，不再影响汇报；`quiet` 之类的备忘键不再生效。
+
+### 用户令牌
+
+- 插件启动时生成随机令牌，**只存在插件进程内存里**：不写盘、不进会话环境变量、不进提示词、不进日志，也不在任何会话能读的目录里。
+- 交给人的方式是**配对**：启动时一次性配对码打印到 DSH 的标准输出（`[dispatch-board] user pairing …?pair=<code>`），15 分钟内、只能用一次（猜错 5 次作废）。在浏览器打开 `/dispatch-board/ui/teams?pair=<code>`，服务端设置 `HttpOnly; SameSite=Strict` Cookie（页面 JS 读不到）。脚本用 `POST /api/pair {code}` 换一次令牌，之后带头 `X-Board-User-Token`。已配对的用户可以 `POST /api/pair/new` 给另一个浏览器发新码（码只在响应里返回，不打印）。
+- 为什么不把令牌放进页面或写文件：同一系统用户下的 worker 会话能 `curl` 回环地址、也能读同用户的文件，页面里注入的令牌或磁盘上的令牌文件它们都拿得到。
+- 所有 API 路由（包括读）都要令牌；仅 `GET /api/health`（只返回存活，带令牌才有详情）、静态页面壳（不含数据）、`POST /api/pair` 公开。读也要令牌是刻意的设计：调度员/worker 看不到别人的团队、任务和待确认请求，成本只是多带一个头 / Cookie。
+- `Host` 必须是回环名（防 DNS rebinding）；带 `Origin` 的请求必须与 `Host` 一致，`Sec-Fetch-Site: cross-site` 拒绝；Cookie 认证的写请求必须带同源 `Origin`（防 CSRF），用头令牌的脚本不受这条限制。
+- `/api/test/*`（能建会话、跑工具、冒充任意 actor）默认关闭，返回 404；只有配置 `testRoutes: true` 才开，回归脚本和评测脚本的覆盖配置里才打开。
+- 受管 worker 的 bash 硬检查里多一条：命令里出现 `/dispatch-board/` 或 `x-board-user-token` 直接拦下（`board-api`）。这只是纵深防御——没有令牌它们本来也只会得到 401。
+- 评测 / 回归脚本：从 DSH 日志里取走一次性配对码，换令牌后只留在 Python 进程内存里；`eval/supervise.py` 写下的人工审批决定由 `run_eval.py` 通过用户路由（`POST /api/approvals/:id/approve|reject`，带令牌，`by=human`）执行。
+
+### 诚实的局限
+
+- 配对码打印在 DSH 的标准输出里。如果这个输出落成了 worker 能读的日志文件，worker 在**配对完成前**（或码过期前）读到它就能抢先配对。缓解：码一次性、15 分钟、猜错作废，且用户通常一启动就配对；彻底解决需要宿主提供只给人看的通道（终端 TTY / 系统钥匙串），插件做不到。
+- 同一系统用户下的恶意进程能读 DSH 进程内存（`/proc/<pid>/mem`）或浏览器 Cookie 库——令牌防的是"会话里的 agent 自己发 HTTP / 读文件"，不是同用户的任意本机恶意代码。
+- 用 `X-Board-User-Token` 的脚本拿到令牌后与用户同权；令牌无过期、无吊销（重启插件即换新令牌，Cookie 随之失效）。
+- 配对码没有 TLS 保护，只依赖回环；若 DSH 被反代到非回环地址，需要另做 TLS 与来源控制。
+- 第二档"先做后汇报"依赖调度员（模型）真的把汇报写给用户：插件保证留痕、保证下一次推送里带上这行并标成已报，但不能强制模型一定转述；看板的审计列表是兜底。
 
 ## 评测（`eval/`）
 

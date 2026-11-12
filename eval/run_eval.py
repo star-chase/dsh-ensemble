@@ -31,6 +31,9 @@ from supervise import (
 )
 
 BASE = os.environ.get("EVAL_BASE", "http://127.0.0.1:3087")
+# The user token lives in this process' memory only (never printed, never written to results). It is obtained by
+# trading the one-time pairing code that DSH printed to its own stdout (run-eval.sh hands it over via EVAL_PAIR_CODE).
+USER_TOKEN = None
 WORKDIR_ROOT = Path(os.environ.get("EVAL_WORK", "/workspace/dsh-eval/work"))
 FIXTURE = Path(__file__).resolve().parent / "bug-repo"
 TASKS_FILE = Path(os.environ.get("EVAL_TASKS_FILE") or (Path(__file__).resolve().parent / "tasks.json"))
@@ -82,7 +85,7 @@ def http(method, path, body=None, timeout=60):
         BASE + path,
         data=data,
         method=method,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={"Content-Type": "application/json", "Accept": "application/json", **({"X-Board-User-Token": USER_TOKEN} if USER_TOKEN else {})},
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -96,6 +99,18 @@ def http(method, path, body=None, timeout=60):
         except Exception:
             payload = {"error": raw[:500]}
         return exc.code, redact(payload)
+
+
+def pair_user():
+    """Become the user towards the board: exchange the one-time pairing code for the in-memory token."""
+    global USER_TOKEN
+    code = os.environ.pop("EVAL_PAIR_CODE", "")
+    if USER_TOKEN or not code:
+        return bool(USER_TOKEN)
+    st, data = http("POST", "/dispatch-board/api/pair", {"code": code}, timeout=10)
+    if st == 200 and data.get("token"):
+        USER_TOKEN = data["token"]
+    return bool(USER_TOKEN)
 
 
 def dispatch(action, timeout=60, **body):
@@ -417,11 +432,11 @@ def apply_decision(decision, actor, task, item):
         applied["ok"] = st == 200 and (data or {}).get("ok") is not False
         return task, applied, False
     if kind in ("approve", "reject"):
-        st, data = dispatch(
-            "decide_approval",
-            actor=actor,
-            approvalId=decision["approval_id"],
-            allow=(kind == "approve"),
+        # a human decision: the real user route with the user token (by=human), not the dispatcher-side test hook
+        st, data = http(
+            "POST",
+            f"/dispatch-board/api/approvals/{decision['approval_id']}/{'approve' if kind == 'approve' else 'reject'}",
+            {"actor": actor},
         )
         applied.update(status=st, api=data, approval_id=decision["approval_id"])
         applied["ok"] = st == 200 and (data or {}).get("ok") is not False
@@ -790,6 +805,7 @@ def run_supervised_item(item, actor, approvals, work, seen_tasks, clock_timeout=
 
 def main():
     apply_env()
+    pair_user()
     catalog = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
     items = selected_items(catalog)
     WORKDIR_ROOT.mkdir(parents=True, exist_ok=True)
@@ -865,7 +881,7 @@ def main():
                 return None, 4, f"team_create {tid} failed: {data}"
             team_ids.append(tid)
         state["prev_teams"] = team_ids
-        st, sc = dispatch("scope_add", actor=new_actor, teams=team_ids, confirm=True, timeout=30)
+        st, sc = dispatch("scope_add", actor=new_actor, teams=team_ids, timeout=30)
         if not sc.get("ok"):
             return None, 4, f"scope_add failed: {sc}"
         st, view_b = dispatch("session_view", sessionId=new_actor, timeout=20)

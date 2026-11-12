@@ -91,11 +91,12 @@ cat >"$OVERLAY" <<'YAML'
     riskPatterns: ['dsh-risk']
     holdMode: approval-seam
     holdTimeoutMs: 8000
+    testRoutes: true   # this script drives /api/test/*; off by default
 YAML
 
 echo "test-approval: starting $PROFILE on $HOST:$PORT"
 : >"$LOG_FILE"
-nohup "$DSH" --profile "$PROFILE" --no-open --host "$HOST" --port "$PORT" --patch "$OVERLAY" \
+nohup "$DSH" --profile "$PROFILE" --patch "$OVERLAY" --no-open --host "$HOST" --port "$PORT" \
   >"$LOG_FILE" 2>&1 &
 STARTED_PID=$!
 echo "$STARTED_PID" >"$PID_FILE"
@@ -112,18 +113,27 @@ if [[ "$ok" != 1 ]]; then
 fi
 echo "test-approval: up pid=$STARTED_PID  $(curl -sS "$BASE/dispatch-board/api/health")"
 
+PAIR_CODE=$(grep -o 'pair=[A-Za-z0-9_-]*' "$LOG_FILE" | head -1 | cut -d= -f2 || true)
+export PAIR_CODE
 python3 - "$BASE" "$WORKDIR" "$RESULTS" <<'PY'
 import json, sys, time, urllib.request, subprocess, pathlib
 BASE, WORKDIR, RESULTS = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
 WORKDIR.mkdir(parents=True, exist_ok=True)
 results=[]
 
+import os
+TOKEN=None  # user token: memory only (exchanged from the one-time pairing code in the DSH stdout log)
+
 def http(method, path, body=None, timeout=30):
     data=None if body is None else json.dumps(body).encode()
     req=urllib.request.Request(BASE+path, data=data, method=method)
     if data is not None: req.add_header('content-type','application/json')
+    if TOKEN: req.add_header('X-Board-User-Token', TOKEN)
     with urllib.request.urlopen(req, timeout=timeout) as res:
         return json.loads(res.read().decode() or 'null')
+
+_pr=urllib.request.Request(BASE+'/dispatch-board/api/pair', data=json.dumps({'code': os.environ.pop('PAIR_CODE','')}).encode(), method='POST', headers={'content-type':'application/json'})
+TOKEN=json.loads(urllib.request.urlopen(_pr, timeout=10).read().decode()).get('token')
 
 def create(preset, holdMode='approval-seam', holdTimeoutMs=8000):
     body=http('POST','/dispatch-board/api/test/session',{
@@ -139,7 +149,7 @@ def start_tool(sessionId, arguments, holdMode=None, holdTimeoutMs=None, timeout=
     if holdTimeoutMs: payload['holdTimeoutMs']=holdTimeoutMs
     out=f'/tmp/dsh-appr-tool-{time.time_ns()}.json'
     proc=subprocess.Popen(['curl','-sS','--max-time',str(timeout),'-X','POST',
-        BASE+'/dispatch-board/api/test/tool','-H','content-type: application/json',
+        BASE+'/dispatch-board/api/test/tool','-H','content-type: application/json','-H','X-Board-User-Token: '+TOKEN,
         '-d',json.dumps(payload),'-o',out], text=True)
     return proc, out
 

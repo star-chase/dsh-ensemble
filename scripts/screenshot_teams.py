@@ -4,6 +4,7 @@
 usage: screenshot_teams.py BASE OUTDIR TEAM_ID [MEMBER_ROLE]
 Only talks to the loopback test DSH it is given. Writes OUTDIR/{teams-list,team-create,team-detail,member-form,team-draft}.png
 """
+import os
 import pathlib
 import sys
 
@@ -18,6 +19,10 @@ root = base + "/dispatch-board/ui/teams"
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": 1180, "height": 860}, device_scale_factor=1)
+    pair = os.environ.get("BOARD_PAIR_CODE")  # one-time code from POST /api/pair/new; the cookie it sets is the user identity
+    if pair:
+        page.goto(root + "?pair=" + pair)
+        page.wait_for_timeout(500)
 
     def shot(hash_, name, ready, full=True, before=None):
         page.goto(root + "#" + hash_)

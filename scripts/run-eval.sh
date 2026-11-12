@@ -110,6 +110,7 @@ cat >"$OVERLAY" <<YAML
     # No blanket bash hold: member modes (readonly/write/auto) are the policy.
     holdRiskTools: false
     holdTimeoutMs: 30000
+    testRoutes: true   # the harness drives sessions through /api/test/*; off by default everywhere else
 - id: llm-deepseek
   config:
     apiKeyEnv: DEEPSEEK_API_KEY
@@ -139,6 +140,15 @@ if [[ "$ok" != 1 ]]; then
   exit 1
 fi
 echo "run-eval: dsh up pid=$STARTED_PID  $(curl -sS "$BASE/dispatch-board/api/health")"
+
+# One-time user pairing code (printed to DSH stdout) -> handed to the harness only, which trades it for a memory-only token.
+EVAL_PAIR_CODE=""
+for i in $(seq 1 40); do
+  EVAL_PAIR_CODE=$(grep -o 'pair=[A-Za-z0-9_-]*' "$LOG_FILE" | head -1 | cut -d= -f2 || true)
+  [[ -n "$EVAL_PAIR_CODE" ]] && break
+  sleep 0.25
+done
+export EVAL_PAIR_CODE
 
 set +e
 "$VENV/bin/python" "$SKETCH_DIR/eval/run_eval.py"
