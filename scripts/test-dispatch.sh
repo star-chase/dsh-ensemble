@@ -1840,7 +1840,30 @@ cx6 = wait_until("idle cancel", lambda: next((t for t in (dispatch("list", actor
 tr_j = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath")[1].get("items") or []
 rec("userfirst_idle_dispatcher_is_not_interrupted", bool(cx6) and len([x for x in tr_j if x.get("hook") == "chat-fastpath:interrupted-stale-turn"]) == n_int_before and not [n for n in notices()["notices"][ni1:] if n["sessionId"] == F2 and n.get("interrupted")], evidence={"cancelled": bool(cx6), "interrupt_traces": [(x.get("at"), x.get("text", "")[:30]) for x in tr_j if x.get("hook") == "chat-fastpath:interrupted-stale-turn"][-3:], "events": [(e.get("seq"), e.get("type"), (e.get("text") or "")[:24]) for e in (dispatch("session_view", sessionId=F2, since=0)[1].get("events") or [])][-14:]})
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_")
+# ---------- 9) member report, file snapshot, report-on-reassign, stale reply ----------
+st, fr9 = dispatch("create_front", cwd=str(WORKDIR / "front-r9")); R9 = (fr9.get("created") or {}).get("sessionId")
+r9_proj = WORKDIR / "r9proj"; os.makedirs(r9_proj, exist_ok=True)
+for fn_, body_ in (("a.py", "x = 1\n"), ("b.py", "y = 2\n"), ("README.md", "# r9\n")):
+    (r9_proj / fn_).write_text(body_)
+m_r9 = [{**W, "role": "m1", "description": "code", "mode": "write"}, {**W, "role": "m2", "description": "docs", "mode": "write", "writeGlobs": ["**/*.md"]}]
+st, ct9 = dispatch("team_create", id="team-r9", name="R9", project=str(r9_proj), members=m_r9, managedBy=R9)
+st, t9 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="修 a.py 的取值", prompt="[mock-slow] echo r9", sourceSessionId=R9)
+t9id = (t9.get("task") or {}).get("id"); w9 = (t9.get("task") or {}).get("workerSessionId")
+task9 = lambda: next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == t9id), {})
+st, _d, front_b = wtool(R9, "member_report", {"status": "done", "summary": "x"})
+rec("member_report_is_member_only_tool", (not _d.get("ok") or (_d.get("result") or {}).get("isError")) and "a.py" not in front_b, evidence=front_b[:200])
+st, _d, bad_b = wtool(w9, "member_report", {"status": "finished", "summary": "x"})
+rec("member_report_validates_status", "status must be one of" in bad_b, evidence=bad_b[:200])
+(r9_proj / "a.py").write_text("x = 42\n")
+st, _d, rep_b = wtool(w9, "member_report", {"status": "done", "summary": "把 a.py 的 x 改成 42", "filesChanged": [{"path": str(r9_proj / "a.py"), "why": "取值"}], "outOfScope": [{"desc": "顺手加了一个测试", "why": "想验证"}], "unfinished": "", "notes": "无"})
+rp9 = task9().get("report") or {}
+rec("member_report_stored_in_task_record", "recorded" in rep_b and "true" in rep_b and rp9.get("status") == "done" and [f["path"] for f in rp9.get("filesChanged", [])] == ["a.py"] and rp9.get("outOfScope") and task9().get("dispatcherId") == rp9.get("dispatcherId"), evidence={"report": rp9, "dispatcher": task9().get("dispatcherId")})
+rec("member_report_shown_on_task_card_ui", "reportHtml" in page_html and "成员未提交汇报" in page_html and "自报的越界改动" in page_html and "data-report" in page_html, evidence={"ui": "reportHtml" in page_html})
+nr9 = len(notices()["notices"])
+wake9 = wait_until("r9 completion wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t9id in n["text"]), None), timeout=40, interval=0.5)
+rec("member_report_in_completion_wake", bool(wake9) and "成员汇报[完成]" in wake9["text"] and "a.py" in wake9["text"] and len(wake9["text"].split("\n")[0]) < 600, evidence={"head": (wake9 or {}).get("head", "")[:300], "status": task9().get("status"), "summary": task9().get("lastSummary"), "notices": [n["text"][:90] for n in notices()["notices"] if n["sessionId"] == R9]})
+
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

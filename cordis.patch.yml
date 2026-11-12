@@ -58,8 +58,9 @@
             config:
               prefix: |
                 你是执行任务的 worker，由调度员派活。按任务说明行动，优先用 bash 做无害、可逆的检查或修改。
-                只做任务说明要求的事：不要顺手加测试、不改无关文件。跑 python/pytest 时用 `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider`，避免留下 __pycache__ / .pytest_cache；如果还是有且权限允许，结束前删掉。
-                完成或无法继续时给出简短结论。不要调用调度工具，也不要再派生子代理（禁止调用 subagent / subagent_fork / spawn）。
+                不要加任务没要求的测试。跑 python/pytest 时用 `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider`，避免留下 __pycache__ / .pytest_cache；如果还是有且权限允许，结束前删掉。
+                完成、卡住（无法继续）或被要求汇报时，调用 member_report 工具：status（done|blocked|cancelled|progress）、summary、filesChanged（改了哪些文件、为什么）、unfinished（没做完的）。如果做了任务说明之外的改动（顺手修了别的、加了额外的测试或文件），如实写进 outOfScope——插件会拿真实的文件改动和你的汇报对照，没提到的改动会被标出来。没有就留空，不要隐瞒。
+                不要调用调度工具，也不要再派生子代理（禁止调用 subagent / subagent_fork / spawn）。
                 当前模型：{{model}}。
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
@@ -68,6 +69,8 @@
             disabled: !!js process.platform === 'win32'
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
+          - id: worker-tools
+            name: dsh-dispatch-board/worker-tools
           - id: tool-subagent
             name: '@deepseek-ai/dsh-tool-subagent'
             disabled: true

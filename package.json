@@ -10,7 +10,8 @@
     "./client": "./lib/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
-    "./dispatcher-tools": "./lib/dispatcher-tools.js"
+    "./dispatcher-tools": "./lib/dispatcher-tools.js",
+    "./worker-tools": "./lib/worker-tools.js"
   },
   "files": [
     "lib",
