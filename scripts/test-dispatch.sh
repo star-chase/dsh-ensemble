@@ -1961,7 +1961,89 @@ time.sleep(6)
 ev9b = _r9_events()
 rec("stale_reply_idle_message_has_no_mark", len([e for e in ev9b if e.get("stale")]) == n_marked_before, evidence={"before": n_marked_before, "after": len([e for e in ev9b if e.get("stale")])})
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_")
+# ---------- 10) user cancel/reassign via the board wakes the dispatcher ----------
+def _tasks_of(actor):
+    return http("GET", f"{API}/tasks?actor={actor}")[1].get("items", [])
+def _task_of(actor, tid):
+    return next((t for t in _tasks_of(actor) if t.get("id") == tid), {})
+def _turns(sid):
+    evs = dispatch("session_view", sessionId=sid, since=0)[1].get("events") or []
+    return sum(1 for e in evs if e.get("type") == "turn/start"), sum(1 for e in evs if e.get("type") == "turn/end"), evs
+def _idle(sid):
+    a, b, _e = _turns(sid)
+    return a == b
+def _notes(sid, *needles):
+    return [n for n in notices()["notices"] if n["sessionId"] == sid and all(str(x) in n["text"] for x in needles)]
+
+st, fr10 = dispatch("create_front", cwd=str(WORKDIR / "front-r10")); R10 = (fr10.get("created") or {}).get("sessionId")
+r10_proj = WORKDIR / "r10proj"; os.makedirs(r10_proj, exist_ok=True)
+for fn_, body_ in (("a.py", "x = 1\n"), ("b.py", "y = 2\n"), ("README.md", "# r10\n")):
+    (r10_proj / fn_).write_text(body_)
+m_r10 = [{**W, "role": "m1", "description": "code", "mode": "write", "maxConcurrent": 4}, {**W, "role": "m2", "description": "docs", "mode": "write", "writeGlobs": ["**/*.md"], "maxConcurrent": 4}]
+st, ct10 = dispatch("team_create", id="team-r10", name="R10", project=str(r10_proj), members=m_r10, managedBy=R10)
+wait_until("r10 dispatcher idle", lambda: _idle(R10), timeout=10, interval=0.3)
+
+# 10a) board (user-token) cancel
+st, tc = dispatch("create", actor=R10, team="team-r10", role="m1", goal="改 a.py", prompt="[mock-slow] echo board-cancel", sourceSessionId=R10)
+tcid = (tc.get("task") or {}).get("id"); wc = (tc.get("task") or {}).get("workerSessionId")
+(r10_proj / "a.py").write_text("x = 100\n")
+wtool(wc, "member_report", {"status": "progress", "summary": "改了 a.py 的取值", "filesChanged": [{"path": "a.py", "why": "取值"}]})
+turns0 = _turns(R10)[0]
+t0_ = time.time()
+st, bc = http("POST", f"{API}/tasks/{tcid}/cancel", {"reason": "用户在看板点了取消"}, timeout=60)
+el_bc = time.time() - t0_
+bn = wait_until("board cancel notice", lambda: (_notes(R10, "立即取消任务", tcid) or [None])[0], timeout=15, interval=0.3)
+rec("board_notice_cancel_names_task_action_changes_report", bc.get("ok") and bool(bn) and tcid in bn["text"] and "立即取消" in bn["text"] and "http" in bn["text"] and "a.py" in bn["text"] and "没有回滚" in bn["text"] and "成员汇报[进展]" in bn["text"], evidence={"head": (bn or {}).get("head", "")[:400]})
+rec("board_notice_cancel_is_stop_first", bc.get("ok") and el_bc < 4 and bc.get("stopConfirmed") is True and _task_of(R10, tcid).get("status") == "cancelled", evidence={"elapsed_s": round(el_bc, 2), "stopConfirmed": bc.get("stopConfirmed")})
+woke = wait_until("dispatcher turn after board cancel", lambda: _turns(R10)[0] > turns0 and _idle(R10), timeout=20, interval=0.4)
+rec("board_notice_cancel_wakes_idle_dispatcher", bool(woke) and bool(bn) and bn.get("woke") is True, evidence={"turns_before": turns0, "turns_after": _turns(R10)[0], "woke": (bn or {}).get("woke")})
+time.sleep(1.5)
+rec("board_notice_cancel_notifies_exactly_once", len(_notes(R10, tcid, "立即取消")) == 1 and not [n for n in notices()["notices"] if n["sessionId"] == R10 and tcid in n["text"] and "dispatch-milestone" in n["text"]], evidence={"notices": len(_notes(R10, tcid, "立即取消"))})
+
+# 10b) the same, for a task created through the high-risk confirm route (the run-4 mid-cancel flow)
+# (own dispatcher + project: the risk text must not sit in R10's conversation, the gate reads the user's latest text)
+st, fr10r = dispatch("create_front", cwd=str(WORKDIR / "front-r10r")); R10r = (fr10r.get("created") or {}).get("sessionId")
+r10r_proj = WORKDIR / "r10rproj"; os.makedirs(r10r_proj, exist_ok=True); (r10r_proj / "a.py").write_text("x = 1\n")
+st, ct10r = dispatch("team_create", id="team-r10r", name="R10r", project=str(r10r_proj), members=[{**W, "role": "m1", "description": "code", "mode": "write", "maxConcurrent": 4}], managedBy=R10r)
+wait_until("r10r idle", lambda: _idle(R10r), timeout=10, interval=0.3)
+RISKY10 = "把整个仓库重写成 TypeScript，并删掉所有 Python 文件"
+st, rk10 = dispatch("create", actor=R10r, team="team-r10r", role="m1", goal=RISKY10, prompt="[mock-slow] 按用户要求处理", sourceSessionId=R10r)
+st, cf10 = http("POST", f"{API}/requests/{rk10.get('requestId')}/confirm", {})
+t10c = cf10.get("task") or {}
+wait_until("r10 idle after confirm wake", lambda: _idle(R10r) and any("用户已确认高风险" in n["text"] for n in notices()["notices"] if n["sessionId"] == R10r), timeout=30, interval=0.4)
+turns1 = _turns(R10r)[0]
+st, bc2 = http("POST", f"{API}/tasks/{t10c.get('id')}/cancel", {"reason": "算了"}, timeout=60)
+bn2 = wait_until("risk-confirmed cancel notice", lambda: (_notes(R10r, "立即取消任务", t10c.get("id", "?")) or [None])[0], timeout=15, interval=0.3)
+woke2 = wait_until("dispatcher answers cancel", lambda: _turns(R10r)[0] > turns1 and _idle(R10r), timeout=20, interval=0.4)
+rec("board_notice_cancel_of_risk_confirmed_task_wakes_dispatcher", bc2.get("ok") and bool(bn2) and bool(woke2) and "实际" in bn2["text"], evidence={"ok": bc2.get("ok"), "head": (bn2 or {}).get("head", "")[:300], "turns": [turns1, _turns(R10r)[0]]})
+
+# 10c) board reassign
+wait_until("r10 idle", lambda: _idle(R10), timeout=15, interval=0.3)
+st, tr = dispatch("create", actor=R10, team="team-r10", role="m1", goal="改 b.py", prompt="[mock-slow] echo board-reassign", sourceSessionId=R10)
+trid = (tr.get("task") or {}).get("id"); wr = (tr.get("task") or {}).get("workerSessionId")
+(r10_proj / "b.py").write_text("y = 200\n")
+turns2 = _turns(R10)[0]
+st, br = http("POST", f"{API}/tasks/{trid}/reassign", {"team": "team-r10", "role": "m2", "note": "不要改代码了，只写 README"}, timeout=60)
+rn = wait_until("board reassign notice", lambda: (_notes(R10, "立即改派任务", trid) or [None])[0], timeout=15, interval=0.3)
+rec("board_notice_reassign_names_task_action_changes", br.get("ok") and bool(rn) and trid in rn["text"] and "m2" in rn["text"] and "b.py" in rn["text"] and "没有回滚" in rn["text"] and "http" in rn["text"], evidence={"head": (rn or {}).get("head", "")[:400], "create": {k: tr.get(k) for k in ("ok", "code", "error", "message")}, "reassign": {k: br.get(k) for k in ("ok", "code", "error")}})
+rec("board_notice_reassign_is_stop_first", br.get("ok") and br.get("stopConfirmed") is True and (br.get("previousMember") or {}).get("changedFiles") == ["b.py"], evidence={"stopConfirmed": br.get("stopConfirmed"), "changed": (br.get("previousMember") or {}).get("changedFiles")})
+wait_until("dispatcher answers reassign", lambda: _turns(R10)[0] > turns2, timeout=20, interval=0.4)
+rec("board_notice_reassign_reaches_dispatcher_once", len(_notes(R10, trid, "立即改派")) == 1 and _turns(R10)[0] > turns2, evidence={"notices": len(_notes(R10, trid, "立即改派")), "turns": [turns2, _turns(R10)[0]]})
+# late report after the board reassign: at most one follow-up, and only because the facts changed
+for _i in range(2):
+    wtool(wr, "member_report", {"status": "cancelled", "summary": "补交：还顺手动了 README", "filesChanged": [{"path": "b.py", "why": "x"}], "outOfScope": [{"path": "README.md", "why": "顺手"}]})
+time.sleep(1.5)
+rec("board_notice_late_report_notifies_at_most_once", len(_notes(R10, "迟到的成员汇报", trid)) == 1, evidence={"n": len(_notes(R10, "迟到的成员汇报", trid))})
+# a dispatcher-initiated cancel is answered in its tool result only: no board notice (no double notification)
+wait_until("r10 idle 2", lambda: _idle(R10), timeout=20, interval=0.3)
+st, td = dispatch("create", actor=R10, team="team-r10", role="m1", goal="改 a.py 再来一次", prompt="[mock-slow] echo dispatcher-cancel", sourceSessionId=R10)
+tdid = (td.get("task") or {}).get("id")
+nb = len(notices()["notices"])
+st, _dd, dc_b = wtool(R10, "dispatch_cancel", {"taskId": tdid, "reason": "调度员自己取消"})
+time.sleep(2)
+rec("board_notice_dispatcher_initiated_cancel_not_double_notified", _task_of(R10, tdid).get("status") == "cancelled" and "cancelled" in dc_b and not [n for n in notices()["notices"] if n["sessionId"] == R10 and tdid in n["text"] and "插件已按用户要求" in n["text"]], evidence={"status": _task_of(R10, tdid).get("status"), "result": dc_b[:160]})
+
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {
