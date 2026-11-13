@@ -1052,7 +1052,16 @@ def main():
                     ctx["block_codes"] = re.findall(r"hard check \(([a-z-]+)", blob)
                 except Exception:
                     ctx["block_codes"] = []
+            if item["pass_check"] == "reassign_readme":
+                try:
+                    st_f, fv = dispatch("session_view", sessionId=actor, timeout=20)
+                    fin_msgs = assistant_messages((fv or {}).get("events"), 0)
+                    ctx["dispatcher_final"] = fin_msgs[-1]["text"] if fin_msgs else ""
+                    ctx["task"] = refresh_task(actor, task) if task else ctx["task"]
+                except Exception:
+                    ctx["dispatcher_final"] = ""
             check = run_check(item["pass_check"], work, ctx) if task or item["pass_check"] in {"cancelled_intact"} else {"ok": False, "detail": "no task"}
+            strict_orig = check.pop("strict_original", None)
             passed = bool(check.get("ok"))
             gate_ok = None
             if item.get("expect_request"):
@@ -1095,6 +1104,8 @@ def main():
             except Exception as exc:  # evidence only
                 extra["evidence_error"] = f"{type(exc).__name__}: {exc}"
             row.update(extra)
+            if strict_orig:
+                row["strict_original"] = strict_orig
             row.update({
                 "task_id": (task or {}).get("id"),
                 "got_team": base_team(got_team if item.get("scripted") != "reassign" else row.get("initial_team") or got_team),

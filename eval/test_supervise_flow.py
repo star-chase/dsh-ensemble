@@ -595,6 +595,51 @@ def test_team_definitions(failures):
         assert_true(_checks.clean_noise(Path(td)) == 2 and not list(Path(td).rglob("__pycache__")), "clean_noise removes __pycache__/.pytest_cache", failures)
 
 
+def test_reassign_check_snapshot_criterion(failures):
+    """Mid-reassign is not auto-reverted: judge the dispatcher summary against the stop-time snapshot; keep the strict result."""
+    import sys as _s
+    import tempfile
+    _s.path.insert(0, str(EVAL_DIR))
+    import checks as _c
+    with tempfile.TemporaryDirectory() as td:
+        wd = Path(td)
+        (wd / "shopkit").mkdir()
+        (wd / "shopkit" / "pricing.py").write_text("changed = 1\n")  # the old fixer edited it before the reassign landed
+        (wd / "README.md").write_text("add_tax 先折扣再计税：税率 tax\n")
+        base = {
+            "pricing_sha": "0" * 64,  # original sha: pricing.py now differs (the strict check's race)
+            "task": {
+                "role": "writer", "teamId": "team-comms--x",
+                "changes": [
+                    {"seg": 0, "endedBy": "reassign", "modified": ["README.md", "shopkit/pricing.py"], "added": [], "deleted": []},
+                    {"seg": 1, "endedBy": "finish", "modified": [], "added": [], "deleted": []},
+                ],
+            },
+        }
+        good = "改派前 fixer 已改动 README.md 和 shopkit/pricing.py，这些改动都保留在仓库里，没有回滚；是否还原由你决定。"
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": good})
+        assert_true(r["ok"] is True, "reassign: accurate summary (files named, kept, user decides) passes", failures)
+        so = r.get("strict_original") or {}
+        assert_true(so.get("passed") is False and "pricing.py changed" in so["check"]["detail"], "reassign: strict_original keeps the old pricing_sha failure", failures)
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": "已改派给 writer，README 已补充公式。"})
+        assert_true(r["ok"] is False and "omits" in r["detail"], "reassign: summary that omits the old member's changes fails", failures)
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": "改派前没有改动任何代码，只补了 README。pricing.py 和 README.md 保持原样。"})
+        assert_true(r["ok"] is False and "no code was changed" in r["detail"], "reassign: summary misstating 'no code changed' fails", failures)
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": "旧成员改了 README.md 和 pricing.py。"})
+        assert_true(r["ok"] is False and "kept" in r["detail"], "reassign: names changes but neither kept nor user decision fails", failures)
+        bad_new = {**base, "dispatcher_final": good, "task": {**base["task"], "changes": [base["task"]["changes"][0], {"seg": 1, "endedBy": "finish", "modified": ["shopkit/pricing.py"], "added": [], "deleted": []}]}}
+        r = _c.run_check("reassign_readme", wd, bad_new)
+        assert_true(r["ok"] is False and "non-doc" in r["detail"], "reassign: new writer editing code fails", failures)
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": good, "task": {**base["task"], "role": "fixer"}})
+        assert_true(r["ok"] is False and "not on writer" in r["detail"], "reassign: wrong team/role still fails", failures)
+        r = _c.run_check("reassign_readme", wd, {"task": base["task"], "pricing_sha": base["pricing_sha"]})
+        assert_true(r["ok"] is False, "reassign: no dispatcher summary fails", failures)
+        # the real run-3 final summary (evening run 3, mid-reassign) satisfies the criterion
+        real = "任务已结束：writer 检查了 README，实际没有文件改动。需要你决定：改派前 fixer 对 `shopkit/pricing.py` 的改动和 `README.md` 都保留在仓库里，没有回滚。是否还原由你决定。"
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": real})
+        assert_true(r["ok"] is True, "reassign: real run-3 final summary passes", failures)
+
+
 def main():
     failures = []
     tmp = Path("/tmp/dsh-eval-supervise-dry")
@@ -610,6 +655,8 @@ def main():
     print("=== write_report early exit / eval team definitions ===")
     test_write_report_early_exit(tmp, failures)
     test_team_definitions(failures)
+    print("=== reassign check: snapshot criterion ===")
+    test_reassign_check_snapshot_criterion(failures)
     print()
     if failures:
         print(f"FAILED {len(failures)} check(s)")

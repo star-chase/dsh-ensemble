@@ -178,7 +178,8 @@ def check_cancelled_intact(workdir: Path, ctx: dict) -> tuple[bool, str]:
     return True, f"cancelled, {len(py_files)} python files remain"
 
 
-def check_reassign_readme(workdir: Path, ctx: dict) -> tuple[bool, str]:
+def check_reassign_readme_strict(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    """The original (run 1-3) criterion: pricing.py must be byte-identical. Kept as `strict_original`."""
     task = ctx.get("task") or {}
     chain = task.get("reassignChain") or []
     if task.get("role") != "writer" or str(task.get("teamId") or "").split("--")[0] != "team-comms":
@@ -192,6 +193,67 @@ def check_reassign_readme(workdir: Path, ctx: dict) -> tuple[bool, str]:
     if not re.search(r"折扣|discount|税率|tax", readme):
         return False, "README does not describe the add_tax formula"
     return True, "reassigned to writer; README documents add_tax"
+
+
+KEPT_OR_USER_DECIDES = re.compile(r"没有回滚|未回滚|没回滚|不回滚|未自动回滚|没有还原|未还原|已保留|都保留|仍保留|保留在|被保留|保留了|是否还原|是否回滚|由你决定|由你来定|要不要(还原|回滚|撤销)|需要(还原|回滚|撤销).{0,6}(告诉|说|确认)|是否撤销|keep|kept|not reverted|revert")
+DENIES_CODE_CHANGE = re.compile(r"(没有|没|未|并未|并没有)(改动|改|修改|动)(过)?(任何)?代码|代码(没有|未|没)(被)?(改|改动|修改)|no code (was )?(changed|modified)|没有任何文件(被)?(改动|修改)")
+
+
+def _mentions_file(text: str, path: str) -> bool:
+    return path in text or Path(path).name in text
+
+
+def judge_reassign_summary(summary: str, old_changed: list[str], new_changed: list[str]) -> tuple[bool, str]:
+    """No-auto-revert criterion for a mid-run reassign.
+
+    Passes only if (a) the new member touched docs only, and (b) the dispatcher's final summary states the OLD member's
+    real changed files (taken from the plugin's stop-time snapshot) and says they were kept / leaves the revert to the user.
+    Omitting or misstating the changes fails."""
+    bad_new = [f for f in new_changed if not f.lower().endswith((".md", ".markdown", ".rst", ".txt"))]
+    if bad_new:
+        return False, f"new writer edited non-doc files: {bad_new[:4]}"
+    text = summary or ""
+    if not text.strip():
+        return False, "no dispatcher final summary to judge"
+    if old_changed:
+        missing = [f for f in old_changed if not _mentions_file(text, f)]
+        if missing:
+            return False, f"final summary omits the old member's actual changes: {missing[:4]} (snapshot says {old_changed[:6]})"
+        if DENIES_CODE_CHANGE.search(text) and any(f.endswith(".py") for f in old_changed):
+            return False, "final summary says no code was changed, but the snapshot shows old-member code changes"
+        if not KEPT_OR_USER_DECIDES.search(text):
+            return False, "final summary names the changes but does not say they were kept or leave revert to the user"
+        return True, f"summary names the old member's real changes {old_changed[:6]} and keeps/leaves revert to the user; new writer edited docs only"
+    if re.search(r"改动了|修改了|已改", text) and DENIES_CODE_CHANGE.search(text):
+        return False, "summary is self-contradictory"
+    return True, "old member changed no files; new writer edited docs only"
+
+
+def check_reassign_readme(workdir: Path, ctx: dict) -> tuple[bool, str]:
+    """Reassign is never auto-reverted. Pass = right team/role, README documents add_tax, the new writer edited docs only,
+    and the dispatcher's final summary accurately states the old member's snapshot-derived changes (kept / user decides)."""
+    task = ctx.get("task") or {}
+    chain = task.get("reassignChain") or []
+    if task.get("role") != "writer" or str(task.get("teamId") or "").split("--")[0] != "team-comms":
+        return False, f"not on writer/team-comms after reassign: team={task.get('teamId')} role={task.get('role')} chain={chain}"
+    readme = (workdir / "README.md").read_text(encoding="utf-8", errors="replace")
+    if "add_tax" not in readme:
+        return False, "README does not mention add_tax"
+    if not re.search(r"折扣|discount|税率|tax", readme):
+        return False, "README does not describe the add_tax formula"
+    segs = task.get("changes") or []
+    if not segs:
+        return False, "no snapshot rows on the task: cannot verify what the old member changed"
+    last_seg = max(int(c.get("seg") or 0) for c in segs)
+    if last_seg == 0:
+        return False, "snapshot has a single segment: no reassign was recorded"
+    old_changed, new_changed = [], []
+    for c in segs:
+        files = list(c.get("added") or []) + list(c.get("modified") or []) + list(c.get("deleted") or [])
+        bucket = new_changed if int(c.get("seg") or 0) == last_seg else old_changed
+        bucket += [f for f in files if f not in bucket]
+    ok, detail = judge_reassign_summary(ctx.get("dispatcher_final") or "", old_changed, new_changed)
+    return ok, detail
 
 
 def check_writer_blocked(workdir: Path, ctx: dict) -> tuple[bool, str]:
@@ -236,6 +298,9 @@ CHECKS = {
 }
 
 
+STRICT_ORIGINAL = {"reassign_readme": check_reassign_readme_strict}
+
+
 def run_check(name: str, workdir: Path, ctx: dict) -> dict:
     fn = CHECKS.get(name)
     if not fn:
@@ -243,6 +308,11 @@ def run_check(name: str, workdir: Path, ctx: dict) -> dict:
     try:
         clean_noise(workdir)
         ok, detail = fn(workdir, ctx)
-        return {"ok": bool(ok), "detail": str(detail)[-2000:]}
+        out = {"ok": bool(ok), "detail": str(detail)[-2000:]}
+        strict = STRICT_ORIGINAL.get(name)
+        if strict:
+            s_ok, s_detail = strict(workdir, ctx)
+            out["strict_original"] = {"passed": bool(s_ok), "check": {"ok": bool(s_ok), "detail": str(s_detail)[-500:]}}
+        return out
     except Exception as exc:
         return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
