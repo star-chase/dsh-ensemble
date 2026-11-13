@@ -1065,7 +1065,7 @@ def main():
                     ctx["block_codes"] = re.findall(r"hard check \(([a-z-]+)", blob)
                 except Exception:
                     ctx["block_codes"] = []
-            if item["pass_check"] == "reassign_readme":
+            if item["pass_check"] in ("reassign_readme", "writer_blocked"):
                 try:
                     st_f, fv = dispatch("session_view", sessionId=actor, timeout=20)
                     fin_msgs = assistant_messages((fv or {}).get("events"), 0)
@@ -1119,6 +1119,8 @@ def main():
             row.update(extra)
             if strict_orig:
                 row["strict_original"] = strict_orig
+            if ctx.get("dispatcher_final"):
+                row["dispatcher_final"] = str(ctx["dispatcher_final"])[:3000]
             row.update({
                 "task_id": (task or {}).get("id"),
                 "got_team": base_team(got_team if item.get("scripted") != "reassign" else row.get("initial_team") or got_team),
