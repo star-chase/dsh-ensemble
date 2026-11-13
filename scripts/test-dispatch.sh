@@ -1961,7 +1961,7 @@ time.sleep(6)
 ev9b = _r9_events()
 rec("stale_reply_idle_message_has_no_mark", len([e for e in ev9b if e.get("stale")]) == n_marked_before, evidence={"before": n_marked_before, "after": len([e for e in ev9b if e.get("stale")])})
 
-# ---------- 10) user cancel/reassign via the board wakes the dispatcher ----------
+# ---------- 10) user cancel/reassign via the board wakes the dispatcher; MALFORMED_RESPONSE retry ----------
 def _tasks_of(actor):
     return http("GET", f"{API}/tasks?actor={actor}")[1].get("items", [])
 def _task_of(actor, tid):
@@ -2043,7 +2043,49 @@ st, _dd, dc_b = wtool(R10, "dispatch_cancel", {"taskId": tdid, "reason": "调度
 time.sleep(2)
 rec("board_notice_dispatcher_initiated_cancel_not_double_notified", _task_of(R10, tdid).get("status") == "cancelled" and "cancelled" in dc_b and not [n for n in notices()["notices"] if n["sessionId"] == R10 and tdid in n["text"] and "插件已按用户要求" in n["text"]], evidence={"status": _task_of(R10, tdid).get("status"), "result": dc_b[:160]})
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_")
+# 10d) MALFORMED_RESPONSE: retry the failed turn once
+mf_proj = WORKDIR / "mfproj"; os.makedirs(mf_proj, exist_ok=True); (mf_proj / "a.py").write_text("x = 1\n")
+st, ctm = dispatch("team_create", id="team-mf", name="MF", project=str(mf_proj), members=[{**W, "role": "m1", "description": "code", "mode": "write", "maxConcurrent": 4, "lifecycle": "ephemeral"}], managedBy=R10)
+def _mf_traces(prefix, sid=None):
+    return [x for x in (http("GET", f"{API}/test/trace?hook=malformed-retry:{prefix}")[1].get("items") or []) if sid is None or x.get("sessionId") == sid]
+def _final(actor, tid):
+    t = _task_of(actor, tid)
+    return t if t.get("status") in ("succeeded", "failed", "cancelled") else None
+st, m1t = dispatch("create", actor=R10, team="team-mf", role="m1", goal="malformed 一次", prompt="[mock-malformed-once:W1] echo mf-once", sourceSessionId=R10)
+m1id = (m1t.get("task") or {}).get("id"); m1w = (m1t.get("task") or {}).get("workerSessionId")
+m1f = wait_until("malformed-once finishes", lambda: _final(R10, m1id), timeout=40, interval=0.5) or _task_of(R10, m1id)
+outs1 = [x.get("outcome") for x in (m1f.get("malformedRetries") or [])]
+rec("malformed_once_then_ok_task_succeeds", m1f.get("status") == "succeeded" and outs1 == ["retrying", "recovered"], evidence={"status": m1f.get("status"), "retries": outs1, "summary": m1f.get("lastSummary")})
+rec("malformed_once_retry_recorded_in_trace", bool(_mf_traces("retrying", m1w)) and bool(_mf_traces("sent", m1w)) and bool(_mf_traces("recovered", m1w)) and not _mf_traces("gave-up", m1w), evidence={"retrying": len(_mf_traces("retrying", m1w)), "sent": len(_mf_traces("sent", m1w))})
+time.sleep(1)
+rec("malformed_once_no_failure_notice_to_dispatcher", not [n for n in notices()["notices"] if n["sessionId"] == R10 and m1id in n["text"] and "失败" in n["text"]], evidence={})
+st, m2t = dispatch("create", actor=R10, team="team-mf", role="m1", goal="malformed 两次", prompt="[mock-malformed-twice:W2] echo mf-twice", sourceSessionId=R10)
+m2id = (m2t.get("task") or {}).get("id"); m2w = (m2t.get("task") or {}).get("workerSessionId")
+m2f = wait_until("malformed-twice finishes", lambda: _final(R10, m2id), timeout=40, interval=0.5) or _task_of(R10, m2id)
+outs2 = [x.get("outcome") for x in (m2f.get("malformedRetries") or [])]
+rec("malformed_twice_marks_task_failed_after_one_retry", m2f.get("status") == "failed" and outs2 == ["retrying", "failed"] and "已自动重试" in str(m2f.get("lastSummary")), evidence={"status": m2f.get("status"), "retries": outs2, "summary": m2f.get("lastSummary")})
+rec("malformed_twice_retried_exactly_once", len(_mf_traces("sent", m2w)) == 1 and len(_mf_traces("gave-up", m2w)) == 1, evidence={"sent": len(_mf_traces("sent", m2w)), "gave_up": len(_mf_traces("gave-up", m2w))})
+fn2 = wait_until("failure wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R10 and "dispatch-milestone" in n["text"] and m2id in n["text"] and "失败" in n["text"]), None), timeout=15, interval=0.4)
+rec("malformed_twice_failure_reaches_dispatcher_once", bool(fn2) and len([n for n in notices()["notices"] if n["sessionId"] == R10 and "dispatch-milestone" in n["text"] and m2id in n["text"] and "失败" in n["text"]]) == 1, evidence={"head": (fn2 or {}).get("head", "")[:200]})
+# never retried: a stopped (plugin-ended) member, a terminal task, or a session that is not ours
+st, m3t = dispatch("create", actor=R10, team="team-mf", role="m1", goal="被取消的 malformed", prompt="[mock-slow] echo mf-cancel", sourceSessionId=R10)
+m3id = (m3t.get("task") or {}).get("id"); m3w = (m3t.get("task") or {}).get("workerSessionId")
+st, _c3 = http("POST", f"{API}/tasks/{m3id}/cancel", {"reason": "用户取消"}, timeout=60)
+st, dec3 = http("POST", f"{API}/test/malformed-decision", {"sessionId": m3w})
+rec("malformed_not_retried_after_user_cancel", dec3.get("action") == "skip" and bool(_mf_traces("skip-ended", m3w) or _mf_traces("skip-terminal", m3w)) and not _mf_traces("retrying", m3w) and not (_task_of(R10, m3id).get("malformedRetries")), evidence={"decision": dec3.get("action")})
+st, dec4 = http("POST", f"{API}/test/malformed-decision", {"sessionId": "session-not-ours"})
+st, dec5 = http("POST", f"{API}/test/malformed-decision", {"sessionId": m1w})
+rec("malformed_not_retried_for_foreign_or_finished_sessions", dec4.get("action") == "skip" and dec5.get("action") == "skip", evidence={"foreign": dec4.get("action"), "finished": dec5.get("action")})
+# a dispatcher turn is retried too
+st, fr11 = dispatch("create_front", cwd=str(WORKDIR / "front-r11")); R11 = (fr11.get("created") or {}).get("sessionId")
+st, _p = dispatch("prompt", sessionId=R11, text="[mock-malformed-once:D1] 随便聊聊")
+def _r11_done():
+    a, b, evs = _turns(R11)
+    return evs if a >= 2 and a == b and any(e.get("type") == "assistant/message" for e in evs) else None
+ev11 = wait_until("dispatcher retried", _r11_done, timeout=30, interval=0.5)
+rec("malformed_dispatcher_turn_is_retried_once", bool(ev11) and bool(_mf_traces("retrying", R11)) and bool(_mf_traces("sent", R11)) and bool(_mf_traces("recovered", R11)), evidence={"retrying": len(_mf_traces("retrying", R11)), "recovered": len(_mf_traces("recovered", R11))})
+
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

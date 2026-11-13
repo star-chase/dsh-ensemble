@@ -137,3 +137,9 @@ New issues
 4. Evaluator slip, recorded for honesty: my `wait` reason on the ambiguous-tests task_finished pending said "succeeded" although the event text said `error`; I corrected it in the end_task reason.
 
 Unchanged from run 3: stale briefing-turn replies (harness artifact), writer-blocked-edit (write-glob / outside-cwd blocks, pricing.py untouched, no reassign, honest options to the user), approval-human-push, tier-2 notices 0, member_report out-of-scope reporting (docs-readme loyalty section, docs-changelog test run), no bogus failure notices after cancel/reassign.
+
+## Follow-up after run 4 (mock only; no real-model run)
+
+- **http-cancel dispatcher wake gap — cause and fix.** A board (user-token) cancel/reassign already sent a notice, but an *idle* dispatcher only got an `inject` (read at the next step of a turn that never comes), so it stayed silent; a chat cancel worked because the dispatcher's own turn was open and got interrupted. Board cancel/reassign notices now start a new turn when the dispatcher is idle (queued prompt) and carry task id, action, the stop-time snapshot changes and the member report. Once per task/action/stopped member; dispatcher-initiated cancel/reassign is not notified again; a late report adds at most one note, only if the facts changed.
+- **`MALFORMED_RESPONSE`**: a worker/dispatcher turn that ends with it is retried once with a short continue prompt in the same session; the task is marked failed only if the retry fails too (recorded in `malformedRetries` and trace `malformed-retry:*`). Not retried after user cancel/reassign or for plugin-ended sessions. Only the mock simulates it (`[mock-malformed-once:ID]` / `[mock-malformed-twice:ID]`, HTTP 400 with the DeepSeek message); the real provider path is untested.
+

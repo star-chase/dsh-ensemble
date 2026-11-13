@@ -16,6 +16,7 @@
         wakeBusyPollMs: 400   # busy dispatcher: poll interval, events coalesce into one prompt
         workspaces: []        # extra allowed workspace roots for the team UI / dispatcher team drafts
         testRoutes: false     # /api/test/* (create sessions, act as any actor): keep false outside the regression script
+        malformedRetry: true  # provider MALFORMED_RESPONSE (tool input not valid JSON): re-send a continue prompt once before failing the task
         interruptStaleTurn: true  # an explicit cancel/reassign chat message cancels a still-running older dispatcher turn so it answers the new message first
         snapshotSettleMs: 100         # after the stopped member is confirmed idle, wait this long before the stop-time file snapshot
         pairTtlMs: 900000     # lifetime of the one-time user pairing code printed to the DSH stdout

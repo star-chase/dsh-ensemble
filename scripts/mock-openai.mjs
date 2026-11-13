@@ -163,6 +163,8 @@ function bugGoal(text) {
   return m ? `修复 ${m[1]} 的 bug` : text.slice(0, 80)
 }
 
+const malformedSeen = new Map()
+
 function decide(body) {
   const model = body?.model || 'dispatch-front-cheap'
   const messages = messagesOf(body)
@@ -319,6 +321,22 @@ const server = createServer(async (req, res) => {
       log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
       if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(','))
       if (/\[mock-slow\]/.test(lastUserText(msgs))) await new Promise((r) => setTimeout(r, 3500))
+      // [mock-malformed-once:ID] / [mock-malformed-twice:ID] anywhere in the user messages: the first N fresh turns (last message is a
+      // user message, not a tool result) fail like DeepSeek's MALFORMED_RESPONSE (400, so the SDK does not retry on its own).
+      {
+        const mm = messagesOf(body)
+        const marker = mm.filter((m) => m.role === 'user').map((m) => textOf(m).match(/\[mock-malformed-(once|twice):([\w-]+)\]/)).filter(Boolean).pop()
+        if (marker && !isTitleRequest(mm) && mm[mm.length - 1]?.role === 'user') {
+          const limit = marker[1] === 'twice' ? 2 : 1
+          const seen = malformedSeen.get(marker[2]) || 0
+          if (seen < limit) {
+            malformedSeen.set(marker[2], seen + 1)
+            log(`  -> MALFORMED_RESPONSE (${marker[1]}:${marker[2]} #${seen + 1})`)
+            send(res, 400, { error: { message: 'DeepSeek Messages stream: tool input is invalid JSON', code: 'MALFORMED_RESPONSE', type: 'invalid_request_error' } })
+            return
+          }
+        }
+      }
       const payload = decide(body)
       const call = payload.choices[0].message.tool_calls?.[0]?.function?.name
       log(`  -> ${call || payload.choices[0].message.content}`)
