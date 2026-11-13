@@ -2085,6 +2085,73 @@ def _r11_done():
 ev11 = wait_until("dispatcher retried", _r11_done, timeout=30, interval=0.5)
 rec("malformed_dispatcher_turn_is_retried_once", bool(ev11) and bool(_mf_traces("retrying", R11)) and bool(_mf_traces("sent", R11)) and bool(_mf_traces("recovered", R11)), evidence={"retrying": len(_mf_traces("retrying", R11)), "recovered": len(_mf_traces("recovered", R11))})
 
+# ---------- 11) a human approve/reject click on the board wakes an idle dispatcher; rule/auto approvals do not push ----------
+st, fr12 = dispatch("create_front", cwd=str(WORKDIR / "front-r12")); R12 = (fr12.get("created") or {}).get("sessionId")
+r12_proj = WORKDIR / "r12proj"; os.makedirs(r12_proj, exist_ok=True)
+st, ct12 = dispatch("team_create", id="team-r12", name="R12", project=str(r12_proj), members=[{**W, "role": "fx", "description": "x", "mode": "write", "maxConcurrent": 4, "lifecycle": "ephemeral"}, {**W, "role": "au", "mode": "auto"}], managedBy=R12)
+st, t12a = dispatch("create", actor=R12, team="team-r12", role="fx", goal="审批唤醒", prompt="[mock-slow] echo r12", sourceSessionId=R12)
+w12a = (t12a.get("task") or {}).get("workerSessionId"); t12aid = (t12a.get("task") or {}).get("id")
+st, t12b = dispatch("create", actor=R12, team="team-r12", role="au", goal="自动审批", prompt="[mock-slow] echo r12au", sourceSessionId=R12)
+w12b = (t12b.get("task") or {}).get("workerSessionId")
+def _pend12(sid, timeout=12):
+    return wait_until("r12 pending", lambda: next((i for i in approvals_for(R12) if i.get("sessionId") == sid and i.get("status") == "pending"), None), timeout=timeout, interval=0.1)
+def _quiet12():
+    # the "待审批" wake has been answered and the dispatcher is idle again
+    return _idle(R12) and _turns(R12)[0] >= 1
+def _approval_notes(aid, *more):
+    return [n for n in notices()["notices"] if n["sessionId"] == R12 and aid in n["text"] and all(m in n["text"] for m in more)]
+
+# approve
+r12a = {}; th12a = threading.Thread(target=run_esc, args=(w12a, "echo wake-approve", r12a), daemon=True); th12a.start()
+pa = _pend12(w12a)
+wait_until("r12 idle after pending wake", lambda: _quiet12() and _idle(R12), timeout=25, interval=0.5)
+time.sleep(0.8)
+turns_a = _turns(R12)[0]
+st, apa = http("POST", f"{API}/approvals/{pa['id']}/approve", {}) if pa else (0, {})
+th12a.join(timeout=25)
+na = wait_until("approve notice", lambda: (_approval_notes(pa["id"], "你批准了") or [None])[0] if pa else None, timeout=15, interval=0.3)
+wait_until("dispatcher turn after approve", lambda: _turns(R12)[0] > turns_a, timeout=20, interval=0.4)
+rec("approval_wake_human_approve_wakes_idle_dispatcher", bool(pa) and apa.get("ok") and bool(na) and na.get("woke") is True and _turns(R12)[0] > turns_a and "wake-approve" in r12a.get("blob", ""), evidence={"woke": (na or {}).get("woke"), "turns": [turns_a, _turns(R12)[0]], "head": (na or {}).get("head", "")[:200]})
+st, apa2 = http("POST", f"{API}/approvals/{pa['id']}/approve", {}) if pa else (0, {})
+time.sleep(1.2)
+rec("approval_wake_no_duplicate_notice", len(_approval_notes(pa["id"], "你批准了")) == 1, evidence={"notices": len(_approval_notes(pa["id"], "你批准了")), "second_click": apa2.get("ok")})
+
+# reject
+wait_until("r12 idle 2", lambda: _idle(R12), timeout=25, interval=0.5)
+r12r = {}; th12r = threading.Thread(target=run_esc, args=(w12a, "echo wake-reject", r12r), daemon=True); th12r.start()
+pr = _pend12(w12a)
+wait_until("r12 idle after pending wake 2", lambda: _idle(R12), timeout=25, interval=0.5)
+time.sleep(0.8)
+turns_r = _turns(R12)[0]
+st, rjr = http("POST", f"{API}/approvals/{pr['id']}/reject", {}) if pr else (0, {})
+th12r.join(timeout=25)
+nr = wait_until("reject notice", lambda: (_approval_notes(pr["id"], "你驳回了") or [None])[0] if pr else None, timeout=15, interval=0.3)
+wait_until("dispatcher turn after reject", lambda: _turns(R12)[0] > turns_r, timeout=20, interval=0.4)
+rec("approval_wake_human_reject_wakes_idle_dispatcher", bool(pr) and rjr.get("ok") and bool(nr) and nr.get("woke") is True and _turns(R12)[0] > turns_r, evidence={"woke": (nr or {}).get("woke"), "turns": [turns_r, _turns(R12)[0]], "head": (nr or {}).get("head", "")[:200]})
+rec("approval_wake_no_duplicate_notice_on_reject", len(_approval_notes(pr["id"], "你驳回了")) == 1, evidence={"notices": len(_approval_notes(pr["id"], "你驳回了"))})
+
+# a RUNNING dispatcher is not given an extra turn: the notice is injected into the current turn
+wait_until("r12 idle 3", lambda: _idle(R12), timeout=25, interval=0.5)
+r12c = {}; th12c = threading.Thread(target=run_esc, args=(w12a, "echo wake-busy", r12c), daemon=True); th12c.start()
+pc = _pend12(w12a)
+wait_until("r12 idle after pending wake 3", lambda: _idle(R12), timeout=25, interval=0.5)
+time.sleep(0.8)
+st, _slow = dispatch("prompt", sessionId=R12, text="[mock-slow] 随便聊聊，先别动任务")
+time.sleep(0.8)
+busy_before = not _idle(R12)
+st, apc = http("POST", f"{API}/approvals/{pc['id']}/approve", {}) if pc else (0, {})
+th12c.join(timeout=25)
+nc = wait_until("busy approve notice", lambda: (_approval_notes(pc["id"], "你批准了") or [None])[0] if pc else None, timeout=15, interval=0.3)
+rec("approval_wake_busy_dispatcher_gets_inject_not_extra_turn", bool(pc) and apc.get("ok") and busy_before and bool(nc) and nc.get("woke") is False and nc.get("interrupted") is False, evidence={"busy_before": busy_before, "woke": (nc or {}).get("woke"), "interrupted": (nc or {}).get("interrupted")})
+
+# rule/auto approvals never push
+wait_until("r12 idle 4", lambda: _idle(R12), timeout=30, interval=0.5)
+time.sleep(0.5)
+n_before = len(notices()["notices"]); turns_au = _turns(R12)[0]
+r12au = {}; run_esc(w12b, "echo wake-auto", r12au)
+time.sleep(2)
+rec("approval_wake_auto_approval_not_pushed", "wake-auto" in r12au.get("blob", "") and not [n for n in notices()["notices"][n_before:] if n["sessionId"] == R12 and ("[dispatch-approval]" in n["text"] or "wake-auto" in n["text"])], evidence={"turns": [turns_au, _turns(R12)[0]], "tool": r12au.get("blob", "")[:100]})
+
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
