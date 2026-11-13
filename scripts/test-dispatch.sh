@@ -175,7 +175,6 @@ cat >"$OVERLAY" <<YAML
     holdTimeoutMs: 20000
     noticeDelayMs: 700
     testRoutes: true   # regression only: /api/test/* is OFF by default
-    reportOnEndTimeoutMs: 6000
 - id: llm-pi-ai
   config:
     providers:
@@ -1287,8 +1286,7 @@ time.sleep(12)
 t0 = time.time()
 dispatch("prompt", sessionId=F2, text=f"/reassign {ft4id} role=wr -- 只写 README，不动代码")
 chat_re = wait_until("chat reassign", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft4id and t.get("role") == "wr" and "只写 README" in str(t.get("goal"))), None), timeout=20, interval=0.1)
-# plugin work is immediate; the only wait is the bounded (reportOnEndTimeoutMs=6000 here) report request to a running member
-rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 12, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
+rec("fast_chat_reassign_by_plugin", bool(chat_re) and time.time() - t0 < 6, evidence={"el": round(time.time() - t0, 2), "goal": (chat_re or {}).get("goal"), "role": (chat_re or {}).get("role")})
 for tid_ in (ft2id, rtask.get("id"), (c1.get("task") or {}).get("id")):
     if tid_:
         dispatch("cancel", actor=M, taskId=tid_, reason="modes test done")
@@ -1888,37 +1886,52 @@ c9c = seg9(t9cid); l9c = c9c[-1] if c9c else {}
 rec("snapshot_no_report_falls_back_to_diff", bool(wake9c) and l9c.get("hasReport") is False and l9c.get("modified") == ["b.py"] and "无成员汇报" in wake9c["text"] and "b.py" in wake9c["text"], evidence={"row": {k: l9c.get(k) for k in ("modified", "hasReport", "line")}, "head": (wake9c or {}).get("head", "")[:300]})
 rec("snapshot_flags_shown_on_board_ui", all(x in page_html for x in ("汇报未提及", "汇报称改了但未发现改动", "无成员汇报", "文件快照", "汇报与实际不符")), evidence={})
 
-# 9c) cancel / reassign: ask the running member for a short report first; no answer -> snapshot diff; never revert
+# 9c) cancel / reassign: stop first (no blocking wait); the snapshot taken at stop time is authoritative; never revert
 st, t10 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="改代码", prompt="[mock-slow] echo r10", sourceSessionId=R9)
-t10id = (t10.get("task") or {}).get("id")
+t10id = (t10.get("task") or {}).get("id"); w10 = (t10.get("task") or {}).get("workerSessionId")
 (r9_proj / "a.py").write_text("x = 7\n"); (r9_proj / "b.py").write_text("y = 8\n")
+wtool(w10, "member_report", {"status": "progress", "summary": "改了 a.py", "filesChanged": [{"path": "a.py", "why": "x"}]})
+t0_ = time.time()
 st, rr9 = http("POST", f"{API}/tasks/{t10id}/reassign", {"actor": R9, "team": "team-r9", "role": "m2", "note": "改给写文档的人，不要改代码，只写 README"}, timeout=60)
+el_re = time.time() - t0_
 pm9 = rr9.get("previousMember") or {}
-ask9 = rr9.get("memberReport") or {}
-rec("reassign_report_old_member_asked_and_answered", rr9.get("ok") and ask9.get("requested") is True and ask9.get("received") is True and (pm9.get("report") or {}).get("status") == "cancelled" and pm9.get("hasReport") is True, evidence={"ask": ask9, "report": (pm9.get("report") or {}).get("status"), "ok": rr9.get("ok"), "err": rr9.get("error")})
+rec("reassign_report_stops_first_no_blocking_wait", rr9.get("ok") and el_re < 4 and rr9.get("stopConfirmed") is True and "memberReport" not in rr9, evidence={"elapsed_s": round(el_re, 2), "stopConfirmed": rr9.get("stopConfirmed"), "ok": rr9.get("ok"), "err": rr9.get("error")})
+rec("reassign_report_uses_report_already_submitted", (pm9.get("report") or {}).get("status") == "progress" and pm9.get("hasReport") is True, evidence={"report": (pm9.get("report") or {}).get("status")})
 rec("reassign_report_actual_changes_of_old_member", sorted(pm9.get("changedFiles") or []) == ["a.py", "b.py"] and pm9.get("unreported") == ["b.py"] and "b.py" in str(rr9.get("dispatcherNote")), evidence={"changed": pm9.get("changedFiles"), "unreported": pm9.get("unreported"), "note": rr9.get("dispatcherNote")})
 tk10 = next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == t10id), {})
-rec("reassign_report_kept_in_chain_and_given_to_new_member", ((tk10.get("reassignChain") or [{}])[-1].get("report") or {}).get("status") == "cancelled" and "原成员停止前已经改动" in str(tk10.get("prompt")) and "a.py" in str(tk10.get("prompt")) and tk10.get("role") == "m2", evidence={"chain_report": ((tk10.get("reassignChain") or [{}])[-1].get("report") or {}).get("status"), "role": tk10.get("role")})
+rec("reassign_report_kept_in_chain_and_given_to_new_member", ((tk10.get("reassignChain") or [{}])[-1].get("report") or {}).get("status") == "progress" and "原成员停止前已经改动" in str(tk10.get("prompt")) and "a.py" in str(tk10.get("prompt")) and tk10.get("role") == "m2" and tk10.get("status") == "running", evidence={"role": tk10.get("role"), "status": tk10.get("status")})
 rn9 = next((n for n in notices()["notices"] if n["sessionId"] == R9 and "立即改派" in n["text"] and t10id in n["text"]), None)
 rec("reassign_report_dispatcher_notice_names_actual_changes", bool(rn9) and "实际改动" in rn9["text"] and "b.py" in rn9["text"] and "没有回滚" in rn9["text"], evidence={"head": (rn9 or {}).get("head", "")[:500]})
 rec("reassign_report_files_not_reverted", (r9_proj / "a.py").read_text() == "x = 7\n" and (r9_proj / "b.py").read_text() == "y = 8\n", evidence={})
+# the stopped member can no longer edit (tools denied), but its late report is still accepted
+late_f = r9_proj / "late-edit.py"
+late_f.unlink(missing_ok=True); (r9_proj / "after-cancel.py").unlink(missing_ok=True)
+st, _d, late_w = wtool(w10, "write", {"file_path": str(late_f), "content": "z = 1\n"})
+st, _d, late_b = wtool(w10, "bash", {"command": f"echo z > {late_f}", "description": "late edit"})
+rec("reassign_report_stopped_member_edits_are_blocked", (not late_f.exists()) and "stopped by the plugin" in late_w and "stopped by the plugin" in late_b, evidence={"write": late_w[:160], "exists": late_f.exists()})
+st, _d, late_rep = wtool(w10, "member_report", {"status": "cancelled", "summary": "补交：停止前还顺手改了 b.py", "filesChanged": [{"path": "a.py", "why": "x"}], "outOfScope": [{"path": "b.py", "why": "顺手"}]})
+tk10b = next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == t10id), {})
+late_row = next((c for c in (tk10b.get("changes") or []) if c.get("sessionId") == w10), {})
+late_note = wait_until("late follow-up note", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "迟到的成员汇报" in n["text"] and t10id in n["text"]), None), timeout=15, interval=0.4)
+rec("reassign_report_late_report_attaches_and_notes_dispatcher_once", "late" in late_rep and "true" in late_rep and late_row.get("lateReport") is True and bool(late_note) and "b.py" in late_note["text"] and len([n for n in notices()["notices"] if n["sessionId"] == R9 and "迟到的成员汇报" in n["text"] and t10id in n["text"]]) == 1, evidence={"row": {k: late_row.get(k) for k in ("lateReport", "unreported", "mismatch", "hasReport")}, "note": (late_note or {}).get("head", "")[:300]})
 # the reassigned task's final wake carries the earlier member's changes too
 wake10 = wait_until("r10 final wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t10id in n["text"] and "改派前" in n["text"]), None), timeout=40, interval=0.5)
 rec("reassign_report_final_wake_mentions_earlier_member_changes", bool(wake10) and "a.py" in wake10["text"] and "b.py" in wake10["text"], evidence={"head": (wake10 or {}).get("head", "")[:500]})
-# no answer -> snapshot fallback
-st, t11 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="不回应汇报请求", prompt="[mock-slow] [mock-noreport] echo r11", sourceSessionId=R9)
-t11id = (t11.get("task") or {}).get("id")
+# cancel with no report at all -> snapshot at stop time, fast
+st, t11 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="没有汇报就被取消", prompt="[mock-slow] echo r11", sourceSessionId=R9)
+t11id = (t11.get("task") or {}).get("id"); w11 = (t11.get("task") or {}).get("workerSessionId")
 (r9_proj / "b.py").write_text("y = 11\n")
 t0_ = time.time()
 st, cc9 = http("POST", f"{API}/tasks/{t11id}/cancel", {"actor": R9, "reason": "不做了"}, timeout=60)
 el_ = time.time() - t0_
-ask11 = cc9.get("memberReport") or {}
 tk11 = next((t for t in http("GET", f"{API}/tasks?actor={R9}")[1].get("items", []) if t.get("id") == t11id), {})
 row11 = (tk11.get("changes") or [{}])[-1]
-rec("reassign_report_timeout_falls_back_to_snapshot", cc9.get("ok") and ask11.get("requested") is True and ask11.get("received") is False and tk11.get("status") == "cancelled" and row11.get("hasReport") is False and row11.get("modified") == ["b.py"] and 5 <= el_ < 14 and "无成员汇报" in str(cc9.get("changes")), evidence={"ask": ask11, "elapsed_s": round(el_, 1), "changes": cc9.get("changes"), "row": {k: row11.get(k) for k in ("hasReport", "modified", "endedBy")}})
+rec("reassign_report_cancel_is_fast_and_uses_snapshot", cc9.get("ok") and el_ < 4 and cc9.get("stopConfirmed") is True and tk11.get("status") == "cancelled" and row11.get("hasReport") is False and row11.get("modified") == ["b.py"] and row11.get("endedBy") == "cancel" and "无成员汇报" in str(cc9.get("changes")), evidence={"elapsed_s": round(el_, 2), "changes": cc9.get("changes"), "row": {k: row11.get(k) for k in ("hasReport", "modified", "endedBy")}})
 cn9 = next((n for n in notices()["notices"] if n["sessionId"] == R9 and "立即取消" in n["text"] and t11id in n["text"]), None)
 rec("reassign_report_cancel_notice_carries_snapshot_diff", bool(cn9) and "b.py" in cn9["text"] and "无成员汇报" in cn9["text"], evidence={"head": (cn9 or {}).get("head", "")[:400]})
 rec("reassign_report_cancel_does_not_revert_files", (r9_proj / "b.py").read_text() == "y = 11\n", evidence={})
+st, _d, late11 = wtool(w11, "write", {"file_path": str(r9_proj / "after-cancel.py"), "content": "q = 1\n"})
+rec("reassign_report_cancelled_member_edits_are_blocked", not (r9_proj / "after-cancel.py").exists() and "stopped by the plugin" in late11, evidence={"write": late11[:160]})
 
 # 9d) stale replies after a user interrupt
 tr_sup = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=milestone:suppressed")[1].get("items") or []
