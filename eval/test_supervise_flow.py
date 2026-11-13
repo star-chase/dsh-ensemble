@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -46,6 +47,7 @@ class FakeBoard:
         self.teams = {}
         self.usage_rows = []
         self.open_turn = False
+        self.route_hits = []  # (action, taskId, had_user_token) on the board's user-token task routes
         self.pending_finish_at = {}  # taskId -> monotonic time when it auto-succeeds
         self.created = False
         self.fronts = []
@@ -269,6 +271,9 @@ def start_fake_server():
             except json.JSONDecodeError:
                 self._send(400, {"error": "bad json"})
                 return
+            if path == "/dispatch-board/api/pair":
+                self._send(200 if body.get("code") == "fake-pair-code" else 403, {"ok": body.get("code") == "fake-pair-code", "token": "fake-user-token"})
+                return
             if path.startswith("/dispatch-board/api/requests/") and path.endswith("/confirm"):
                 with board.lock:
                     rid = path.split("/")[-2]
@@ -279,6 +284,14 @@ def start_fake_server():
                     row["status"] = "confirmed"
                     task = board._new_task(goal="rewrite to TypeScript", team="team-core", role="fixer", with_approval=False)
                 self._send(200, {"ok": True, "task": task})
+                return
+            m_act = re.match(r"^/dispatch-board/api/tasks/([^/]+)/(cancel|reassign)$", path)
+            if m_act:
+                # the board's real user-token route (what a click on the board does): record it, then behave like the hook
+                with board.lock:
+                    board.route_hits.append((m_act.group(2), m_act.group(1), self.headers.get("X-Board-User-Token") is not None))
+                result = board.handle({**body, "action": m_act.group(2), "taskId": m_act.group(1)})
+                self._send(200 if result.get("ok") else 404, result)
                 return
             if path == "/dispatch-board/api/test/dispatch":
                 try:
@@ -459,6 +472,8 @@ def test_dry_run(tmp: Path, failures):
         "EVAL_MAX_WALL": "30",
         "EVAL_PROVIDER": "dispatch-mock",
         "EVAL_MODEL": "dispatch-front-cheap",
+        "EVAL_PAIR_CODE": "fake-pair-code",
+        "EVAL_REQUIRE_PAIR": "1",
         "DSH_HOME": str(tmp / "dsh-home-dry"),
     }
     old = {k: os.environ.get(k) for k in env}
@@ -531,6 +546,8 @@ def test_dry_run(tmp: Path, failures):
     cancel = next((i for i in mid.get("interventions") or [] if i.get("kind") == "cancel"), None)
     assert_true(cancel and (cancel.get("via") == "http" or (cancel.get("applied") or {}).get("via") == "http"), "cancel went via HTTP API", failures)
     assert_true(cancel and cancel.get("reason"), "cancel carries a reason", failures)
+    assert_true(cancel and (cancel.get("applied") or {}).get("route") == "board-user-token", f"cancel used the board user-token route, not the test hook (route={(cancel or {}).get('applied', {}).get('route')})", failures)
+    assert_true(any(h[0] == "cancel" and h[2] for h in board.route_hits), f"fake board saw POST /api/tasks/<id>/cancel with the user token ({board.route_hits})", failures)
     assert_true(all(i.get("reason") and i.get("at") and i.get("kind") for i in (skus.get("interventions") or []) + (mid.get("interventions") or [])), "every intervention has timestamp, kind, reason", failures)
 
     pause = float(agg.get("pause_s") or 0)

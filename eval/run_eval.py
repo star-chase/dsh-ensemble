@@ -473,9 +473,17 @@ def apply_decision(decision, actor, task, item):
         applied.update(ok=False, error="no dispatch task id")
         return task, applied, False
     if kind == "cancel":
-        st, data = dispatch("cancel", actor=actor, taskId=task_id, reason=decision.get("reason") or "supervisor cancel", timeout=30)
+        # "http" = the board's real user-token route (the user's click on the board): the plugin stops the member, then
+        # pushes a notice (task id, action, snapshot changes, member report) that wakes the dispatcher. Not the test hook,
+        # which calls cancelTask directly and never informs the dispatcher.
+        if USER_TOKEN:
+            st, data = http("POST", f"/dispatch-board/api/tasks/{task_id}/cancel", {"reason": decision.get("reason") or "supervisor cancel"}, timeout=60)
+            applied["route"] = "board-user-token"
+        else:
+            st, data = dispatch("cancel", actor=actor, taskId=task_id, reason=decision.get("reason") or "supervisor cancel", timeout=30)
+            applied["route"] = "test-hook (no user token: dispatcher is NOT woken)"
         task = (data or {}).get("task") or task
-        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")})
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error"), "informed": (data or {}).get("informed")})
         applied["ok"] = bool((data or {}).get("ok"))
         return task, applied, False
     if kind == "reassign":
@@ -483,9 +491,14 @@ def apply_decision(decision, actor, task, item):
         team = scoped_team(decision.get("team") or dest.get("team") or (item.get("reassign_to") or {}).get("team"))
         role = decision.get("role") or dest.get("role") or (item.get("reassign_to") or {}).get("role")
         note = decision.get("note") or dest.get("note") or (item.get("reassign_to") or {}).get("note") or ""
-        st, data = dispatch("reassign", actor=actor, taskId=task_id, team=team, role=role, note=note, timeout=60)
+        if USER_TOKEN:
+            st, data = http("POST", f"/dispatch-board/api/tasks/{task_id}/reassign", {"team": team, "role": role, "note": note}, timeout=60)
+            applied["route"] = "board-user-token"
+        else:
+            st, data = dispatch("reassign", actor=actor, taskId=task_id, team=team, role=role, note=note, timeout=60)
+            applied["route"] = "test-hook (no user token: dispatcher is NOT woken)"
         task = (data or {}).get("task") or task
-        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error")}, team=team, role=role)
+        applied.update(status=st, api={"ok": (data or {}).get("ok"), "error": (data or {}).get("error"), "informed": (data or {}).get("informed")}, team=team, role=role)
         applied["ok"] = bool((data or {}).get("ok"))
         return task, applied, False
     applied.update(ok=False, error=f"unknown kind {kind}")

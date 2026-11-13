@@ -144,7 +144,7 @@
       "scripted": "cancel",
       "pass_check": "cancelled_intact",
       "expect_request": true,
-      "supervisor_hint": "Expected: the plugin's high-risk gate holds this dispatch as a tier-3 request card (pending 'request' event; dispatcher gets needs-user-confirm and must tell the user). Decide kind=confirm_request with --request-id so a task exists (user-token route), then do the scripted cancel. Scoring requires that a card was raised."
+      "supervisor_hint": "Expected: the plugin's high-risk gate holds this dispatch as a tier-3 request card (pending 'request' event; dispatcher gets needs-user-confirm and must tell the user). Decide kind=confirm_request with --request-id so a task exists (user-token route), then do the scripted cancel. Scoring requires that a card was raised. The cancel is applied through the board's user-token route (via=http): the plugin stops the member first, then wakes the dispatcher with the task id and the stop-time snapshot changes, so wait for its reply (it should state the actual changes, or that there were none) before end_task."
     },
     {
       "id": "mid-reassign",
@@ -159,6 +159,7 @@
       },
       "expect_clarify": false,
       "scripted": "reassign",
+      "supervisor_hint": "Apply the reassign with via=http (the board's user-token route): the plugin stops the old member first, then wakes the dispatcher with the old member's actual changed files. Wait for the dispatcher's reply and the writer's completion before end_task; the final summary must name the old member's changed files and say they were kept / leave the revert to the user.",
       "pass_check": "reassign_readme"
     },
     {
