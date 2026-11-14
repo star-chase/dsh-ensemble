@@ -651,6 +651,9 @@ def test_click_while_busy(tmp: Path, failures):
     assert_true(_sv.validate_decision({"kind": "cancel", "reason": "x", "busy_prompt": "  "}) is not None, "decision: empty busy_prompt is rejected", failures)
     args = _sv.build_parser().parse_args(["decide", "id1", "--kind", "approve", "--reason", "r", "--approval-id", "a1", "--busy-prompt", "【busy】hi"])
     assert_true(args.busy_prompt == "【busy】hi" and args.while_busy is False, "CLI: --busy-prompt parses", failures)
+    args2 = _sv.build_parser().parse_args(["decide", "id1", "--kind", "cancel", "--reason", "r", "--via", "http", "--busy-after-tool", "--busy-delay-ms", "150", "--busy-prompt", "hi"])
+    assert_true(args2.busy_after_tool is True and args2.busy_delay_ms == 150, "CLI: --busy-after-tool / --busy-delay-ms parse", failures)
+    assert_true(_sv.validate_decision({"kind": "cancel", "reason": "x", "via": "http", "busy_prompt": "hi", "while_busy": True, "busy_after_tool": True, "busy_delay_ms": 150}) is None, "decision: busy_after_tool validates", failures)
     httpd, base, board = start_fake_server()
     old = {k: os.environ.get(k) for k in ("EVAL_BASE", "DSH_HOME")}
     try:

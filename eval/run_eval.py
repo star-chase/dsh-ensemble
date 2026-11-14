@@ -436,6 +436,20 @@ def dispatcher_turn_open(actor):
     return open_turn, number
 
 
+def dispatcher_tool_calls(actor):
+    """(count of tool/call events in the session, whether a turn is open right now)."""
+    st, view = dispatch("session_view", sessionId=actor, since=0, timeout=20)
+    n, open_turn = 0, False
+    for e in (view or {}).get("events") or []:
+        if e.get("type") == "tool/call":
+            n += 1
+        elif e.get("type") == "turn/start":
+            open_turn = True
+        elif e.get("type") == "turn/end":
+            open_turn = False
+    return n, open_turn
+
+
 def click_while_busy(decision, actor, applied):
     """Make a board click land WHILE the dispatcher's turn runs (so a reply of the pre-click turn can be flagged board-action).
 
@@ -443,6 +457,7 @@ def click_while_busy(decision, actor, applied):
     caller clicks. Records applied["busy_at_click"] honestly: False means the dispatcher was idle (nothing could go stale)."""
     if not (decision.get("while_busy") or decision.get("busy_prompt")):
         return
+    base_tools = dispatcher_tool_calls(actor)[0] if decision.get("busy_after_tool") else 0
     if decision.get("busy_prompt"):
         st, data = dispatch("prompt", sessionId=actor, text=decision["busy_prompt"], mode="queue", timeout=120)
         applied["busy_prompt_sent"] = st == 200 and (data or {}).get("ok") is not False
@@ -450,6 +465,24 @@ def click_while_busy(decision, actor, applied):
     opened, number = dispatcher_turn_open(actor)
     while not opened and time.monotonic() < deadline:
         time.sleep(0.05)
+        opened, number = dispatcher_turn_open(actor)
+    if opened and decision.get("busy_after_tool"):
+        # land the click mid-turn: after the dispatcher has issued a new tool call, before its reply is written
+        t_end = time.monotonic() + float(decision.get("busy_tool_timeout_s") or 15)
+        phase = "no-tool-call-before-timeout"
+        while time.monotonic() < t_end:
+            n, still = dispatcher_tool_calls(actor)
+            if not still:
+                phase = "turn-ended-before-click"
+                break
+            if n > base_tools:
+                phase = "after-tool-call"
+                break
+            time.sleep(0.03)
+        applied["busy_phase"] = phase
+        opened, number = dispatcher_turn_open(actor)
+    if decision.get("busy_delay_ms") and opened:
+        time.sleep(float(decision["busy_delay_ms"]) / 1000)
         opened, number = dispatcher_turn_open(actor)
     applied["busy_at_click"] = bool(opened)
     applied["turn_at_click"] = number

@@ -323,6 +323,12 @@ def cmd_decide(root: Path, rec_id: str, args: argparse.Namespace) -> int:
         decision["while_busy"] = True
     elif getattr(args, "while_busy", False):
         decision["while_busy"] = True
+    if getattr(args, "busy_after_tool", False):
+        decision["busy_after_tool"] = True
+        decision["while_busy"] = True
+    if getattr(args, "busy_delay_ms", None):
+        decision["busy_delay_ms"] = args.busy_delay_ms
+        decision["while_busy"] = True
     # drop empty optionals so validate stays strict only on required fields
     decision = {k: v for k, v in decision.items() if v is not None and v != ""}
     try:
@@ -356,6 +362,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--task-id", dest="task_id", default=None, help="dispatch task id (cancel/reassign)")
     p_dec.add_argument("--while-busy", dest="while_busy", action="store_true", help="click the board action only while the dispatcher's turn is running (waits for it; records whether it really was busy)")
     p_dec.add_argument("--busy-prompt", dest="busy_prompt", default=None, help="send this chat message to the dispatcher first to start a turn, then click while that turn runs (implies --while-busy)")
+    p_dec.add_argument("--busy-after-tool", dest="busy_after_tool", action="store_true", help="with --busy-prompt/--while-busy: wait until the dispatcher has issued a NEW tool call in the open turn, then click (mid-turn, before its reply)")
+    p_dec.add_argument("--busy-delay-ms", dest="busy_delay_ms", type=int, default=None, help="extra delay (ms) after the turn is open (and after the tool call, if --busy-after-tool) before clicking")
     return p
 
 
