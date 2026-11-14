@@ -279,3 +279,4 @@ New issues
 
 ### After run 7 (mock only; no real-model run)
 - Risk gate: question/reporting forms of delete (`删除了什么`, `删除了哪些内容`, `汇报…删除了什么`, `what was deleted`, `list what you delete`) no longer raise a confirm card. Reproduced with `assessRisk` on the exact run-7 refactor-validate worker prompt; mixed text that also has `rm -rf` / drop-or-clear-db / `git push --force` / an imperative "删除所有文件" still gates.
+- Milestone wake text: `pushMilestone` and `reportLine` keep their length caps (120 / 90 / 60) but cut at a sentence or clause boundary and no longer append `…`. Dispatcher persona, eval briefing, the milestone line itself, and `dispatch_task_result` tell the dispatcher this is a summary — fetch details if needed, and do not tell the user it was truncated. Board UI may still use an ellipsis.

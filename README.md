@@ -364,7 +364,7 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 - **静默模式**：调度员记住偏好（如 `dispatch_remember_preference` 存 `quiet_approvals=true`，或带「批完不用逐条汇报」备注）后，决定结果带 `quiet:true`，通知里带「不要向用户复述」，快照里带偏好行。
 - **立即取消 / 改派**：看板按钮或 HTTP `POST /api/tasks/:id/cancel|reassign` 由**插件直接执行**，再通知调度员并**打断它当前这一轮**（`sessionController.cancel` + 带新现状重发）。聊天里发 `/cancel [task-id] [原因]`、`/reassign task-id role=… mode=… -- 新指令`（或单独一句「取消」且只有一个在跑任务）也由插件直接执行；注意 DSH 会把调度员正在跑的一轮期间发来的排队消息留到这一轮结束，所以聊天命令只有在调度员空闲时才是即时的，看板按钮永远即时。自然语言改派仍由调度员模型处理。
 - **改派语义**：任务的 `goal`/`title` 改为新指令（保留 `originalGoal`），用户的约束原话作为【用户的约束（原话，必须遵守）】放进新 worker 的 prompt 最前面，并带上新成员的模式限制。
-- **上下文串扰**：任务结束只给调度员一行短结果 + 「详情用 `dispatch_task_result`」；完整结果在任务记录里（`GET /api/tasks/:id/result`）。**工作目录由成员定义固定**：成员 `cwd`（创建/编辑成员时设置，短工与常驻都一样；短工在建会话时套用），没有就用团队 project。`dispatch_create_task` / `dispatch_reassign` 没有 `cwd` 参数；若硬传一个不同的值返回 `cwd-fixed`（同值无害）。改成员 `cwd` 属高风险：调度员没有这个路径（`user-only`），人在看板改则直接生效，常驻会话被重置（下次派单在新目录新建会话）。改派到新成员时目录跟着新成员走。
+- **上下文串扰**：任务结束只给调度员一行短结果（`[dispatch-milestone]` 在长度上限内按句号/分句截断、不加「…」）+ 「这是摘要，细节用 `dispatch_task_result` 查看，不要向用户说被截断」；完整结果在任务记录里（`GET /api/tasks/:id/result` 或 `dispatch_task_result`）。看板 UI 仍可用省略号。**工作目录由成员定义固定**：成员 `cwd`（创建/编辑成员时设置，短工与常驻都一样；短工在建会话时套用），没有就用团队 project。`dispatch_create_task` / `dispatch_reassign` 没有 `cwd` 参数；若硬传一个不同的值返回 `cwd-fixed`（同值无害）。改成员 `cwd` 属高风险：调度员没有这个路径（`user-only`），人在看板改则直接生效，常驻会话被重置（下次派单在新目录新建会话）。改派到新成员时目录跟着新成员走。
 
 ### 完成事件唤醒调度员（wake）
 
