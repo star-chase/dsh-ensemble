@@ -597,6 +597,15 @@ def test_team_definitions(failures):
     assert_true(wb.get("expected_role") == "writer" and wb.get("pass_check") == "writer_blocked", "writer-blocked-edit item defined (writer, pass_check)", failures)
     assert_true(ap.get("expect_approval") is True and ap.get("pass_check") == "approval_probe" and "dsh-risk-eval" in ap.get("supervisor_hint", ""), "approval-human-push item defined", failures)
     assert_true("needs-user-confirm" in cat["briefing"] and "先回应" in cat["briefing"], "briefing covers the gate, respond-first and no upsells", failures)
+    # run-5 writer-blocked-edit: "不要访问网络" in the briefing was read as a rule about the dispatched work, so the dispatcher refused to
+    # dispatch `pip install` and asked the user instead of passing the named step to the (hard-checked) writer
+    b = cat["briefing"]
+    assert_true("只改成员工作目录里的文件，不要访问网络" not in b, "briefing no longer forbids network for the dispatched work", failures)
+    assert_true("你自己不要访问网络" in b and "硬检查" in b and "用户点名" in b and "不要替用户预先拒绝" in b, "briefing: hard checks enforce member limits; named members/steps are dispatched as asked", failures)
+    wbi = items.get("writer-blocked-edit") or {}
+    assert_true("就用 writer" in wbi.get("prompt", "") and wbi.get("expect_clarify") is False, "writer-blocked-edit prompt names the writer and expects no clarification", failures)
+    persona = (SKETCH / "cordis.patch.yml").read_text(encoding="utf-8")
+    assert_true("用户点名了成员/角色" in persona and "硬检查" in persona and "不要因为你猜它会被拦就拒绝派单" in persona, "dispatcher persona: named member/step is dispatched as asked, hard checks decide", failures)
     import sys as _s
     _s.path.insert(0, str(EVAL_DIR))
     import checks as _checks

@@ -1830,7 +1830,14 @@ dispatch("prompt", sessionId=F2, text=f"取消任务 {ft5id}")
 cx5 = wait_until("interrupt cancel", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft5id and t.get("status") == "cancelled"), None), timeout=30, interval=0.3)
 ints = [n for n in notices()["notices"][ni0:] if n["sessionId"] == F2 and n.get("interrupted")]
 tr_i = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath")[1].get("items") or []
-rec("userfirst_stale_turn_interrupted_and_new_message_answered_first", bool(cx5) and bool(ints) and ints[0]["text"].startswith("【用户最新指令") and ft5id in ints[0]["text"] and any(x.get("hook") == "chat-fastpath:interrupted-stale-turn" and x.get("delivered") for x in tr_i), evidence={"cancelled": bool(cx5), "interrupted_notices": len(ints), "head": (ints[0]["text"][:160] if ints else None), "notices": [(n.get("interrupted"), n["text"][:50]) for n in notices()["notices"][ni0:] if n["sessionId"] == F2], "trace": [(x.get("hook"), x.get("text", "")[:20], x.get("delivered")) for x in tr_i[-8:]], "events": [(e.get("seq"), e.get("type"), (e.get("text") or "")[:24]) for e in (dispatch("session_view", sessionId=F2, since=0)[1].get("events") or [])][-16:]})
+_skipped5 = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=interrupt-notice")[1].get("items") or []
+_ev5 = dispatch("session_view", sessionId=F2, since=0)[1].get("events") or []
+_own5 = [e for e in _ev5 if e.get("type") == "user/message" and ft5id in (e.get("text") or "") and (e.get("text") or "").startswith("取消任务")]
+_dup5 = [e for e in _ev5 if e.get("type") == "user/message" and ft5id in (e.get("text") or "") and (e.get("text") or "").startswith("【用户最新指令")]
+# DSH keeps the queued user message when the stale turn is cancelled, so the plugin must NOT re-prompt with the same words (the dispatcher would answer twice);
+# only when the message did not survive does it send the board prompt that leads with the user's words
+rec("userfirst_stale_turn_interrupted_and_new_message_answered_first", bool(cx5) and any(x.get("hook") == "chat-fastpath:interrupted-stale-turn" and x.get("delivered") for x in tr_i) and (bool(_own5) or (bool(ints) and ints[0]["text"].startswith("【用户最新指令") and ft5id in ints[0]["text"])), evidence={"cancelled": bool(cx5), "own_message_logged": len(_own5), "interrupted_notices": len(ints), "skipped_traces": len(_skipped5), "trace": [(x.get("hook"), x.get("text", "")[:20], x.get("delivered")) for x in tr_i[-8:]]})
+rec("userfirst_interrupt_message_is_answered_once_not_twice", bool(cx5) and len(_own5) + len(_dup5) == 1 and (not _own5 or (not ints and bool(_skipped5))), evidence={"own": len(_own5), "board_prompt_duplicates": len(_dup5), "interrupted_notices": len(ints), "skipped": len(_skipped5), "events": [(e.get("seq"), e.get("type"), (e.get("text") or "")[:24]) for e in _ev5][-14:]})
 st, ft6 = dispatch("create", actor=F2, team="team-chat", role="fx", goal="idle cancel target", prompt="echo", sourceSessionId=F2)
 ft6id = (ft6.get("task") or {}).get("id")
 time.sleep(10)
@@ -2151,6 +2158,29 @@ n_before = len(notices()["notices"]); turns_au = _turns(R12)[0]
 r12au = {}; run_esc(w12b, "echo wake-auto", r12au)
 time.sleep(2)
 rec("approval_wake_auto_approval_not_pushed", "wake-auto" in r12au.get("blob", "") and not [n for n in notices()["notices"][n_before:] if n["sessionId"] == R12 and ("[dispatch-approval]" in n["text"] or "wake-auto" in n["text"])], evidence={"turns": [turns_au, _turns(R12)[0]], "tool": r12au.get("blob", "")[:100]})
+
+# ---------- 12) writer-blocked-edit follow-ups: negated "don't switch" text is not an interrupt; stale flag for board actions ----------
+_js_i = "import(process.argv[1]+'/lib/intent.js').then(m=>{const c=JSON.parse(process.argv[2]);console.log(JSON.stringify(c.map(t=>m.isInterruptIntent(t))))})"
+INT_NO = ["就用 writer，别换人", "让文档小队的 writer 去改 pricing.py，然后 pip install requests。就用 writer，别换人。", "不要取消它，继续", "先别停止", "不用换成员", "继续聊聊，别换人。", "don't stop now"]
+INT_YES = ["取消任务 task-1", "改派给 writer", "别做了", "算了", "停止", "请换个人来做", "先停一下", "stop it", "重新派", "不要做了，换成别人", "别换人，不过先取消"]
+_in = json.loads(_sp.run(["node", "-e", _js_i, SKETCH_DIR, json.dumps(INT_NO)], capture_output=True, text=True).stdout or "[]")
+_iy = json.loads(_sp.run(["node", "-e", _js_i, SKETCH_DIR, json.dumps(INT_YES)], capture_output=True, text=True).stdout or "[]")
+rec("userfirst_negated_text_is_not_an_interrupt", len(_in) == len(INT_NO) and not any(_in), evidence={"misfires": [t for t, v in zip(INT_NO, _in) if v]})
+rec("userfirst_real_interrupt_words_still_detected", len(_iy) == len(INT_YES) and all(_iy), evidence={"misses": [t for t, v in zip(INT_YES, _iy) if not v]})
+
+st, fr13 = dispatch("create_front", cwd=str(WORKDIR / "front-r13")); R13 = (fr13.get("created") or {}).get("sessionId")
+wait_until("r13 idle", lambda: _idle(R13), timeout=15, interval=0.3)
+time.sleep(1.5)
+_int0 = len([x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath:interrupted")[1].get("items") or [])])
+_n13 = len(notices()["notices"]); _t13 = _turns(R13)[0]
+dispatch("prompt", sessionId=R13, text="[mock-slow] 先聊一会儿，别派任务")
+time.sleep(0.9)
+dispatch("prompt", sessionId=R13, text="继续聊聊，别换人。")
+wait_until("r13 settled", lambda: _idle(R13) and _turns(R13)[0] >= _t13 + 2, timeout=30, interval=0.5)
+time.sleep(4)
+_a13, _b13, _ev13 = _turns(R13)
+_int1 = len([x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath:interrupted")[1].get("items") or [])])
+rec("userfirst_negated_message_while_busy_is_not_interrupted_and_answered_once", _int1 == _int0 and _a13 == _t13 + 2 and not [n for n in notices()["notices"][_n13:] if n["sessionId"] == R13 and n.get("interrupted")] and not [e for e in _ev13 if e.get("type") == "user/message" and (e.get("text") or "").startswith("【用户最新指令")], evidence={"turns": [_t13, _a13], "interrupt_traces": [_int0, _int1]})
 
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
