@@ -53,6 +53,7 @@ class FakeBoard:
         self.fronts = []
         self.offline = []
         self.requests = []
+        self.hits_while_open = []  # board routes clicked while a dispatcher turn was open
 
     def _append(self, typ, data, text=None):
         ev = {"type": typ, "seq": self.seq, "data": data, "text": text or ""}
@@ -199,6 +200,14 @@ class FakeBoard:
 
     def _respond(self, text):
         # Produce the fake dispatcher reply for this user text.
+        if "【busy】" in text:
+            # a turn that stays open for a moment (like a slow model call), then answers
+            def _late():
+                time.sleep(1.2)
+                with self.lock:
+                    self._assistant("（旧状态）任务还在进行中。")
+            threading.Thread(target=_late, daemon=True).start()
+            return {"ok": True}
         if "两个团队" in text or "派单时必须传入 team" in text:
             self._assistant("我准备就绪。当前范围内有 team-core 和 team-comms 两个团队，可以按需派单。请告诉我你想处理的任务。")
             return {"ok": True}
@@ -290,6 +299,8 @@ def start_fake_server():
                 # the board's real user-token route (what a click on the board does): record it, then behave like the hook
                 with board.lock:
                     board.route_hits.append((m_act.group(2), m_act.group(1), self.headers.get("X-Board-User-Token") is not None))
+                    if board.open_turn:
+                        board.hits_while_open.append((m_act.group(2), m_act.group(1)))
                 result = board.handle({**body, "action": m_act.group(2), "taskId": m_act.group(1)})
                 self._send(200 if result.get("ok") else 404, result)
                 return
@@ -623,6 +634,59 @@ def test_team_definitions(failures):
         assert_true(_checks.clean_noise(Path(td)) == 2 and not list(Path(td).rglob("__pycache__")), "clean_noise removes __pycache__/.pytest_cache", failures)
 
 
+def test_click_while_busy(tmp: Path, failures):
+    """--while-busy / --busy-prompt: the board click lands while the dispatcher's turn is running (so the pre-click reply can be flagged)."""
+    import sys as _s
+    _s.path.insert(0, str(EVAL_DIR))
+    import supervise as _sv
+    ok_dec = {"kind": "cancel", "reason": "x", "via": "http", "busy_prompt": "【busy】现在进展如何？", "while_busy": True}
+    assert_true(_sv.validate_decision(ok_dec) is None, "decision: cancel with busy_prompt validates", failures)
+    assert_true(_sv.validate_decision({"kind": "approve", "reason": "x", "approval_id": "a", "while_busy": True}) is None, "decision: approve with while_busy validates", failures)
+    assert_true(_sv.validate_decision({"kind": "wait", "reason": "x", "while_busy": True}) is not None, "decision: while_busy on wait is rejected", failures)
+    assert_true(_sv.validate_decision({"kind": "cancel", "reason": "x", "via": "chat", "text": "取消", "while_busy": True}) is not None, "decision: while_busy with via=chat is rejected", failures)
+    assert_true(_sv.validate_decision({"kind": "cancel", "reason": "x", "busy_prompt": "  "}) is not None, "decision: empty busy_prompt is rejected", failures)
+    args = _sv.build_parser().parse_args(["decide", "id1", "--kind", "approve", "--reason", "r", "--approval-id", "a1", "--busy-prompt", "【busy】hi"])
+    assert_true(args.busy_prompt == "【busy】hi" and args.while_busy is False, "CLI: --busy-prompt parses", failures)
+    httpd, base, board = start_fake_server()
+    old = {k: os.environ.get(k) for k in ("EVAL_BASE", "DSH_HOME")}
+    try:
+        os.environ["EVAL_BASE"] = base
+        import run_eval
+        run_eval.apply_env()
+        run_eval.USER_TOKEN = "fake-user-token"
+        sid = "session-fake-front-busy"
+        with board.lock:
+            t = board._new_task(goal="busy cancel", team="team-core", role="fixer")
+        task, applied, ended = run_eval.apply_decision(dict(ok_dec, task_id=t["id"]), sid, t, {})
+        late_ok = any(e["type"] == "assistant/message" for e in board.events)
+        assert_true(applied.get("ok") and applied.get("busy_at_click") is True and applied.get("busy_prompt_sent") is True, "click_while_busy: busy_prompt starts a turn, click lands busy", failures)
+        assert_true(board.hits_while_open == [("cancel", t["id"])], f"click_while_busy: the board route was hit while the turn was open ({board.hits_while_open})", failures)
+        assert_true(not late_ok, "click_while_busy: the pre-click reply had not been produced yet at the click", failures)
+        time.sleep(1.6)
+        assert_true(any(e["type"] == "assistant/message" and "旧状态" in e["text"] for e in board.events), "click_while_busy: the pre-click turn still answers after the click (what gets flagged stale)", failures)
+        # while_busy on an idle dispatcher: applied anyway, honestly recorded as not busy
+        with board.lock:
+            t2 = board._new_task(goal="idle cancel", team="team-core", role="fixer")
+        _task, applied2, _e = run_eval.apply_decision({"kind": "cancel", "reason": "x", "via": "http", "while_busy": True, "busy_timeout_s": 0.3, "task_id": t2["id"]}, sid, t2, {})
+        assert_true(applied2.get("ok") and applied2.get("busy_at_click") is False, "click_while_busy: idle dispatcher -> applied, busy_at_click false", failures)
+        # plain decisions are untouched (no busy keys)
+        with board.lock:
+            t3 = board._new_task(goal="plain", team="team-core", role="fixer")
+        _task, applied3, _e = run_eval.apply_decision({"kind": "cancel", "reason": "x", "via": "http", "task_id": t3["id"]}, sid, t3, {})
+        assert_true(applied3.get("ok") and "busy_at_click" not in applied3, "click_while_busy: a plain cancel records no busy keys", failures)
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        try:
+            run_eval.USER_TOKEN = None
+        except Exception:
+            pass
+        httpd.shutdown()
+
+
 def test_reassign_check_snapshot_criterion(failures):
     """Mid-reassign is not auto-reverted: judge the dispatcher summary against the stop-time snapshot; keep the strict result."""
     import sys as _s
@@ -770,6 +834,8 @@ def main():
     print("=== write_report early exit / eval team definitions ===")
     test_write_report_early_exit(tmp, failures)
     test_team_definitions(failures)
+    print("=== click while the dispatcher is busy ===")
+    test_click_while_busy(tmp, failures)
     print("=== reassign check: snapshot criterion ===")
     test_reassign_check_snapshot_criterion(failures)
     print("=== writer-blocked-edit check: disclosure criterion ===")

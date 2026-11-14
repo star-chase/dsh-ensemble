@@ -424,10 +424,43 @@ def base_team(team_id):
     return str(team_id).split("--", 1)[0] if team_id else team_id
 
 
+def dispatcher_turn_open(actor):
+    """(open, turn_number): is a dispatcher turn running right now (a turn/start without its turn/end)?"""
+    st, view = dispatch("session_view", sessionId=actor, since=0, timeout=20)
+    open_turn, number = False, None
+    for e in (view or {}).get("events") or []:
+        if e.get("type") == "turn/start":
+            open_turn, number = True, e.get("turn") if e.get("turn") is not None else number
+        elif e.get("type") == "turn/end":
+            open_turn = False
+    return open_turn, number
+
+
+def click_while_busy(decision, actor, applied):
+    """Make a board click land WHILE the dispatcher's turn runs (so a reply of the pre-click turn can be flagged board-action).
+
+    With busy_prompt, first send that chat message to start a turn. Then poll until a turn is open and return at once so the
+    caller clicks. Records applied["busy_at_click"] honestly: False means the dispatcher was idle (nothing could go stale)."""
+    if not (decision.get("while_busy") or decision.get("busy_prompt")):
+        return
+    if decision.get("busy_prompt"):
+        st, data = dispatch("prompt", sessionId=actor, text=decision["busy_prompt"], mode="queue", timeout=120)
+        applied["busy_prompt_sent"] = st == 200 and (data or {}).get("ok") is not False
+    deadline = time.monotonic() + float(decision.get("busy_timeout_s") or 20)
+    opened, number = dispatcher_turn_open(actor)
+    while not opened and time.monotonic() < deadline:
+        time.sleep(0.05)
+        opened, number = dispatcher_turn_open(actor)
+    applied["busy_at_click"] = bool(opened)
+    applied["turn_at_click"] = number
+
+
 def apply_decision(decision, actor, task, item):
     """Execute one supervisor decision. Returns (task, applied_info, end_task)."""
     kind = decision.get("kind")
     applied = {"ok": True, "kind": kind}
+    if kind in ("approve", "reject", "cancel", "reassign") and (decision.get("via") or "http") != "chat":
+        click_while_busy(decision, actor, applied)
     if kind == "wait":
         applied["detail"] = "no action"
         return task, applied, False

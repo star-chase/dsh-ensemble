@@ -1989,6 +1989,17 @@ def _turns(sid):
 def _idle(sid):
     a, b, _e = _turns(sid)
     return a == b
+def _event_turns(evs):
+    # seq -> 1-based turn number of the open turn (None outside a turn)
+    n, open_t, out = 0, None, {}
+    for e in evs:
+        if e.get("type") == "turn/start":
+            n += 1
+            open_t = n
+        out[e.get("seq")] = open_t
+        if e.get("type") == "turn/end":
+            open_t = None
+    return out
 def _notes(sid, *needles):
     return [n for n in notices()["notices"] if n["sessionId"] == sid and all(str(x) in n["text"] for x in needles)]
 
@@ -2154,8 +2165,7 @@ pc = _pend12(w12a)
 wait_until("r12 idle after pending wake 3", lambda: _idle(R12), timeout=25, interval=0.5)
 time.sleep(0.8)
 st, _slow = dispatch("prompt", sessionId=R12, text="[mock-slow] 随便聊聊，先别动任务")
-time.sleep(0.8)
-busy_before = not _idle(R12)
+busy_before = bool(wait_until("r12 slow turn open for inject approve", lambda: not _idle(R12), timeout=8, interval=0.1))
 st, apc = http("POST", f"{API}/approvals/{pc['id']}/approve", {}) if pc else (0, {})
 th12c.join(timeout=25)
 nc = wait_until("busy approve notice", lambda: (_approval_notes(pc["id"], "你批准了") or [None])[0] if pc else None, timeout=15, interval=0.3)
@@ -2205,8 +2215,7 @@ wait_until("r12 hello answered", lambda: _idle(R12) and _turns(R12)[0] > _t12, t
 _hello = [e for e in _turns(R12)[2] if e.get("type") == "assistant/message" and (e.get("text") or "").strip()][-1:]
 _hello_seq = _hello[0]["seq"] if _hello else -1
 st, _slow2 = dispatch("prompt", sessionId=R12, text="[mock-slow] 再随便聊聊，别动任务")
-time.sleep(0.8)
-busy2 = not _idle(R12)
+busy2 = bool(wait_until("r12 slow turn open for stale approve", lambda: not _idle(R12), timeout=8, interval=0.1))
 _t_click = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
 st, apd = http("POST", f"{API}/approvals/{pd['id']}/approve", {}) if pd else (0, {})
 th12d.join(timeout=25)
@@ -2215,13 +2224,52 @@ time.sleep(4)
 _ev12 = dispatch("session_view", sessionId=R12, since=0)[1].get("events") or []
 _slow_at = max((e["seq"] for e in _ev12 if e.get("type") == "user/message" and "再随便聊聊" in (e.get("text") or "")), default=-1)
 _notice_at = max((e["seq"] for e in _ev12 if e.get("type") == "user/message" and pd and pd["id"] in (e.get("text") or "") and "你批准了" in (e.get("text") or "")), default=-1)
-_mid = [e for e in _ev12 if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and _slow_at < e["seq"] and (_notice_at < 0 or e["seq"] < _notice_at)]
-_after = [e for e in _ev12 if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and _notice_at >= 0 and e["seq"] > _notice_at]
+_turns12 = _event_turns(_ev12)
+_slow_turn = _turns12.get(_slow_at)
+_mid = [e for e in _ev12 if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and _slow_at < e["seq"] and _turns12.get(e["seq"]) == _slow_turn]
+_after = [e for e in _ev12 if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and _slow_turn is not None and (_turns12.get(e["seq"]) or 0) > _slow_turn]
 tr_s1 = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=stale-reply")[1].get("items") or []
-rec("stale_board_action_marks_reply_of_turn_running_at_click", bool(pd) and apd.get("ok") and busy2 and bool(_mid) and all(e.get("stale") and e["text"].startswith("【过期回复") and pd["id"] in (e.get("supersededBy") or "") for e in _mid) and any(x.get("cause") == "board-action" and x.get("seq") is not None and x.get("at", "") >= _t_click for x in tr_s1), evidence={"busy": busy2, "mid": [(e["seq"], e.get("stale"), e["text"][:40], e.get("supersededBy")) for e in _mid], "causes": [x.get("cause") for x in tr_s1]})
+_noted = [x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=user-action:noted")[1].get("items") or []) if x.get("sessionId") == R12 and x.get("at", "") >= _t_click]
+_marked = [x for x in tr_s1 if x.get("sessionId") == R12 and x.get("at", "") >= _t_click]
+rec("stale_board_action_marks_reply_of_turn_running_at_click", bool(pd) and apd.get("ok") and busy2 and bool(_mid) and all(e.get("stale") and e["text"].startswith("【过期回复") and pd["id"] in (e.get("supersededBy") or "") for e in _mid) and any(x.get("cause") == "board-action" and x.get("seq") is not None for x in _marked), evidence={"busy": busy2, "slow_turn": _slow_turn, "notice_at": _notice_at, "mid": [(e["seq"], e.get("turn"), e.get("stale"), e["text"][:40], e.get("supersededBy")) for e in _mid], "after": [(e["seq"], e.get("turn"), e.get("stale"), e["text"][:30]) for e in _after], "noted": [(x.get("turn"), x.get("summary", "")[:40]) for x in _noted], "marked": [(x.get("cause"), x.get("seq"), x.get("supersededBy", "")[:40]) for x in _marked]})
 rec("stale_board_action_wake_reply_is_not_flagged", bool(_after) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _after), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _after], "notice_at": _notice_at})
 _before = [e for e in _ev12 if e.get("type") == "assistant/message" and e["seq"] == _hello_seq]
 rec("stale_reply_produced_before_the_board_action_is_not_flagged", bool(_before) and not any(e.get("stale") for e in _before), evidence={"before": [(e["seq"], e.get("stale"), e["text"][:30]) for e in _before][-4:]})
+
+# the same for a board CANCEL / REASSIGN click that lands while the dispatcher's turn is running (user-token route, mock model)
+def _busy_board_click(kind, tag):
+    wait_until(f"r10 idle {tag}", lambda: _idle(R10), timeout=30, interval=0.4)
+    time.sleep(0.8)
+    st, tk = dispatch("create", actor=R10, team="team-r10", role="m1", goal=f"忙时点击 {tag}", prompt=f"[mock-slow] echo busy-{tag}", sourceSessionId=R10)
+    tid_ = (tk.get("task") or {}).get("id")
+    wait_until(f"r10 idle after create {tag}", lambda: _idle(R10), timeout=30, interval=0.4)
+    time.sleep(0.8)
+    dispatch("prompt", sessionId=R10, text=f"[mock-slow] 随便聊聊 {tag}，别动任务")
+    busy_ = bool(wait_until(f"r10 slow turn open {tag}", lambda: not _idle(R10), timeout=8, interval=0.1))
+    tclick = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+    body_ = {"reason": "忙时点击取消"} if kind == "cancel" else {"team": "team-r10", "role": "m2", "note": "只写 README"}
+    st, res_ = http("POST", f"{API}/tasks/{tid_}/{kind}", body_, timeout=60)
+    key_ = "立即取消任务" if kind == "cancel" else "立即改派任务"
+    nn_ = wait_until(f"busy {kind} notice {tag}", lambda: (_notes(R10, key_, tid_) or [None])[0], timeout=20, interval=0.3)
+    wait_until(f"r10 settled {tag}", lambda: _idle(R10), timeout=40, interval=0.5)
+    time.sleep(4)
+    evs_ = dispatch("session_view", sessionId=R10, since=0)[1].get("events") or []
+    slow_at_ = max((e["seq"] for e in evs_ if e.get("type") == "user/message" and f"随便聊聊 {tag}" in (e.get("text") or "")), default=-1)
+    note_at_ = max((e["seq"] for e in evs_ if e.get("type") == "user/message" and tid_ in (e.get("text") or "") and key_ in (e.get("text") or "")), default=-1)
+    turns_ = _event_turns(evs_)
+    slow_turn_ = turns_.get(slow_at_)
+    mid_ = [e for e in evs_ if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and slow_at_ < e["seq"] and turns_.get(e["seq"]) == slow_turn_]
+    after_ = [e for e in evs_ if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and slow_turn_ is not None and (turns_.get(e["seq"]) or 0) > slow_turn_]
+    trs_ = [x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=stale-reply")[1].get("items") or []) if x.get("sessionId") == R10 and x.get("at", "") >= tclick]
+    return {"ok": bool(res_.get("ok")), "busy": busy_, "mid": mid_, "after": after_, "notice": bool(nn_), "traces": trs_, "tid": tid_}
+
+for _kind in ("cancel", "reassign"):
+    _r = _busy_board_click(_kind, "c" + _kind[:2])
+    _all_flagged = all(e.get("stale") and e["text"].startswith("【过期回复") for e in _r["mid"])
+    _board_cause = [x for x in _r["traces"] if x.get("cause") == "board-action"]
+    # whatever the pre-click turn produced after the click is flagged board-action; if the interrupt cut it off there is nothing to flag
+    rec(f"stale_board_{_kind}_click_while_busy_flags_only_pre_click_reply", _r["ok"] and _r["busy"] and _r["notice"] and _all_flagged and (bool(_board_cause) == bool(_r["mid"])), evidence={"busy": _r["busy"], "mid": [(e["seq"], e.get("stale"), e["text"][:30]) for e in _r["mid"]], "traces": [(x.get("cause"), x.get("seq")) for x in _r["traces"]]})
+    rec(f"stale_board_{_kind}_click_wake_reply_is_not_flagged", _r["ok"] and bool(_r["after"]) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _r["after"]), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["after"]]})
 
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]

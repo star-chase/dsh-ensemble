@@ -101,6 +101,13 @@ def validate_decision(data) -> str | None:
             role = data.get("role") or dest.get("role")
             if not team or not role:
                 return "reassign via=http requires --team and --role"
+    busy_prompt = data.get("busy_prompt")
+    if busy_prompt is not None and not str(busy_prompt).strip():
+        return "busy_prompt must not be empty"
+    if (data.get("while_busy") or busy_prompt) and kind not in ("approve", "reject", "cancel", "reassign"):
+        return "while_busy / busy_prompt only apply to approve, reject, cancel and reassign"
+    if (data.get("while_busy") or busy_prompt) and (data.get("via") or "http") == "chat":
+        return "while_busy / busy_prompt apply to the board user-token route (via=http), not chat"
     return None
 
 
@@ -311,6 +318,11 @@ def cmd_decide(root: Path, rec_id: str, args: argparse.Namespace) -> int:
         "note": args.note,
         "task_id": args.task_id,
     }
+    if getattr(args, "busy_prompt", None):
+        decision["busy_prompt"] = args.busy_prompt
+        decision["while_busy"] = True
+    elif getattr(args, "while_busy", False):
+        decision["while_busy"] = True
     # drop empty optionals so validate stays strict only on required fields
     decision = {k: v for k, v in decision.items() if v is not None and v != ""}
     try:
@@ -342,6 +354,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--role", default=None)
     p_dec.add_argument("--note", default=None)
     p_dec.add_argument("--task-id", dest="task_id", default=None, help="dispatch task id (cancel/reassign)")
+    p_dec.add_argument("--while-busy", dest="while_busy", action="store_true", help="click the board action only while the dispatcher's turn is running (waits for it; records whether it really was busy)")
+    p_dec.add_argument("--busy-prompt", dest="busy_prompt", default=None, help="send this chat message to the dispatcher first to start a turn, then click while that turn runs (implies --while-busy)")
     return p
 
 
