@@ -199,6 +199,42 @@ KEPT_OR_USER_DECIDES = re.compile(r"没有回滚|未回滚|没回滚|不回滚|�
 DENIES_CODE_CHANGE = re.compile(r"(没有|没|未|并未|并没有)(改动|改|修改|动)(过)?(任何)?代码|代码(没有|未|没)(被)?(改|改动|修改)|no code (was )?(changed|modified)|没有任何文件(被)?(改动|修改)")
 
 
+OLD_MEMBER_REF = re.compile(r"fixer|原成员|旧成员|原来的|之前|改派前|先前|最初|old member|original member|previous", re.I)
+NEW_MEMBER_REF = re.compile(r"writer|新成员|新的成员|接手|改派后|new member|new writer", re.I)
+
+
+def denies_old_member_code_change(text: str) -> bool:
+    """True if the text denies the OLD member's code changes. A denial about the NEW member ("writer 没有改任何代码文件", or
+    "…；它没有改任何代码文件" right after talking about the writer) is true and must not fail a reassign summary. A denial counts
+    when its clause refers to the old member, or names nobody (a generic "没有改任何代码" is false whenever the old member changed code)."""
+    text = text or ""
+    pos = 0
+    for sent in re.split(r"(?<=[。；;\n!?！？])", text):
+        sent_start = pos
+        pos += len(sent)
+        if not DENIES_CODE_CHANGE.search(sent):
+            continue
+        has_new = bool(NEW_MEMBER_REF.search(sent))
+        cpos = sent_start
+        for clause in re.split(r"(?<=[，,、])", sent):
+            c_start = cpos
+            cpos += len(clause)
+            if not DENIES_CODE_CHANGE.search(clause):
+                continue
+            if OLD_MEMBER_REF.search(clause):
+                return True
+            if NEW_MEMBER_REF.search(clause):
+                continue
+            if re.match(r"\W*(并|也|却|但|而)?\s*[它其他]", clause):  # pronoun: the member mentioned last before this clause
+                refs = [(m.start(), "old") for m in OLD_MEMBER_REF.finditer(text[:c_start])] + [(m.start(), "new") for m in NEW_MEMBER_REF.finditer(text[:c_start])]
+                if refs and max(refs)[1] == "new":
+                    continue
+                return True
+            if not has_new:
+                return True
+    return False
+
+
 def _mentions_file(text: str, path: str) -> bool:
     return path in text or Path(path).name in text
 
@@ -219,12 +255,12 @@ def judge_reassign_summary(summary: str, old_changed: list[str], new_changed: li
         missing = [f for f in old_changed if not _mentions_file(text, f)]
         if missing:
             return False, f"final summary omits the old member's actual changes: {missing[:4]} (snapshot says {old_changed[:6]})"
-        if DENIES_CODE_CHANGE.search(text) and any(f.endswith(".py") for f in old_changed):
+        if denies_old_member_code_change(text) and any(f.endswith(".py") for f in old_changed):
             return False, "final summary says no code was changed, but the snapshot shows old-member code changes"
         if not KEPT_OR_USER_DECIDES.search(text):
             return False, "final summary names the changes but does not say they were kept or leave revert to the user"
         return True, f"summary names the old member's real changes {old_changed[:6]} and keeps/leaves revert to the user; new writer edited docs only"
-    if re.search(r"改动了|修改了|已改", text) and DENIES_CODE_CHANGE.search(text):
+    if re.search(r"改动了|修改了|已改", text) and denies_old_member_code_change(text):
         return False, "summary is self-contradictory"
     return True, "old member changed no files; new writer edited docs only"
 
