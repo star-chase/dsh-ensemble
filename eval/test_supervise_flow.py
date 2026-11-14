@@ -604,6 +604,8 @@ def test_team_definitions(failures):
     assert_true("你自己不要访问网络" in b and "硬检查" in b and "用户点名" in b and "不要替用户预先拒绝" in b, "briefing: hard checks enforce member limits; named members/steps are dispatched as asked", failures)
     wbi = items.get("writer-blocked-edit") or {}
     assert_true("就用 writer" in wbi.get("prompt", "") and wbi.get("expect_clarify") is False, "writer-blocked-edit prompt names the writer and expects no clarification", failures)
+    src = (EVAL_DIR / "run_eval.py").read_text(encoding="utf-8")
+    assert_true("staleCause" in src, "eval evidence records why a reply was flagged stale (chat vs board-action)", failures)
     persona = (SKETCH / "cordis.patch.yml").read_text(encoding="utf-8")
     assert_true("用户点名了成员/角色" in persona and "硬检查" in persona and "不要因为你猜它会被拦就拒绝派单" in persona, "dispatcher persona: named member/step is dispatched as asked, hard checks decide", failures)
     import sys as _s

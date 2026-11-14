@@ -1105,7 +1105,7 @@ def main():
                 ]
                 evs = (view_end or {}).get("events") or []
                 extra["stale_replies"] = [
-                    {"seq": e.get("seq"), "superseded_by": str(e.get("supersededBy") or "")[:80], "text": str(e.get("text") or "")[:120]}
+                    {"seq": e.get("seq"), "cause": e.get("staleCause") or "chat", "superseded_by": str(e.get("supersededBy") or "")[:80], "text": str(e.get("text") or "")[:120]}
                     for e in evs if e.get("stale") or str(e.get("text") or "").startswith("【过期回复")
                 ]
                 st_n2, nz2 = http("GET", "/dispatch-board/api/test/notices", timeout=20)

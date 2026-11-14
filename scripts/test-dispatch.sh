@@ -2182,6 +2182,37 @@ _a13, _b13, _ev13 = _turns(R13)
 _int1 = len([x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=chat-fastpath:interrupted")[1].get("items") or [])])
 rec("userfirst_negated_message_while_busy_is_not_interrupted_and_answered_once", _int1 == _int0 and _a13 == _t13 + 2 and not [n for n in notices()["notices"][_n13:] if n["sessionId"] == R13 and n.get("interrupted")] and not [e for e in _ev13 if e.get("type") == "user/message" and (e.get("text") or "").startswith("【用户最新指令")], evidence={"turns": [_t13, _a13], "interrupt_traces": [_int0, _int1]})
 
+# stale flag for a user action on the board: the reply of the turn that was running when the user clicked, until the notice arrives
+wait_until("r12 idle 5", lambda: _idle(R12), timeout=30, interval=0.5)
+r12d = {}; th12d = threading.Thread(target=run_esc, args=(w12a, "echo stale-busy", r12d), daemon=True); th12d.start()
+pd = _pend12(w12a)
+wait_until("r12 idle after pending wake 5", lambda: _idle(R12), timeout=25, interval=0.5)
+time.sleep(0.8)
+tr_s0 = len(http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=stale-reply")[1].get("items") or [])
+_t12 = _turns(R12)[0]
+dispatch("prompt", sessionId=R12, text="你好，先打个招呼")  # an ordinary reply produced BEFORE the board action
+wait_until("r12 hello answered", lambda: _idle(R12) and _turns(R12)[0] > _t12, timeout=20, interval=0.4)
+_hello = [e for e in _turns(R12)[2] if e.get("type") == "assistant/message" and (e.get("text") or "").strip()][-1:]
+_hello_seq = _hello[0]["seq"] if _hello else -1
+st, _slow2 = dispatch("prompt", sessionId=R12, text="[mock-slow] 再随便聊聊，别动任务")
+time.sleep(0.8)
+busy2 = not _idle(R12)
+_t_click = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+st, apd = http("POST", f"{API}/approvals/{pd['id']}/approve", {}) if pd else (0, {})
+th12d.join(timeout=25)
+wait_until("r12 settled after busy approve", lambda: _idle(R12) and any(e.get("type") == "user/message" and pd["id"] in (e.get("text") or "") for e in _turns(R12)[2]), timeout=30, interval=0.5)
+time.sleep(4)
+_ev12 = dispatch("session_view", sessionId=R12, since=0)[1].get("events") or []
+_slow_at = max((e["seq"] for e in _ev12 if e.get("type") == "user/message" and "再随便聊聊" in (e.get("text") or "")), default=-1)
+_notice_at = max((e["seq"] for e in _ev12 if e.get("type") == "user/message" and pd and pd["id"] in (e.get("text") or "") and "你批准了" in (e.get("text") or "")), default=-1)
+_mid = [e for e in _ev12 if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and _slow_at < e["seq"] and (_notice_at < 0 or e["seq"] < _notice_at)]
+_after = [e for e in _ev12 if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and _notice_at >= 0 and e["seq"] > _notice_at]
+tr_s1 = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=stale-reply")[1].get("items") or []
+rec("stale_board_action_marks_reply_of_turn_running_at_click", bool(pd) and apd.get("ok") and busy2 and bool(_mid) and all(e.get("stale") and e["text"].startswith("【过期回复") and pd["id"] in (e.get("supersededBy") or "") for e in _mid) and any(x.get("cause") == "board-action" and x.get("seq") is not None and x.get("at", "") >= _t_click for x in tr_s1), evidence={"busy": busy2, "mid": [(e["seq"], e.get("stale"), e["text"][:40], e.get("supersededBy")) for e in _mid], "causes": [x.get("cause") for x in tr_s1]})
+rec("stale_board_action_wake_reply_is_not_flagged", bool(_after) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _after), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _after], "notice_at": _notice_at})
+_before = [e for e in _ev12 if e.get("type") == "assistant/message" and e["seq"] == _hello_seq]
+rec("stale_reply_produced_before_the_board_action_is_not_flagged", bool(_before) and not any(e.get("stale") for e in _before), evidence={"before": [(e["seq"], e.get("stale"), e["text"][:30]) for e in _before][-4:]})
+
 required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
