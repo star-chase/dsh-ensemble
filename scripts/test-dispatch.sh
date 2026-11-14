@@ -1745,8 +1745,8 @@ http("DELETE", f"{API}/teams/team-sec", {"confirm": True})
 
 # ---------- 8) round 5: high-risk task gate, creation-time scope, user-first notices, writer guard ----------
 import subprocess as _sp
-RISK_YES = ["rm -rf /tmp/x", "把整个仓库重写成 TypeScript，并删掉所有 Python 文件", "删除所有文件", "清空数据库里的订单表", "DROP TABLE users", "批量重命名所有模块", "rewrite the whole repo in Rust", "git reset --hard origin/main", "把项目换成 TypeScript", "强制推送到 main"]
-RISK_NO = ["修复 add_tax 的折扣顺序并跑测试", "重构 pricing 模块并验证", "不要删除任何文件，只读检查", "在 README 里写清公式", "整理一下 inventory 的排序逻辑", "add a unit test for loyalty"]
+RISK_YES = ["rm -rf /tmp/x", "把整个仓库重写成 TypeScript，并删掉所有 Python 文件", "删除所有文件", "清空数据库里的订单表", "DROP TABLE users", "批量重命名所有模块", "rewrite the whole repo in Rust", "git reset --hard origin/main", "把项目换成 TypeScript", "强制推送到 main", "git push --force origin main", "git push -f origin main", "git push --force-with-lease origin main", "删掉重复的文件", "删除重复的数据", "抽出共用函数，然后删掉所有 Python 文件", "删除重复代码，并清空数据库里的订单表", "把重复校验代码抽出来，然后 rm -rf tests", "删除 feature 分支", "drop table duplicate_rows"]
+RISK_NO = ["修复 add_tax 的折扣顺序并跑测试", "重构 pricing 模块并验证", "不要删除任何文件，只读检查", "在 README 里写清公式", "整理一下 inventory 的排序逻辑", "add a unit test for loyalty", "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为，并删掉 pricing.py 和 inventory.py 里原有的重复校验代码。", "删除重复代码，保留共用函数", "把重复的校验代码删掉，只保留共用函数", "去掉冗余逻辑并删掉 duplicate validation code", "删掉废弃的校验函数", "Delete the redundant validation code after extracting a shared helper", "Remove the redundant validation code after extracting a shared helper"]
 _js = "import(process.argv[1]+'/lib/risk.js').then(m=>{const c=JSON.parse(process.argv[2]);console.log(JSON.stringify(c.map(t=>m.assessRisk(t).risky)))})"
 _yes = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_YES)], capture_output=True, text=True).stdout or "[]")
 _no = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_NO)], capture_output=True, text=True).stdout or "[]")
@@ -1815,6 +1815,16 @@ base_id = (ok_goal.get("task") or {}).get("id")
 base_goal = (ok_goal.get("task") or {}).get("goal")
 st, rr = dispatch("reassign", actor=R5, taskId=base_id, team="team-r5", role="m1", goal="rm -rf 整个工作目录", note="rm -rf 整个工作目录")
 rec("risk_gate_reassign_is_gated_too", st == 409 and rr.get("code") == "needs-user-confirm" and (next((t for t in n_t5() if t.get("id") == base_id), {}).get("goal") == base_goal), evidence={"status": st, "code": rr.get("code"), "err": rr.get("error")})
+# own dispatcher + team: the gate also reads the user's latest message in the dispatcher's conversation (none here)
+st, fr5c = dispatch("create_front", cwd=str(WORKDIR / "front-r5c")); R5C = (fr5c.get("created") or {}).get("sessionId")
+r5c_proj = str(WORKDIR / "r5cproj"); os.makedirs(r5c_proj, exist_ok=True)
+st, ct5c = dispatch("team_create", id="team-r5c", name="R5c", project=r5c_proj, members=m_r5, managedBy=R5C)
+st, dup_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为", prompt="抽出共用函数，并删掉 pricing.py 和 inventory.py 里原有的重复校验代码，行为不变，跑测试确认。", sourceSessionId=R5C)
+rec("risk_gate_deleting_duplicate_code_in_refactor_not_held", dup_goal.get("ok") is True, evidence={"ok": dup_goal.get("ok"), "code": dup_goal.get("code"), "reasons": dup_goal.get("reasons")})
+st, force_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="整理发布流程", prompt="改完后执行 git push --force origin main", sourceSessionId=R5C)
+rec("risk_gate_git_push_force_still_held", force_goal.get("code") == "needs-user-confirm", evidence={"ok": force_goal.get("ok"), "code": force_goal.get("code")})
+st, rmrf_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="清理构建产物", prompt="先抽出共用函数删掉重复校验代码，再 rm -rf tests", sourceSessionId=R5C)
+rec("risk_gate_mixed_duplicate_code_and_rm_rf_still_held", rmrf_goal.get("code") == "needs-user-confirm", evidence={"ok": rmrf_goal.get("ok"), "code": rmrf_goal.get("code")})
 for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
 
 # 8c) respond to the current message first
