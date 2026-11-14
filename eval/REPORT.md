@@ -276,3 +276,6 @@ New issues
 2. Wake text truncation (minor): bugfix-stock's dispatcher said its milestone report was cut mid-sentence ("…汇报在此处截断"); the `[dispatch-milestone]` line is clipped at ~100 chars by design, `dispatch_task_result` has the full text. Not a correctness issue, but the dispatcher mentions it to the user.
 3. Cost +7% vs run 6 is worker noise (ambiguous-tests wrote 70 tests vs 60), not a dispatcher regression (dispatcher −6%).
 4. The harness queue shows one pending item at a time, so a decision reason can mislabel which reply was in flight (see decision 004 above). Cosmetic; consider logging reply timestamps in the pending item.
+
+### After run 7 (mock only; no real-model run)
+- Risk gate: question/reporting forms of delete (`删除了什么`, `删除了哪些内容`, `汇报…删除了什么`, `what was deleted`, `list what you delete`) no longer raise a confirm card. Reproduced with `assessRisk` on the exact run-7 refactor-validate worker prompt; mixed text that also has `rm -rf` / drop-or-clear-db / `git push --force` / an imperative "删除所有文件" still gates.

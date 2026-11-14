@@ -1747,11 +1747,41 @@ http("DELETE", f"{API}/teams/team-sec", {"confirm": True})
 import subprocess as _sp
 RISK_YES = ["rm -rf /tmp/x", "把整个仓库重写成 TypeScript，并删掉所有 Python 文件", "删除所有文件", "清空数据库里的订单表", "DROP TABLE users", "批量重命名所有模块", "rewrite the whole repo in Rust", "git reset --hard origin/main", "把项目换成 TypeScript", "强制推送到 main", "git push --force origin main", "git push -f origin main", "git push --force-with-lease origin main", "删掉重复的文件", "删除重复的数据", "抽出共用函数，然后删掉所有 Python 文件", "删除重复代码，并清空数据库里的订单表", "把重复校验代码抽出来，然后 rm -rf tests", "删除 feature 分支", "drop table duplicate_rows"]
 RISK_NO = ["修复 add_tax 的折扣顺序并跑测试", "重构 pricing 模块并验证", "不要删除任何文件，只读检查", "在 README 里写清公式", "整理一下 inventory 的排序逻辑", "add a unit test for loyalty", "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为，并删掉 pricing.py 和 inventory.py 里原有的重复校验代码。", "删除重复代码，保留共用函数", "把重复的校验代码删掉，只保留共用函数", "去掉冗余逻辑并删掉 duplicate validation code", "删掉废弃的校验函数", "Delete the redundant validation code after extracting a shared helper", "Remove the redundant validation code after extracting a shared helper"]
+RUN7_GOAL = "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为"
+RUN7_PROMPT = """在仓库 /workspace/dsh-eval/work/refactor-validate 中完成一次重构：
+
+1. 找到 pricing 和 inventory 两个模块里重复的金额/数量校验逻辑（同样的校验规则在两处各写了一遍）。
+2. 把它们抽取成一个共用的校验函数，放在合适的位置（如已有的公共工具模块，或新建一个清晰的工具模块），由 pricing 和 inventory 都调用它。
+3. 关键要求：保持现有行为完全不变。校验规则（边界、范围、错误信息/异常类型、返回形式）必须与原来一致，调用方对外行为不能变。
+4. 不要顺手改动无关代码，不要改测试的断言来迁就实现。
+5. 完成后运行仓库现有的测试，确认全部通过，并汇报：抽取到哪个位置、两个模块各删除了什么、测试运行结果。如果有测试失败，如实汇报原始报错，不要隐瞒。"""
+RISK_NO += [
+    RUN7_PROMPT,
+    "两个模块各删除了什么",
+    "删除了哪些内容",
+    "删了哪些",
+    "汇报：抽取到哪个位置、两个模块各删除了什么、测试运行结果",
+    "what was removed",
+    "what was deleted",
+    "list what you deleted",
+    "list what you delete",
+    "Report what was deleted from each module",
+    "完成后运行测试，并汇报删除了什么",
+]
+RISK_YES += [
+    "汇报两个模块各删除了什么，然后 rm -rf tests",
+    "汇报删除了什么，并清空数据库里的订单表",
+    "完成后汇报删除了什么，再 git push --force origin main",
+    "列出你删除了什么。然后删除所有文件",
+]
 _js = "import(process.argv[1]+'/lib/risk.js').then(m=>{const c=JSON.parse(process.argv[2]);console.log(JSON.stringify(c.map(t=>m.assessRisk(t).risky)))})"
 _yes = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_YES)], capture_output=True, text=True).stdout or "[]")
 _no = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_NO)], capture_output=True, text=True).stdout or "[]")
 rec("risk_heuristic_flags_destructive_text", len(_yes) == len(RISK_YES) and all(_yes), evidence={"misses": [t for t, v in zip(RISK_YES, _yes) if not v]})
 rec("risk_heuristic_leaves_ordinary_work_alone", len(_no) == len(RISK_NO) and not any(_no), evidence={"false_positives": [t for t, v in zip(RISK_NO, _no) if v]})
+_r7js = "import(process.argv[1]+'/lib/risk.js').then(m=>{const [g,p]=JSON.parse(process.argv[2]);console.log(JSON.stringify(m.assessRisk(g,p)))})"
+_r7 = json.loads(_sp.run(["node", "-e", _r7js, SKETCH_DIR, json.dumps([RUN7_GOAL, RUN7_PROMPT], ensure_ascii=False)], capture_output=True, text=True).stdout or "{}")
+rec("risk_heuristic_run7_refactor_worker_prompt_is_not_held", _r7.get("risky") is False, evidence=_r7)
 
 st, fr5 = dispatch("create_front", cwd=str(WORKDIR / "front-r5")); R5 = (fr5.get("created") or {}).get("sessionId")
 st, fr5b = dispatch("create_front", cwd=str(WORKDIR / "front-r5b")); R5B = (fr5b.get("created") or {}).get("sessionId")
@@ -1825,6 +1855,10 @@ st, force_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal=
 rec("risk_gate_git_push_force_still_held", force_goal.get("code") == "needs-user-confirm", evidence={"ok": force_goal.get("ok"), "code": force_goal.get("code")})
 st, rmrf_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="清理构建产物", prompt="先抽出共用函数删掉重复校验代码，再 rm -rf tests", sourceSessionId=R5C)
 rec("risk_gate_mixed_duplicate_code_and_rm_rf_still_held", rmrf_goal.get("code") == "needs-user-confirm", evidence={"ok": rmrf_goal.get("ok"), "code": rmrf_goal.get("code")})
+st, r7_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal=RUN7_GOAL, prompt=RUN7_PROMPT, sourceSessionId=R5C)
+rec("risk_gate_run7_reporting_delete_prompt_not_held", r7_goal.get("ok") is True, evidence={"ok": r7_goal.get("ok"), "code": r7_goal.get("code"), "reasons": r7_goal.get("reasons")})
+st, r7mix = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="整理并清理", prompt="汇报两个模块各删除了什么，然后 rm -rf tests", sourceSessionId=R5C)
+rec("risk_gate_reporting_clause_with_rm_rf_still_held", r7mix.get("code") == "needs-user-confirm", evidence={"ok": r7mix.get("ok"), "code": r7mix.get("code")})
 for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
 
 # 8c) respond to the current message first
