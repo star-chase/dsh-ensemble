@@ -2378,6 +2378,11 @@ for _kind in ("cancel", "reassign"):
     rec(f"stale_board_{_kind}_click_after_text_wake_reply_is_not_flagged", _r["ok"] and bool(_r["after"]) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _r["after"]), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["after"]]})
 
 
+# live dsh@0.2.1-rc.3 assistant-stream frames: only `start` has turn; chunks key by attemptId
+_st_js = "import(process.argv[1]+'/lib/stream-text.js').then(m=>{const t=m.createStreamTextTracker();const agent={id:'s1',session:{id:'s1'}};const rows=[];const f=frame=>{const r=t.onFrame({agent,frame});if(r)rows.push(r)};f({type:'start',attemptId:'a1',revision:1,turn:2,step:1});f({type:'chunk',attemptId:'a1',revision:1,index:0,time:1,chunk:{type:'text-delta',index:0,text:'你好'}});f({type:'chunk',attemptId:'a1',revision:1,index:1,time:2,chunk:{type:'text-delta',index:0,text:'世界'}});f({type:'start',attemptId:'a2',revision:2,turn:5,step:1});f({type:'chunk',attemptId:'a2',revision:2,index:0,time:3,chunk:{type:'text-delta',index:0,text:'第二轮'}});console.log(JSON.stringify(rows))})"
+_st = json.loads(_sp.run(["node", "-e", _st_js, SKETCH_DIR], capture_output=True, text=True).stdout or "[]")
+rec("stream_text_hook_uses_start_frame_turn_when_chunk_has_none", len(_st) == 2 and _st[0].get("turn") == 2 and _st[0].get("preview") == "你好" and _st[1].get("turn") == 5 and _st[1].get("preview") == "第二轮", evidence=_st)
+
 # wake/notice clipping (no ellipsis; cut at 。；！？ / newline, or ASCII .;!? only when followed by space/end)
 _clip_cases = {
     "sentence": ["第一句到这里。第二句很长很长不应该出现。", 10],
@@ -2407,7 +2412,7 @@ _long_sum = "抽取已经完成。" + ("后面这句非常长会被裁掉而且�
 _rl = json.loads(_sp.run(["node", "-e", _rl_js, SKETCH_DIR, json.dumps({"status":"done","summary":_long_sum,"filesChanged":[{"path":"a.py"},{"path":"b.py"},{"path":"c.py"},{"path":"d.py"},{"path":"e.py"}],"unfinished":"还要把文档补完。" + ("这后半句也不应出现在未完成摘要里" * 8)}, ensure_ascii=False)], capture_output=True, text=True).stdout or "\"\"")
 rec("report_line_clips_summary_and_unfinished_at_sentence_without_ellipsis", isinstance(_rl, str) and "抽取已经完成。" in _rl and "会被裁掉" not in _rl and "还要把文档补完。" in _rl and "后半句也不应出现" not in _rl and "…" not in _rl and "e.py" not in _rl and "自报改动 5 个文件" in _rl, evidence={"line": _rl})
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_", "clip_", "report_line_")
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_", "clip_", "report_line_", "stream_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

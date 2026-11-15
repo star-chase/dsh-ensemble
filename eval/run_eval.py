@@ -479,8 +479,9 @@ def click_while_busy(decision, actor, applied):
 
     With busy_prompt, first send that chat message to start a turn. Then poll until a turn is open and return at once so the
     caller clicks. busy_after_tool waits for a new tool call in that turn; busy_after_text waits until assistant text has
-    started streaming (plugin test hook assistant-stream:text). Records applied["busy_at_click"] honestly: False means the
-    dispatcher was idle (nothing could go stale)."""
+    started streaming (plugin test hook assistant-stream:text). If no text event arrives, busy_delay_ms is a fallback
+    timer from turn-open (phase after-delay) so the click can still land mid-turn. Records applied["busy_at_click"]
+    honestly: False means the dispatcher was idle (nothing could go stale)."""
     if not (decision.get("while_busy") or decision.get("busy_prompt")):
         return
     base_tools = dispatcher_tool_calls(actor)[0] if decision.get("busy_after_tool") else 0
@@ -510,8 +511,11 @@ def click_while_busy(decision, actor, applied):
         applied["busy_phase"] = phase
         opened, number = dispatcher_turn_open(actor)
     if opened and decision.get("busy_after_text"):
-        # land the click after the first assistant text chunk of the open turn (so an in-flight reply can be stale)
-        t_end = time.monotonic() + float(decision.get("busy_text_timeout_s") or 15)
+        # land the click after the first assistant text chunk of the open turn (so an in-flight reply can be stale).
+        # If no text event arrives, --busy-delay-ms is a fallback timer starting at turn-open, so we can still click mid-turn.
+        t0 = time.monotonic()
+        t_end = t0 + float(decision.get("busy_text_timeout_s") or 15)
+        delay_s = float(decision["busy_delay_ms"]) / 1000 if decision.get("busy_delay_ms") else None
         phase = "no-text-before-timeout"
         while time.monotonic() < t_end:
             still, cur = dispatcher_turn_open(actor)
@@ -523,10 +527,13 @@ def click_while_busy(decision, actor, applied):
                 phase = "after-text"
                 applied["busy_text_trace"] = {"at": hit.get("at"), "turn": hit.get("turn"), "prompt_sent_at": sent_iso, "preview": str(hit.get("preview") or "")[:30]}
                 break
+            if delay_s is not None and (time.monotonic() - t0) >= delay_s:
+                phase = "after-delay"
+                break
             time.sleep(0.03)
         applied["busy_phase"] = phase
         opened, number = dispatcher_turn_open(actor)
-    if decision.get("busy_delay_ms") and opened:
+    if decision.get("busy_delay_ms") and opened and applied.get("busy_phase") not in ("after-text", "after-delay"):
         time.sleep(float(decision["busy_delay_ms"]) / 1000)
         opened, number = dispatcher_turn_open(actor)
     applied["busy_at_click"] = bool(opened)

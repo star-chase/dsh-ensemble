@@ -367,7 +367,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--busy-prompt", dest="busy_prompt", default=None, help="send this chat message to the dispatcher first to start a turn, then click while that turn runs (implies --while-busy)")
     p_dec.add_argument("--busy-after-tool", dest="busy_after_tool", action="store_true", help="with --busy-prompt/--while-busy: wait until the dispatcher has issued a NEW tool call in the open turn, then click (mid-turn, before its reply)")
     p_dec.add_argument("--busy-after-text", dest="busy_after_text", action="store_true", help="with --busy-prompt/--while-busy: wait until assistant reply text has started streaming in the open turn, then click (so an in-flight reply can be flagged board-action)")
-    p_dec.add_argument("--busy-delay-ms", dest="busy_delay_ms", type=int, default=None, help="extra delay (ms) after the turn is open (and after the tool call / first text, if those flags are set) before clicking")
+    p_dec.add_argument("--busy-delay-ms", dest="busy_delay_ms", type=int, default=None, help="extra delay (ms) after the turn is open / tool call; with --busy-after-text, a fallback timer from turn-open if no text event arrives")
     return p
 
 

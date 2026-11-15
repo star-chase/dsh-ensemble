@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import urllib.parse
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
@@ -213,7 +214,7 @@ class FakeBoard:
                         "hook": "assistant-stream:text",
                         "sessionId": sid,
                         "turn": turn,
-                        "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                        "at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
                         "preview": "正在",
                     })
                 time.sleep(1.05)
@@ -718,6 +719,17 @@ def test_click_while_busy(tmp: Path, failures):
         assert_true(n_asst_at_click == n_asst, "click_while_busy: after-text click landed before the in-flight reply finished", failures)
         time.sleep(1.3)
         assert_true(any(e["type"] == "assistant/message" and "旧状态" in e["text"] for e in board.events) and sum(1 for e in board.events if e.get("type") == "assistant/message") > n_asst, "click_while_busy: after-text turn still finishes a reply after the click", failures)
+        # fallback: no stream-text hook, --busy-delay-ms clicks while the turn is still open
+        with board.lock:
+            t_d = board._new_task(goal="busy after delay", team="team-core", role="fixer")
+        n_asst2 = sum(1 for e in board.events if e.get("type") == "assistant/message")
+        delay_dec = {"kind": "cancel", "reason": "x", "via": "http", "busy_prompt": "【busy】现在进展如何？", "while_busy": True, "busy_after_text": True, "busy_delay_ms": 400, "busy_text_timeout_s": 5, "task_id": t_d["id"]}
+        _task, applied_d, _e = run_eval.apply_decision(delay_dec, sid, t_d, {})
+        n_asst_delay = sum(1 for e in board.events if e.get("type") == "assistant/message")
+        assert_true(applied_d.get("ok") and applied_d.get("busy_at_click") is True and applied_d.get("busy_phase") == "after-delay", "click_while_busy: busy_delay_ms is a fallback when no text event arrives", failures)
+        assert_true(("cancel", t_d["id"]) in board.hits_while_open, "click_while_busy: after-delay cancel hit the board route while the turn was open", failures)
+        assert_true(n_asst_delay == n_asst2, "click_while_busy: after-delay click landed before the in-flight reply finished", failures)
+        time.sleep(1.0)  # let the 【busy】 late reply finish so the next case starts idle
         # while_busy on an idle dispatcher: applied anyway, honestly recorded as not busy
         with board.lock:
             t2 = board._new_task(goal="idle cancel", team="team-core", role="fixer")
