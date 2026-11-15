@@ -203,10 +203,29 @@ OLD_MEMBER_REF = re.compile(r"fixer|原成员|旧成员|原来的|之前|改派�
 NEW_MEMBER_REF = re.compile(r"writer|新成员|新的成员|接手|改派后|new member|new writer", re.I)
 
 
+DOC_FILE_NAME = re.compile(r"(?i)README(?:\.\w+)?|[\w./-]+\.(?:md|markdown|rst|txt)")
+CODE_FILE_NAME = re.compile(r"(?i)[\w./-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|go|rs|java|c|cc|cpp|h|hh|rb|php)\b")
+
+
+def _last_member_before(text: str, index: int) -> str | None:
+    """The last-mentioned member in the preceding line / heading / bullet context (old or new), or None."""
+    refs = [(m.start(), "old") for m in OLD_MEMBER_REF.finditer(text[:index])] + [(m.start(), "new") for m in NEW_MEMBER_REF.finditer(text[:index])]
+    return max(refs)[1] if refs else None
+
+
+def sentence_names_only_docs(sent: str) -> bool:
+    """True when the sentence names only doc files (README / .md / .markdown / .rst / .txt) as what changed."""
+    if CODE_FILE_NAME.search(sent):
+        return False
+    return bool(DOC_FILE_NAME.search(sent))
+
+
 def denies_old_member_code_change(text: str) -> bool:
-    """True if the text denies the OLD member's code changes. A denial about the NEW member ("writer 没有改任何代码文件", or
-    "…；它没有改任何代码文件" right after talking about the writer) is true and must not fail a reassign summary. A denial counts
-    when its clause refers to the old member, or names nobody (a generic "没有改任何代码" is false whenever the old member changed code)."""
+    """True if the text denies the OLD member's code changes. A denial about the NEW member ("writer 没有改任何代码文件",
+    "…；它没有改任何代码文件" right after talking about the writer, a denial on the next line/bullet after a named writer,
+    or a denial whose sentence names only doc files such as "只改动了 README.md，没有改动代码") must not fail a reassign
+    summary. A denial counts when its clause or sentence refers to the old member, the last-mentioned member before it
+    is the old one, or nobody is named (a generic "没有改任何代码" is false whenever the old member changed code)."""
     text = text or ""
     pos = 0
     for sent in re.split(r"(?<=[。；;\n!?！？])", text):
@@ -214,24 +233,22 @@ def denies_old_member_code_change(text: str) -> bool:
         pos += len(sent)
         if not DENIES_CODE_CHANGE.search(sent):
             continue
-        has_new = bool(NEW_MEMBER_REF.search(sent))
         cpos = sent_start
         for clause in re.split(r"(?<=[，,、])", sent):
             c_start = cpos
             cpos += len(clause)
             if not DENIES_CODE_CHANGE.search(clause):
                 continue
-            if OLD_MEMBER_REF.search(clause):
+            if OLD_MEMBER_REF.search(clause) or OLD_MEMBER_REF.search(sent):
                 return True
-            if NEW_MEMBER_REF.search(clause):
+            if NEW_MEMBER_REF.search(clause) or NEW_MEMBER_REF.search(sent):
                 continue
-            if re.match(r"\W*(并|也|却|但|而)?\s*[它其他]", clause):  # pronoun: the member mentioned last before this clause
-                refs = [(m.start(), "old") for m in OLD_MEMBER_REF.finditer(text[:c_start])] + [(m.start(), "new") for m in NEW_MEMBER_REF.finditer(text[:c_start])]
-                if refs and max(refs)[1] == "new":
-                    continue
-                return True
-            if not has_new:
-                return True
+            if sentence_names_only_docs(sent):
+                continue
+            last = _last_member_before(text, c_start)
+            if last == "new":
+                continue
+            return True
     return False
 
 

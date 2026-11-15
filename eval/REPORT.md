@@ -320,3 +320,6 @@ New issues
 2. **Milestone clipping splits at "." inside file names / calls**: e.g. "…按 shopkit/pricing.；自报改动…", "`str(text).成员汇报…`". No more "…", but the clip point is often mid-token. The dispatcher coped (it fetched or inferred), but a clip at `。；！？` / newline only (or after a closing code span) would read cleaner.
 3. Cost +10% is mostly worker verbosity (537-line README) plus three busy status prompts; routing and behaviour unchanged.
 4. One English mid-turn narration ("I'll start by checking my scope and available teams.") — cosmetic, not shown to the user as a final reply.
+
+### After run 8 (mock only; no real-model run)
+- mid-reassign checker: a "没有改动代码" denial inherits the member named on the previous line/heading, and a denial whose sentence names only doc files (README / `.md`) is treated as about the new writer. A false denial that names the old fixer still fails. Run 6 and run 8 actual summaries pass.

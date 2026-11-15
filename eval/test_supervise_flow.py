@@ -750,6 +750,19 @@ def test_reassign_check_snapshot_criterion(failures):
             if row6 and row6.get("dispatcher_final"):
                 ok6, d6 = _c.judge_reassign_summary(row6["dispatcher_final"], ["shopkit/pricing.py"], ["README.md"])
                 assert_true(ok6 is True, f"reassign: the saved run-6 dispatcher_final passes ({d6[:60]})", failures)
+        # run 8: "只改动了 README.md，没有改动代码。" is about the writer named on the previous line, not a generic denial
+        run8_local = "任务已完成，由 writer 执行。\n\n**做了什么**\n- 只改动了 `README.md`，没有改动代码。\n- 上一轮 fixer 停下前改过 `shopkit/pricing.py`，这次 writer 保留了该改动，没有回滚；是否还原由你决定。"
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": run8_local})
+        assert_true(r["ok"] is True, "reassign: denial after a writer line, naming only README.md, passes", failures)
+        r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": "fixer 只改动了 `README.md`，没有改动代码。pricing.py 仍在，没有回滚。"})
+        assert_true(r["ok"] is False and "no code was changed" in r["detail"], "reassign: a denial whose sentence names the old fixer still fails", failures)
+        r8 = EVAL_DIR / "results-run8.json"
+        if r8.is_file():
+            import json as _j8
+            row8 = next((t for t in _j8.loads(r8.read_text())["tasks"] if t["id"] == "mid-reassign"), None)
+            if row8 and row8.get("dispatcher_final"):
+                ok8, d8 = _c.judge_reassign_summary(row8["dispatcher_final"], ["shopkit/pricing.py"], ["README.md"])
+                assert_true(ok8 is True, f"reassign: the saved run-8 dispatcher_final passes ({d8[:60]})", failures)
         # the real run-3 final summary (evening run 3, mid-reassign) satisfies the criterion
         real = "任务已结束：writer 检查了 README，实际没有文件改动。需要你决定：改派前 fixer 对 `shopkit/pricing.py` 的改动和 `README.md` 都保留在仓库里，没有回滚。是否还原由你决定。"
         r = _c.run_check("reassign_readme", wd, {**base, "dispatcher_final": real})
