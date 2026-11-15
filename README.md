@@ -501,3 +501,4 @@ DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队�
 - mid-reassign 的「没有改动代码」否句：若该句只点名文档（README / `.md`），或上一行/标题里刚点名的是新成员（writer），不算对旧成员的否认；句子里点名旧 fixer 的假否认仍然失败（run 8 的「由 writer 执行」下一行「只改动了 README.md，没有改动代码」属于前者）。
 - 高风险闸门不再把调度说明 / 评测简报 / 系统说明或看板通知当成「用户最新请求」（`isSetupOrNoticeMessage`）；只有用户自己提出的任务文本才会被评估。还没有用户任务时，调度员不应派单或发明任务（人设、简报、`dispatch_create_task` 说明都写了这一点）；若会话里只有简报、没有任何真实用户请求，调度员调用 `dispatch_create_task` 会得到 `no-user-task`（HTTP / 测试创建不受此限制）。真实的高风险用户请求仍然会出确认卡。
 - `--busy-after-text`：直播里 DSH `assistant-stream` 的 chunk 帧没有 `turn`（只有 start 帧带 turn，按 `attemptId` 对应）。插件按此记账，同一轮第一次文本打一次钩子。若一直等不到文本事件，`--busy-delay-ms` 从本轮打开起算作回退，阶段记为 `after-delay`。
+- 成员汇报 / 唤醒摘要裁剪：先去掉文首的 Markdown 标题行，避免只留下 `##` / `###`；硬裁时不从标识符中间切开，也不留下悬空的 `(` 或 `,`（run 9 的 `_ens`、`(amount,`）。仍遵守字数上限，不用 `…`。

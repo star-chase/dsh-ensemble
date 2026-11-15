@@ -2394,6 +2394,10 @@ _clip_cases = {
     "ascii_sentence": ["First sentence ends here. Second sentence should not appear because it is long.", 30],
     "newline": ["第一段到这里\n第二段不应该出现而且更长更长更长更长", 20],
     "prev_sentence_not_filename": ["抽取已完成。按 shopkit/pricing.py 完成抽取并保持现有行为然后自报改动还要跟上很长的说明", 40],
+    "heading": ["## 修复完成\n### 根因\n库存变负的缺陷已经修好并且测试通过了还要再写很长很长的说明。", 16],
+    "heading_only": ["## 修复完成\n### 根因\n", 40],
+    "run9_ens": ["现在当 qty > stock 时抛出 ValueError（与 _ensure_non_negative/pricing.py 既有的 ValueError 一致）还要再写很长", 37],
+    "run9_amount": ["抽到 shopkit/_validate.py 的 _ensure_non_negative(amount, name, convert=float) 并且还要再写很长很长的说明文字", 54],
 }
 
 _clip_js = "import(process.argv[1]+'/lib/report.js').then(m=>{const c=JSON.parse(process.argv[2]);const o={};for (const [k,a] of Object.entries(c)) o[k]=m.clipAtBoundary(...a);console.log(JSON.stringify(o))})"
@@ -2407,6 +2411,10 @@ rec("clip_at_boundary_does_not_split_identifier_dot", "str(text)" in str(_clip.g
 rec("clip_at_boundary_ascii_punct_only_if_followed_by_space", _clip.get("ascii_sentence") == "First sentence ends here." and "Second" not in str(_clip.get("ascii_sentence")), evidence=_clip)
 rec("clip_at_boundary_cuts_at_newline", "第一段到这里" in str(_clip.get("newline") or "") and "第二段" not in str(_clip.get("newline") or "") and "…" not in str(_clip.get("newline") or ""), evidence=_clip)
 rec("clip_at_boundary_prefers_real_sentence_over_filename_dot", _clip.get("prev_sentence_not_filename") == "抽取已完成。" and "pricing" not in str(_clip.get("prev_sentence_not_filename") or ""), evidence=_clip)
+rec("clip_at_boundary_strips_leading_markdown_headings", "库存" in str(_clip.get("heading") or "") and "##" not in str(_clip.get("heading") or "") and "###" not in str(_clip.get("heading") or "") and "…" not in str(_clip.get("heading") or ""), evidence=_clip)
+rec("clip_at_boundary_skips_heading_only_content", _clip.get("heading_only") == "", evidence=_clip)
+rec("clip_at_boundary_does_not_cut_mid_identifier_ens", "_ens" not in str(_clip.get("run9_ens") or "") and not str(_clip.get("run9_ens") or "").endswith("_") and "…" not in str(_clip.get("run9_ens") or ""), evidence=_clip)
+rec("clip_at_boundary_does_not_cut_dangling_amount_paren", "(amount" not in str(_clip.get("run9_amount") or "") and not str(_clip.get("run9_amount") or "").endswith("(") and not str(_clip.get("run9_amount") or "").endswith(",") and "…" not in str(_clip.get("run9_amount") or "") and "_ensure_non_negative" in str(_clip.get("run9_amount") or ""), evidence=_clip)
 _rl_js = "import(process.argv[1]+'/lib/report.js').then(m=>console.log(JSON.stringify(m.reportLine(JSON.parse(process.argv[2])))))"
 _long_sum = "抽取已经完成。" + ("后面这句非常长会被裁掉而且不能出现省略号" * 8)
 _rl = json.loads(_sp.run(["node", "-e", _rl_js, SKETCH_DIR, json.dumps({"status":"done","summary":_long_sum,"filesChanged":[{"path":"a.py"},{"path":"b.py"},{"path":"c.py"},{"path":"d.py"},{"path":"e.py"}],"unfinished":"还要把文档补完。" + ("这后半句也不应出现在未完成摘要里" * 8)}, ensure_ascii=False)], capture_output=True, text=True).stdout or "\"\"")
