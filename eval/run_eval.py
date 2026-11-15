@@ -16,7 +16,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -450,7 +450,7 @@ def dispatcher_tool_calls(actor):
     return n, open_turn
 
 
-def dispatcher_has_stream_text(actor, turn=None):
+def dispatcher_has_stream_text(actor, turn=None, since_iso=None):
     """True when the dispatcher has started streaming assistant text in this (or any) open turn.
 
     Relies on the plugin test hook `assistant-stream:text` (first text-delta of a dispatcher turn).
@@ -462,14 +462,16 @@ def dispatcher_has_stream_text(actor, turn=None):
         sid = x.get("sessionId")
         if actor and sid and str(sid) != str(actor):
             continue
+        if since_iso and str(x.get("at") or "") < since_iso:
+            continue  # a text-delta of an earlier turn (stale trace row), not of the turn the busy prompt started
         if turn is not None and x.get("turn") is not None:
             try:
                 if int(x["turn"]) != int(turn):
                     continue
             except (TypeError, ValueError):
                 pass
-        return True
-    return False
+        return x
+    return None
 
 
 def click_while_busy(decision, actor, applied):
@@ -482,6 +484,8 @@ def click_while_busy(decision, actor, applied):
     if not (decision.get("while_busy") or decision.get("busy_prompt")):
         return
     base_tools = dispatcher_tool_calls(actor)[0] if decision.get("busy_after_tool") else 0
+    _now = datetime.now(timezone.utc)
+    sent_iso = _now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{_now.microsecond // 1000:03d}Z"
     if decision.get("busy_prompt"):
         st, data = dispatch("prompt", sessionId=actor, text=decision["busy_prompt"], mode="queue", timeout=120)
         applied["busy_prompt_sent"] = st == 200 and (data or {}).get("ok") is not False
@@ -514,8 +518,10 @@ def click_while_busy(decision, actor, applied):
             if not still:
                 phase = "turn-ended-before-click"
                 break
-            if dispatcher_has_stream_text(actor, cur if cur is not None else number):
+            hit = dispatcher_has_stream_text(actor, None, sent_iso)
+            if hit:
                 phase = "after-text"
+                applied["busy_text_trace"] = {"at": hit.get("at"), "turn": hit.get("turn"), "prompt_sent_at": sent_iso, "preview": str(hit.get("preview") or "")[:30]}
                 break
             time.sleep(0.03)
         applied["busy_phase"] = phase
