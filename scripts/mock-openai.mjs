@@ -266,7 +266,7 @@ function decide(body) {
   return textReply(model, '需要更明确的任务目标，请用一句话说明要做什么。')
 }
 
-function writeStream(res, payload) {
+async function writeStream(res, payload, { midDelayMs = 0 } = {}) {
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache',
@@ -283,6 +283,21 @@ function writeStream(res, payload) {
     }))
     res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: null, tool_calls: deltaCalls }, finish_reason: null }] })}\n\n`)
     res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })}\n\n`)
+  } else if (midDelayMs > 0) {
+    // stream a visible prefix, pause so a board click can land after text has started, then finish
+    const content = msg.content || ''
+    const split = Math.min(Math.max(1, Math.floor(content.length / 4) || 1), 12)
+    const first = content.slice(0, split) || content
+    const rest = content.slice(first.length)
+    res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: first }, finish_reason: null }] })}\n\n`)
+    if (typeof res.flush === 'function') try { res.flush() } catch { /* ignore */ }
+    await new Promise((r) => setTimeout(r, midDelayMs))
+    if (!res.writableEnded && !res.destroyed) {
+      if (rest) res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: rest }, finish_reason: null }] })}\n\n`)
+      res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`)
+    } else {
+      return
+    }
   } else {
     res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: msg.content || '' }, finish_reason: null }] })}\n\n`)
     res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`)
@@ -320,7 +335,9 @@ const server = createServer(async (req, res) => {
       const msgs = Array.isArray(body.messages) ? body.messages : []
       log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
       if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(','))
-      if (/\[mock-slow\]/.test(lastUserText(msgs))) await new Promise((r) => setTimeout(r, 3500))
+      const userText = lastUserText(msgs)
+      if (/\[mock-slow\]/.test(userText)) await new Promise((r) => setTimeout(r, 3500))
+      const streamMidMs = /\[mock-stream\]/.test(userText) ? 2500 : 0
       // [mock-malformed-once:ID] / [mock-malformed-twice:ID] anywhere in the user messages: the first N fresh turns (last message is a
       // user message, not a tool result) fail like DeepSeek's MALFORMED_RESPONSE (400, so the SDK does not retry on its own).
       {
@@ -340,7 +357,7 @@ const server = createServer(async (req, res) => {
       const payload = decide(body)
       const call = payload.choices[0].message.tool_calls?.[0]?.function?.name
       log(`  -> ${call || payload.choices[0].message.content}`)
-      if (body.stream) writeStream(res, payload)
+      if (body.stream) await writeStream(res, payload, { midDelayMs: streamMidMs })
       else send(res, 200, payload)
     } catch (error) {
       log(`error ${error}`)

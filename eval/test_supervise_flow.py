@@ -54,6 +54,7 @@ class FakeBoard:
         self.offline = []
         self.requests = []
         self.hits_while_open = []  # board routes clicked while a dispatcher turn was open
+        self.stream_traces = []  # assistant-stream:text hooks (mirrors the plugin test trace)
 
     def _append(self, typ, data, text=None):
         ev = {"type": typ, "seq": self.seq, "data": data, "text": text or ""}
@@ -150,6 +151,7 @@ class FakeBoard:
                 return {"ok": True}
             if action == "prompt":
                 text = body.get("text") or ""
+                self._prompt_session_id = body.get("sessionId") or self.session_id
                 self._user(text)
                 return self._respond(text)
             if action == "session_view":
@@ -200,6 +202,25 @@ class FakeBoard:
 
     def _respond(self, text):
         # Produce the fake dispatcher reply for this user text.
+        if "【busy-text】" in text:
+            # turn stays open: first stream a text prefix, then later finish the reply
+            sid = getattr(self, "_prompt_session_id", None) or self.session_id
+            turn = self.turns
+            def _late_text():
+                time.sleep(0.15)
+                with self.lock:
+                    self.stream_traces.append({
+                        "hook": "assistant-stream:text",
+                        "sessionId": sid,
+                        "turn": turn,
+                        "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                        "preview": "正在",
+                    })
+                time.sleep(1.05)
+                with self.lock:
+                    self._assistant("（旧状态）任务还在进行中。")
+            threading.Thread(target=_late_text, daemon=True).start()
+            return {"ok": True}
         if "【busy】" in text:
             # a turn that stays open for a moment (like a slow model call), then answers
             def _late():
@@ -262,7 +283,14 @@ def start_fake_server():
             self.wfile.write(raw)
 
         def do_GET(self):
-            path = urllib.parse.urlparse(self.path).path
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            if path == "/dispatch-board/api/test/trace":
+                hook = urllib.parse.parse_qs(parsed.query).get("hook", [None])[0]
+                with board.lock:
+                    items = [x for x in board.stream_traces if not hook or str(x.get("hook") or "").startswith(hook)]
+                self._send(200, {"items": items[-80:]})
+                return
             if path == "/dispatch-board/api/requests":
                 self._send(200, {"ok": True, "items": [dict(r) for r in board.requests]})
                 return
@@ -654,6 +682,9 @@ def test_click_while_busy(tmp: Path, failures):
     args2 = _sv.build_parser().parse_args(["decide", "id1", "--kind", "cancel", "--reason", "r", "--via", "http", "--busy-after-tool", "--busy-delay-ms", "150", "--busy-prompt", "hi"])
     assert_true(args2.busy_after_tool is True and args2.busy_delay_ms == 150, "CLI: --busy-after-tool / --busy-delay-ms parse", failures)
     assert_true(_sv.validate_decision({"kind": "cancel", "reason": "x", "via": "http", "busy_prompt": "hi", "while_busy": True, "busy_after_tool": True, "busy_delay_ms": 150}) is None, "decision: busy_after_tool validates", failures)
+    args3 = _sv.build_parser().parse_args(["decide", "id1", "--kind", "reassign", "--reason", "r", "--via", "http", "--team", "team-comms", "--role", "writer", "--busy-after-text", "--busy-prompt", "hi"])
+    assert_true(args3.busy_after_text is True, "CLI: --busy-after-text parses", failures)
+    assert_true(_sv.validate_decision({"kind": "cancel", "reason": "x", "via": "http", "busy_prompt": "hi", "while_busy": True, "busy_after_text": True}) is None, "decision: busy_after_text validates", failures)
     httpd, base, board = start_fake_server()
     old = {k: os.environ.get(k) for k in ("EVAL_BASE", "DSH_HOME")}
     try:
@@ -671,6 +702,19 @@ def test_click_while_busy(tmp: Path, failures):
         assert_true(not late_ok, "click_while_busy: the pre-click reply had not been produced yet at the click", failures)
         time.sleep(1.6)
         assert_true(any(e["type"] == "assistant/message" and "旧状态" in e["text"] for e in board.events), "click_while_busy: the pre-click turn still answers after the click (what gets flagged stale)", failures)
+        # --busy-after-text: click after the first streamed text of the open turn, before the reply finishes
+        with board.lock:
+            t_txt = board._new_task(goal="busy after text", team="team-core", role="fixer")
+        n_asst = sum(1 for e in board.events if e.get("type") == "assistant/message")
+        text_dec = {"kind": "reassign", "reason": "x", "via": "http", "team": "team-comms", "role": "writer", "busy_prompt": "【busy-text】现在进展如何？", "while_busy": True, "busy_after_text": True, "task_id": t_txt["id"]}
+        _task, applied_t, _e = run_eval.apply_decision(text_dec, sid, t_txt, {})
+        n_asst_at_click = sum(1 for e in board.events if e.get("type") == "assistant/message")
+        assert_true(applied_t.get("ok") and applied_t.get("busy_at_click") is True and applied_t.get("busy_phase") == "after-text" and applied_t.get("busy_prompt_sent") is True, "click_while_busy: busy_after_text lands after streamed text, turn still open", failures)
+        assert_true(("reassign", t_txt["id"]) in board.hits_while_open, "click_while_busy: after-text reassign hit the board route while the turn was open", failures)
+        assert_true(any(x.get("hook") == "assistant-stream:text" for x in board.stream_traces), "click_while_busy: after-text saw a stream prefix", failures)
+        assert_true(n_asst_at_click == n_asst, "click_while_busy: after-text click landed before the in-flight reply finished", failures)
+        time.sleep(1.3)
+        assert_true(any(e["type"] == "assistant/message" and "旧状态" in e["text"] for e in board.events) and sum(1 for e in board.events if e.get("type") == "assistant/message") > n_asst, "click_while_busy: after-text turn still finishes a reply after the click", failures)
         # while_busy on an idle dispatcher: applied anyway, honestly recorded as not busy
         with board.lock:
             t2 = board._new_task(goal="idle cancel", team="team-core", role="fixer")

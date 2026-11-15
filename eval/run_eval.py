@@ -450,11 +450,35 @@ def dispatcher_tool_calls(actor):
     return n, open_turn
 
 
+def dispatcher_has_stream_text(actor, turn=None):
+    """True when the dispatcher has started streaming assistant text in this (or any) open turn.
+
+    Relies on the plugin test hook `assistant-stream:text` (first text-delta of a dispatcher turn).
+    """
+    st, data = http("GET", "/dispatch-board/api/test/trace?hook=assistant-stream:text", timeout=20)
+    for x in (data or {}).get("items") or []:
+        if x.get("hook") != "assistant-stream:text":
+            continue
+        sid = x.get("sessionId")
+        if actor and sid and str(sid) != str(actor):
+            continue
+        if turn is not None and x.get("turn") is not None:
+            try:
+                if int(x["turn"]) != int(turn):
+                    continue
+            except (TypeError, ValueError):
+                pass
+        return True
+    return False
+
+
 def click_while_busy(decision, actor, applied):
     """Make a board click land WHILE the dispatcher's turn runs (so a reply of the pre-click turn can be flagged board-action).
 
     With busy_prompt, first send that chat message to start a turn. Then poll until a turn is open and return at once so the
-    caller clicks. Records applied["busy_at_click"] honestly: False means the dispatcher was idle (nothing could go stale)."""
+    caller clicks. busy_after_tool waits for a new tool call in that turn; busy_after_text waits until assistant text has
+    started streaming (plugin test hook assistant-stream:text). Records applied["busy_at_click"] honestly: False means the
+    dispatcher was idle (nothing could go stale)."""
     if not (decision.get("while_busy") or decision.get("busy_prompt")):
         return
     base_tools = dispatcher_tool_calls(actor)[0] if decision.get("busy_after_tool") else 0
@@ -477,6 +501,21 @@ def click_while_busy(decision, actor, applied):
                 break
             if n > base_tools:
                 phase = "after-tool-call"
+                break
+            time.sleep(0.03)
+        applied["busy_phase"] = phase
+        opened, number = dispatcher_turn_open(actor)
+    if opened and decision.get("busy_after_text"):
+        # land the click after the first assistant text chunk of the open turn (so an in-flight reply can be stale)
+        t_end = time.monotonic() + float(decision.get("busy_text_timeout_s") or 15)
+        phase = "no-text-before-timeout"
+        while time.monotonic() < t_end:
+            still, cur = dispatcher_turn_open(actor)
+            if not still:
+                phase = "turn-ended-before-click"
+                break
+            if dispatcher_has_stream_text(actor, cur if cur is not None else number):
+                phase = "after-text"
                 break
             time.sleep(0.03)
         applied["busy_phase"] = phase

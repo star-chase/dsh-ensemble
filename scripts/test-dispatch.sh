@@ -2305,6 +2305,48 @@ for _kind in ("cancel", "reassign"):
     rec(f"stale_board_{_kind}_click_while_busy_flags_only_pre_click_reply", _r["ok"] and _r["busy"] and _r["notice"] and _all_flagged and (bool(_board_cause) == bool(_r["mid"])), evidence={"busy": _r["busy"], "mid": [(e["seq"], e.get("stale"), e["text"][:30]) for e in _r["mid"]], "traces": [(x.get("cause"), x.get("seq")) for x in _r["traces"]]})
     rec(f"stale_board_{_kind}_click_wake_reply_is_not_flagged", _r["ok"] and bool(_r["after"]) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _r["after"]), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["after"]]})
 
+# --busy-after-text: click after the first streamed assistant chunk of the open turn (mock-stream), so a
+# cancel/reassign in-flight reply can be flagged board-action; the later wake reply stays unflagged.
+def _busy_after_text_click(kind, tag):
+    wait_until(f"r10 idle text-{tag}", lambda: _idle(R10), timeout=30, interval=0.4)
+    time.sleep(0.8)
+    st, tk = dispatch("create", actor=R10, team="team-r10", role="m1", goal=f"忙时点后流式 {tag}", prompt=f"[mock-slow] echo stream-{tag}", sourceSessionId=R10)
+    tid_ = (tk.get("task") or {}).get("id")
+    wait_until(f"r10 idle after create text-{tag}", lambda: _idle(R10), timeout=30, interval=0.4)
+    time.sleep(0.8)
+    n_stream = len([x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=assistant-stream:text")[1].get("items") or []) if x.get("sessionId") == R10])
+    dispatch("prompt", sessionId=R10, text=f"[mock-stream] 随便聊聊 {tag}，别动任务")
+    def _text_started():
+        if _idle(R10):
+            return False
+        items = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=assistant-stream:text")[1].get("items") or []
+        return any(x.get("sessionId") == R10 for x in items[n_stream:]) or len([x for x in items if x.get("sessionId") == R10]) > n_stream
+    started_ = bool(wait_until(f"r10 stream text {tag}", _text_started, timeout=12, interval=0.05))
+    busy_ = (not _idle(R10)) and started_
+    tclick = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+    body_ = {"reason": "流式中点击取消"} if kind == "cancel" else {"team": "team-r10", "role": "m2", "note": "只写 README"}
+    st, res_ = http("POST", f"{API}/tasks/{tid_}/{kind}", body_, timeout=60)
+    key_ = "立即取消任务" if kind == "cancel" else "立即改派任务"
+    nn_ = wait_until(f"after-text {kind} notice {tag}", lambda: (_notes(R10, key_, tid_) or [None])[0], timeout=20, interval=0.3)
+    wait_until(f"r10 settled text-{tag}", lambda: _idle(R10), timeout=40, interval=0.5)
+    time.sleep(4)
+    evs_ = dispatch("session_view", sessionId=R10, since=0)[1].get("events") or []
+    slow_at_ = max((e["seq"] for e in evs_ if e.get("type") == "user/message" and f"随便聊聊 {tag}" in (e.get("text") or "")), default=-1)
+    turns_ = _event_turns(evs_)
+    slow_turn_ = turns_.get(slow_at_)
+    mid_ = [e for e in evs_ if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and slow_at_ < e["seq"] and turns_.get(e["seq"]) == slow_turn_]
+    after_ = [e for e in evs_ if e.get("type") == "assistant/message" and (e.get("text") or "").strip() and slow_turn_ is not None and (turns_.get(e["seq"]) or 0) > slow_turn_]
+    trs_ = [x for x in (http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=stale-reply")[1].get("items") or []) if x.get("sessionId") == R10 and x.get("at", "") >= tclick]
+    return {"ok": bool(res_.get("ok")), "busy": busy_, "started": started_, "mid": mid_, "after": after_, "notice": bool(nn_), "traces": trs_, "tid": tid_}
+
+for _kind in ("cancel", "reassign"):
+    _r = _busy_after_text_click(_kind, "t" + _kind[:2])
+    _all_flagged = bool(_r["mid"]) and all(e.get("stale") and e["text"].startswith("【过期回复") for e in _r["mid"])
+    _board_cause = [x for x in _r["traces"] if x.get("cause") == "board-action"]
+    rec(f"stale_board_{_kind}_click_after_text_flags_inflight_reply", _r["ok"] and _r["busy"] and _r["started"] and _r["notice"] and _all_flagged and bool(_board_cause), evidence={"busy": _r["busy"], "started": _r["started"], "mid": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["mid"]], "traces": [(x.get("cause"), x.get("seq")) for x in _r["traces"]]})
+    rec(f"stale_board_{_kind}_click_after_text_wake_reply_is_not_flagged", _r["ok"] and bool(_r["after"]) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _r["after"]), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["after"]]})
+
+
 # wake/notice clipping (no ellipsis; cut at 。；！？ / newline, or ASCII .;!? only when followed by space/end)
 _clip_cases = {
     "sentence": ["第一句到这里。第二句很长很长不应该出现。", 10],
