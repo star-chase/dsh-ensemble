@@ -1061,7 +1061,7 @@ def main():
         state["prev_teams"] = team_ids
         st, view_b = dispatch("session_view", sessionId=new_actor, timeout=20)
         seq_b = (view_b or {}).get("seq") or 0
-        dispatch("prompt", sessionId=new_actor, text=catalog["briefing"], mode="queue", timeout=120)
+        dispatch("prompt", sessionId=new_actor, text=catalog["briefing"], mode="queue", tag="briefing", timeout=120)
         wait_briefing(new_actor, seq_b, timeout=45)
         return new_actor, 0, None
 

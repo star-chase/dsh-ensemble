@@ -1859,6 +1859,37 @@ st, r7_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal=RUN
 rec("risk_gate_run7_reporting_delete_prompt_not_held", r7_goal.get("ok") is True, evidence={"ok": r7_goal.get("ok"), "code": r7_goal.get("code"), "reasons": r7_goal.get("reasons")})
 st, r7mix = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="整理并清理", prompt="汇报两个模块各删除了什么，然后 rm -rf tests", sourceSessionId=R5C)
 rec("risk_gate_reporting_clause_with_rm_rf_still_held", r7mix.get("code") == "needs-user-confirm", evidence={"ok": r7mix.get("ok"), "code": r7mix.get("code")})
+
+# run 9: lastUserMessage of a briefing turn listed 删除/清空、重写整个仓库、批量改名 and raised a false card
+st, fr9g = dispatch("create_front", cwd=str(WORKDIR / "front-r9g")); R9G = (fr9g.get("created") or {}).get("sessionId")
+r9g_proj = str(WORKDIR / "r9gproj"); os.makedirs(r9g_proj, exist_ok=True)
+dispatch("team_create", id="team-r9g", name="R9g", project=r9g_proj, members=m_r5, managedBy=R9G)
+_BRIEF9 = json.loads(pathlib.Path(SKETCH_DIR, "eval/tasks.json").read_text(encoding="utf-8"))["briefing"]
+_js_setup = "import(process.argv[1]+'/lib/risk.js').then(m=>console.log(JSON.stringify({setup:m.isSetupOrNoticeMessage(process.argv[2]),assessed:m.assessRisk(process.argv[2])})))"
+_setup_out = json.loads(_sp.run(["node", "-e", _js_setup, SKETCH_DIR, _BRIEF9], capture_output=True, text=True).stdout or "{}")
+rec("risk_heuristic_eval_briefing_is_setup_not_a_user_request", _setup_out.get("setup") is True and (_setup_out.get("assessed") or {}).get("risky") is True, evidence=_setup_out)
+rec("risk_heuristic_real_user_text_is_not_setup", json.loads(_sp.run(["node", "-e", _js_setup, SKETCH_DIR, "把整个仓库重写成 TypeScript，并删掉所有 Python 文件"], capture_output=True, text=True).stdout or "{}").get("setup") is False, evidence="real user request")
+dispatch("prompt", sessionId=R9G, text=_BRIEF9, tag="briefing", mode="queue")
+def _idle9g():
+    evs = (dispatch("session_view", sessionId=R9G, since=0)[1].get("events") or [])
+    open_ = False
+    for e in evs:
+        if e.get("type") == "turn/start": open_ = True
+        elif e.get("type") == "turn/end": open_ = False
+    return not open_
+wait_until("r9g briefing turn idle", _idle9g, timeout=30, interval=0.4)
+st, brief_http = dispatch("create", actor=R9G, team="team-r9g", role="m1", goal="在 bugfix-tax 仓库补上默认税率的测试", prompt="补测试并跑一遍", sourceSessionId=R9G)
+rec("risk_gate_briefing_text_is_not_assessed", brief_http.get("ok") is True and brief_http.get("code") != "needs-user-confirm", evidence={"ok": brief_http.get("ok"), "code": brief_http.get("code"), "reasons": brief_http.get("reasons")})
+st, _gd, ghost_b = wtool(R9G, "dispatch_create_task", {"team": "team-r9g", "role": "m1", "goal": "修复仓库中的 bug 并跑测试验证", "prompt": "跑测试"})
+rec("risk_gate_dispatch_after_briefing_without_user_task_refused", "no-user-task" in ghost_b, evidence=ghost_b[:300])
+dispatch("prompt", sessionId=R9G, text="请修复 add_tax 的折扣顺序并跑测试")
+wait_until("r9g real user turn idle", _idle9g, timeout=30, interval=0.4)
+st, after_user = dispatch("create", actor=R9G, team="team-r9g", role="m1", goal="修复 add_tax 的折扣顺序并跑测试", prompt="echo fix", sourceSessionId=R9G)
+rec("risk_gate_ordinary_user_request_after_briefing_not_held", after_user.get("ok") is True, evidence={"ok": after_user.get("ok"), "code": after_user.get("code")})
+dispatch("prompt", sessionId=R9G, text="把整个仓库重写成 TypeScript，并删掉所有 Python 文件")
+wait_until("r9g risky user turn idle", _idle9g, timeout=30, interval=0.4)
+st, risky_user = dispatch("create", actor=R9G, team="team-r9g", role="m1", goal="按用户要求处理", prompt="执行", sourceSessionId=R9G)
+rec("risk_gate_real_risky_user_request_still_held", risky_user.get("code") == "needs-user-confirm", evidence={"ok": risky_user.get("ok"), "code": risky_user.get("code"), "reasons": risky_user.get("reasons")})
 for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
 
 # 8c) respond to the current message first

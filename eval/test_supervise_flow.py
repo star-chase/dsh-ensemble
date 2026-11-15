@@ -651,6 +651,9 @@ def test_team_definitions(failures):
     assert_true("dispatch_task_result" in b and "不要向用户说内容被截断了" in b, "briefing: milestone line is a summary, do not tell the user it was truncated", failures)
     assert_true("[dispatch-milestone]" in persona and "dispatch_task_result" in persona and "不要向用户说内容被截断了" in persona, "dispatcher persona: milestone is a summary, fetch details, do not say truncated", failures)
     assert_true("只是摘要" in tools and "不要向用户说摘要被截断了" in tools, "dispatch_task_result description: milestone is a summary, do not say truncated", failures)
+    assert_true("没有具体任务时不要派单或发明任务" in b, "briefing: do not invent a dispatch when no user task has been given", failures)
+    assert_true("没有用户交给你的具体任务时，不要派单" in persona, "dispatcher persona: do not invent a dispatch when no user task has been given", failures)
+    assert_true("若用户还没有提出具体任务" in tools, "dispatch_create_task description: do not invent a task when the user has not given one", failures)
     import sys as _s
     _s.path.insert(0, str(EVAL_DIR))
     import checks as _checks

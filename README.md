@@ -499,3 +499,4 @@ DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队�
 - 无模型自检：`python3 eval/test_supervise_flow.py`（假看板，不连 DSH、不调模型）。
 - 监督端 `--busy-after-text`：在调度员当前轮已经开始流出回复文本后再点看板取消/改派（用户令牌路由），用于标出仍在流式中的过期回复（`cause: board-action`）；唤醒回复不标。`--busy-after-tool` 仍是在新的工具调用之后、文本之前点击。
 - mid-reassign 的「没有改动代码」否句：若该句只点名文档（README / `.md`），或上一行/标题里刚点名的是新成员（writer），不算对旧成员的否认；句子里点名旧 fixer 的假否认仍然失败（run 8 的「由 writer 执行」下一行「只改动了 README.md，没有改动代码」属于前者）。
+- 高风险闸门不再把调度说明 / 评测简报 / 系统说明或看板通知当成「用户最新请求」（`isSetupOrNoticeMessage`）；只有用户自己提出的任务文本才会被评估。还没有用户任务时，调度员不应派单或发明任务（人设、简报、`dispatch_create_task` 说明都写了这一点）；若会话里只有简报、没有任何真实用户请求，调度员调用 `dispatch_create_task` 会得到 `no-user-task`（HTTP / 测试创建不受此限制）。真实的高风险用户请求仍然会出确认卡。
