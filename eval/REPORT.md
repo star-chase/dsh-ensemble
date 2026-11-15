@@ -323,3 +323,4 @@ New issues
 
 ### After run 8 (mock only; no real-model run)
 - mid-reassign checker: a "没有改动代码" denial inherits the member named on the previous line/heading, and a denial whose sentence names only doc files (README / `.md`) is treated as about the new writer. A false denial that names the old fixer still fails. Run 6 and run 8 actual summaries pass.
+- Milestone clipping: `clipAtBoundary` no longer treats `.` inside filenames or identifiers as a sentence end (run 8 "按 shopkit/pricing.py …"). ASCII `. ; ! ?` cut only when followed by whitespace or the end; `。；！？` and newlines still cut; fallback `，`, else a hard cut, still no `…`.

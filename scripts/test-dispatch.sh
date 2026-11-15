@@ -2305,19 +2305,30 @@ for _kind in ("cancel", "reassign"):
     rec(f"stale_board_{_kind}_click_while_busy_flags_only_pre_click_reply", _r["ok"] and _r["busy"] and _r["notice"] and _all_flagged and (bool(_board_cause) == bool(_r["mid"])), evidence={"busy": _r["busy"], "mid": [(e["seq"], e.get("stale"), e["text"][:30]) for e in _r["mid"]], "traces": [(x.get("cause"), x.get("seq")) for x in _r["traces"]]})
     rec(f"stale_board_{_kind}_click_wake_reply_is_not_flagged", _r["ok"] and bool(_r["after"]) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _r["after"]), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["after"]]})
 
-# wake/notice clipping (no ellipsis; cut at 。；！？.;!? or ，)
+# wake/notice clipping (no ellipsis; cut at 。；！？ / newline, or ASCII .;!? only when followed by space/end)
 _clip_cases = {
     "sentence": ["第一句到这里。第二句很长很长不应该出现。", 10],
     "long_first_fallback_comma": ["这是很长很长很长的一句，后面还有内容，不应切开得太短。", 20],
     "no_punct_hard": ["abcdefghijKLMNOP", 8],
     "fits": ["刚好够短。", 20],
+    "run8_filename": ["按 shopkit/pricing.py 完成抽取并保持现有行为然后自报改动还要跟上很长的说明文字", 40],
+    "ident_dot": ["结果是 `str(text).成员汇报内容还要再写很长很长很长的说明`", 28],
+    "ascii_sentence": ["First sentence ends here. Second sentence should not appear because it is long.", 30],
+    "newline": ["第一段到这里\n第二段不应该出现而且更长更长更长更长", 20],
+    "prev_sentence_not_filename": ["抽取已完成。按 shopkit/pricing.py 完成抽取并保持现有行为然后自报改动还要跟上很长的说明", 40],
 }
+
 _clip_js = "import(process.argv[1]+'/lib/report.js').then(m=>{const c=JSON.parse(process.argv[2]);const o={};for (const [k,a] of Object.entries(c)) o[k]=m.clipAtBoundary(...a);console.log(JSON.stringify(o))})"
 _clip = json.loads(_sp.run(["node", "-e", _clip_js, SKETCH_DIR, json.dumps(_clip_cases, ensure_ascii=False)], capture_output=True, text=True).stdout or "{}")
 rec("clip_at_boundary_cuts_at_sentence_without_ellipsis", _clip.get("sentence") == "第一句到这里。" and "…" not in str(_clip.get("sentence")) and "第二句" not in str(_clip.get("sentence")), evidence=_clip)
 rec("clip_at_boundary_falls_back_to_comma", str(_clip.get("long_first_fallback_comma") or "").endswith("，") and "…" not in str(_clip.get("long_first_fallback_comma")) and len(_clip.get("long_first_fallback_comma") or "x") <= 20, evidence=_clip)
 rec("clip_at_boundary_hard_cut_has_no_ellipsis", _clip.get("no_punct_hard") == "abcdefgh" and "…" not in str(_clip.get("no_punct_hard")), evidence=_clip)
 rec("clip_at_boundary_leaves_short_text_alone", _clip.get("fits") == "刚好够短。", evidence=_clip)
+rec("clip_at_boundary_does_not_split_filename_dot", "pricing.py" in str(_clip.get("run8_filename") or "") and not str(_clip.get("run8_filename") or "").endswith("pricing.") and "…" not in str(_clip.get("run8_filename") or ""), evidence=_clip)
+rec("clip_at_boundary_does_not_split_identifier_dot", "str(text)" in str(_clip.get("ident_dot") or "") and "成员" in str(_clip.get("ident_dot") or "") and not str(_clip.get("ident_dot") or "").endswith("str(text).") and "…" not in str(_clip.get("ident_dot") or ""), evidence=_clip)
+rec("clip_at_boundary_ascii_punct_only_if_followed_by_space", _clip.get("ascii_sentence") == "First sentence ends here." and "Second" not in str(_clip.get("ascii_sentence")), evidence=_clip)
+rec("clip_at_boundary_cuts_at_newline", "第一段到这里" in str(_clip.get("newline") or "") and "第二段" not in str(_clip.get("newline") or "") and "…" not in str(_clip.get("newline") or ""), evidence=_clip)
+rec("clip_at_boundary_prefers_real_sentence_over_filename_dot", _clip.get("prev_sentence_not_filename") == "抽取已完成。" and "pricing" not in str(_clip.get("prev_sentence_not_filename") or ""), evidence=_clip)
 _rl_js = "import(process.argv[1]+'/lib/report.js').then(m=>console.log(JSON.stringify(m.reportLine(JSON.parse(process.argv[2])))))"
 _long_sum = "抽取已经完成。" + ("后面这句非常长会被裁掉而且不能出现省略号" * 8)
 _rl = json.loads(_sp.run(["node", "-e", _rl_js, SKETCH_DIR, json.dumps({"status":"done","summary":_long_sum,"filesChanged":[{"path":"a.py"},{"path":"b.py"},{"path":"c.py"},{"path":"d.py"},{"path":"e.py"}],"unfinished":"还要把文档补完。" + ("这后半句也不应出现在未完成摘要里" * 8)}, ensure_ascii=False)], capture_output=True, text=True).stdout or "\"\"")
