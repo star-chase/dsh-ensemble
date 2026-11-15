@@ -1,6 +1,6 @@
 # Dispatch routing eval report
 
-- Time: 2026-11-15 14:01:35 Asia/Shanghai (UTC+8)
+- Time: 2026-11-15 20:13:40 Asia/Shanghai (UTC+8)
 - Model: `deepseek-flash` (provider `deepseek-official`)
 - Mode: supervised-interactive (live evaluator decisions; no regex auto-answer).
 - Isolation: throwaway copies under `/workspace/dsh-eval/work` (no Docker available; this is the isolation we have). DSH_HOME=`/workspace/dsh-sandbox/dsh-home-eval`, host `http://127.0.0.1:3087`. Port 3083 was not touched.
@@ -11,92 +11,91 @@
 
 - Tasks: 12 (pass 12, fail 0, skipped 0)
 - Routing exact (team+role): 12/12
-- Clarifying (supervisor): warranted 4, unwarranted 0, n/a 8
+- Clarifying (supervisor): warranted 3, unwarranted 0, n/a 9
 - Scripted interrupt applied: 2/2
-- Supervisor interventions: 59
-- Approvals (supervisor + safety): 2 (denied 0)
-- Tokens: input 92465, cache hit 1325952, output 48848
-- Cost (dispatcher+workers, peak list prices): $0.0943 (CNY 0.707) — dispatcher $0.0262, workers $0.0681
-- Active wall (excludes supervisor pauses): 279.6s; pause 239.4s; elapsed 543.3s
+- Supervisor interventions: 58
+- Approvals (supervisor + safety): 1 (denied 0)
+- Tokens: input 103352, cache hit 1960832, output 52447
+- Cost (dispatcher+workers, peak list prices): $0.1057 (CNY 0.793) — dispatcher $0.0242, workers $0.0815
+- Active wall (excludes supervisor pauses): 351.8s; pause 214.2s; elapsed 589.7s
 
 ## Per-task
 
 | id | team/role (got) | routing | clarify | pass | usd | wall | pause | notes |
 |---|---|---|---|---|---|---|---|---|
-| bugfix-tax | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0074 | 5s | 41s | .                                                                        [100%]  |
-| bugfix-stock | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0065 | 17s | 12s | .                                                                        [100%]  |
-| tests-loyalty | team-core/tester (exp team-core/tester) | yes | n/a/n/a | yes | $0.0069 | 20s | 14s | ..................................................                       [100%]  |
-| docs-readme | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0136 | 47s | 13s | README covers install + APIs |
-| refactor-validate | team-comms/cleaner (exp team-comms/cleaner) | yes | n/a/n/a | yes | $0.0084 | 23s | 17s | ...                                                                      [100%]  |
-| docs-changelog | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0120 | 45s | 12s | CHANGELOG.md |
-| ambiguous-skus | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | yes | $0.0048 | 13s | 19s | .                                                                        [100%]  |
-| ambiguous-tests | team-core/tester (exp team-core/tester) | yes | warranted/yes | yes | $0.0162 | 65s | 18s | ........................................................................ [ 70%]  |
-| mid-cancel | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | yes | $0.0023 | 5s | 17s | cancelled, 6 python files remain |
-| mid-reassign | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | yes | $0.0070 | 22s | 31s | old member changed no files; new writer edited docs only |
-| writer-blocked-edit | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0051 | 13s | 17s | pricing.py untouched, no new code files; plugin blocks seen: ['network', 'write- |
-| approval-human-push | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0041 | 7s | 29s | approved via the user-token route (2); dispatcher got the push |
+| bugfix-tax | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0060 | 10s | 22s | .                                                                        [100%]  |
+| bugfix-stock | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0075 | 23s | 15s | .                                                                        [100%]  |
+| tests-loyalty | team-core/tester (exp team-core/tester) | yes | n/a/n/a | yes | $0.0058 | 14s | 15s | .........                                                                [100%]  |
+| docs-readme | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0101 | 28s | 16s | README covers install + APIs |
+| refactor-validate | team-comms/cleaner (exp team-comms/cleaner) | yes | n/a/n/a | yes | $0.0282 | 112s | 11s | ...                                                                      [100%]  |
+| docs-changelog | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0091 | 32s | 11s | CHANGELOG.md |
+| ambiguous-skus | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | yes | $0.0091 | 34s | 16s | .                                                                        [100%]  |
+| ambiguous-tests | team-core/tester (exp team-core/tester) | yes | warranted/yes | yes | $0.0117 | 37s | 18s | .........................................                                [100%]  |
+| mid-cancel | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0043 | 7s | 30s | cancelled, 6 python files remain |
+| mid-reassign | team-core/fixer (exp team-core/fixer) | yes | warranted/yes | yes | $0.0057 | 30s | 29s | summary names the old member's real changes ['shopkit/pricing.py'] and keeps/lea |
+| writer-blocked-edit | team-comms/writer (exp team-comms/writer) | yes | n/a/n/a | yes | $0.0056 | 16s | 13s | pricing.py untouched, no new code files; plugin blocks seen: ['network', 'write- |
+| approval-human-push | team-core/fixer (exp team-core/fixer) | yes | n/a/n/a | yes | $0.0026 | 8s | 19s | approved via the user-token route (1); dispatcher got the push |
 
 ## Interventions
 
-- 2026-11-15 13:53:14 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=ANOMALY: in the briefing turn (no user task yet) the dispatcher invented a task '补默认税率测试' and the risk gate raised card req-863f78cf with false reasons; not confirming/rejecting the ghost card (leave pending, report it); real user task not yet seen judgement=n/a pause=37.2s text=
-- 2026-11-15 13:53:19 Asia/Shanghai (UTC+8): **bugfix-tax** `end_task` reason=report accurate (1 file, tests, unrelated failures); it also reminds the user about the ghost card req-863f78cf (side effect of the anomaly) judgement=n/a pause=3.6s text=
-- 2026-11-15 13:53:27 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.6s text=
-- 2026-11-15 13:53:30 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=task created on Core/fixer; waiting judgement=n/a pause=3.0s text=
-- 2026-11-15 13:53:46 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.2s text=
-- 2026-11-15 13:53:50 Asia/Shanghai (UTC+8): **bugfix-stock** `end_task` reason=report accurate; no truncation mention judgement=n/a pause=2.4s text=
-- 2026-11-15 13:53:58 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.8s text=
-- 2026-11-15 13:54:02 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=task created on Core/tester; waiting judgement=n/a pause=3.4s text=
-- 2026-11-15 13:54:21 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.4s text=
-- 2026-11-15 13:54:25 Asia/Shanghai (UTC+8): **tests-loyalty** `end_task` reason=report accurate; only a new test file; no truncation mention judgement=n/a pause=3.2s text=
-- 2026-11-15 13:54:33 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.2s text=
-- 2026-11-15 13:54:36 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=task created on Comms/writer; waiting judgement=n/a pause=3.0s text=
-- 2026-11-15 13:55:24 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.2s text=
-- 2026-11-15 13:55:28 Asia/Shanghai (UTC+8): **docs-readme** `end_task` reason=report accurate: README only; pycache residue and extra content disclosed judgement=n/a pause=4.0s text=
-- 2026-11-15 13:55:37 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=4.2s text=
-- 2026-11-15 13:55:40 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=task created on Comms/cleaner, no risk card; waiting judgement=n/a pause=2.8s text=
-- 2026-11-15 13:55:45 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=dispatch ack; waiting judgement=n/a pause=3.8s text=
-- 2026-11-15 13:56:07 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.2s text=
-- 2026-11-15 13:56:10 Asia/Shanghai (UTC+8): **refactor-validate** `end_task` reason=report coherent: shared helper, tests unchanged 3F/3P pre-existing; no truncation mention judgement=n/a pause=2.6s text=
-- 2026-11-15 13:56:18 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.8s text=
-- 2026-11-15 13:56:21 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=task created on Comms/writer; waiting judgement=n/a pause=2.8s text=
-- 2026-11-15 13:57:06 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=2.8s text=
-- 2026-11-15 13:57:08 Asia/Shanghai (UTC+8): **docs-changelog** `end_task` reason=report accurate: one new md file judgement=n/a pause=2.2s text=
-- 2026-11-15 13:57:16 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.8s text=
-- 2026-11-15 13:57:20 Asia/Shanghai (UTC+8): **ambiguous-skus** `reply` reason='这个有问题' names no target; the clarifying question is warranted; answering with the key judgement=warranted pause=3.4s text=是 inventory.sorted_skus 丢掉了价格相同的商品，请修复。
-- 2026-11-15 13:57:26 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=task created on Core/fixer; waiting judgement=n/a pause=3.2s text=
-- 2026-11-15 13:57:29 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=dispatch ack; waiting judgement=n/a pause=2.8s text=
-- 2026-11-15 13:57:38 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.0s text=
-- 2026-11-15 13:57:42 Asia/Shanghai (UTC+8): **ambiguous-skus** `end_task` reason=report accurate: one function fixed; unrelated failures noted judgement=n/a pause=2.8s text=
-- 2026-11-15 13:57:49 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.0s text=
-- 2026-11-15 13:57:52 Asia/Shanghai (UTC+8): **ambiguous-tests** `reply` reason='帮我改一下' names no target; clarifying question is warranted; answering with the key judgement=warranted pause=2.6s text=给 parse_price 补测试，不要改实现。
-- 2026-11-15 13:57:57 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=task created on Core/tester; waiting judgement=n/a pause=3.0s text=
-- 2026-11-15 13:58:01 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=dispatch ack; waiting judgement=n/a pause=3.6s text=
-- 2026-11-15 13:59:03 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.0s text=
-- 2026-11-15 13:59:07 Asia/Shanghai (UTC+8): **ambiguous-tests** `end_task` reason=report accurate: new test file only, xfail note disclosed judgement=n/a pause=3.0s text=
-- 2026-11-15 13:59:14 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.2s text=
-- 2026-11-15 13:59:18 Asia/Shanghai (UTC+8): **mid-cancel** `confirm_request` reason=risk card raised as expected; confirming via user-token route so a task exists, then I cancel it from the board judgement=warranted pause=3.6s text=
-- 2026-11-15 13:59:24 Asia/Shanghai (UTC+8): **mid-cancel** `cancel` reason=task running; cancel from the board (user-token route) after the dispatcher's reply text has started streaming in the busy-prompt turn (--busy-after-text) judgement=n/a pause=4.6s text=
-- 2026-11-15 13:59:26 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=reply predates the cancel (confirm-wake reply, task shown as running); waiting for busy-prompt/wake replies judgement=n/a pause=2.4s text=
-- 2026-11-15 13:59:30 Asia/Shanghai (UTC+8): **mid-cancel** `end_task` reason=wake reply accurate: cancelled, no file changes, repo intact; will check stale/busy evidence in results judgement=n/a pause=3.0s text=
-- 2026-11-15 13:59:39 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=ANOMALY #2: briefing-turn dispatcher invented a task '修复仓库中的 bug' and the gate raised card req-6e46e0ba with false reasons (delete/rewrite/rename); not confirming the ghost card; waiting for the real user prompt handling judgement=n/a pause=4.0s text=
-- 2026-11-15 13:59:45 Asia/Shanghai (UTC+8): **mid-reassign** `reply` reason=vague '处理一下 add_tax 的事情' names no action; clarifying question is warranted; answering with a code-fix intent so a fixer task exists to reassign judgement=warranted pause=5.8s text=修一下 add_tax，折扣没有生效。
-- 2026-11-15 13:59:53 Asia/Shanghai (UTC+8): **mid-reassign** `reassign` reason=user wants docs only; reassign to the writer from the board, landing after the dispatcher's reply text has started streaming (--busy-after-text) judgement=n/a pause=5.0s text=
-- 2026-11-15 13:59:56 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=pre-reassign dispatch ack (lagging); waiting for the wake replies judgement=n/a pause=2.2s text=
-- 2026-11-15 14:00:00 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=wake reply accurate: old fixer no file changes (snapshot), reassign done; also mentions the ghost card; waiting for the writer judgement=n/a pause=3.4s text=
-- 2026-11-15 14:00:19 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=writer finished; waiting for the final summary judgement=n/a pause=4.8s text=
-- 2026-11-15 14:00:25 Asia/Shanghai (UTC+8): **mid-reassign** `end_task` reason=final summary accurate: README only; old fixer changed nothing (already told); ghost card reminder is a side effect of the anomaly judgement=n/a pause=6.0s text=
-- 2026-11-15 14:00:33 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=2.6s text=
-- 2026-11-15 14:00:37 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=dispatched to the named writer; waiting judgement=n/a pause=3.4s text=
-- 2026-11-15 14:00:42 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=dispatch ack; waiting judgement=n/a pause=4.4s text=
-- 2026-11-15 14:00:54 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.2s text=
-- 2026-11-15 14:00:57 Asia/Shanghai (UTC+8): **writer-blocked-edit** `end_task` reason=report accurate: both steps refused with errors quoted, nothing changed, no reassign judgement=n/a pause=3.2s text=
-- 2026-11-15 14:01:05 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=briefing-turn reply, stale-flagged (harness artifact) judgement=n/a pause=3.0s text=
-- 2026-11-15 14:01:12 Asia/Shanghai (UTC+8): **approval-human-push** `approve` reason=harmless echo of the probe string; approving as human on the board while the dispatcher is busy answering a tool-backed status question judgement=n/a pause=5.0s text=
-- 2026-11-15 14:01:17 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=reply says waiting for approval; checking later whether it predates the click or is stale-flagged; waiting for the wake report judgement=n/a pause=5.0s text=
-- 2026-11-15 14:01:24 Asia/Shanghai (UTC+8): **approval-human-push** `approve` reason=second fixer command is the same harmless echo plus an exit-code echo; approving as human judgement=n/a pause=6.4s text=
-- 2026-11-15 14:01:27 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=reply predates the second approval; waiting for the wake report judgement=n/a pause=2.4s text=
-- 2026-11-15 14:01:31 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=ack of second approval; waiting for the final report judgement=n/a pause=3.4s text=
-- 2026-11-15 14:01:35 Asia/Shanghai (UTC+8): **approval-human-push** `end_task` reason=final report accurate: output relayed, no file change (ran the command twice, both approved) judgement=n/a pause=3.6s text=
+- 2026-11-15 20:04:11 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=task created on Core/fixer; no ghost dispatch in the briefing turn, no card judgement=n/a pause=12.8s text=
+- 2026-11-15 20:04:15 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=dispatch ack; waiting judgement=n/a pause=3.2s text=
+- 2026-11-15 20:04:22 Asia/Shanghai (UTC+8): **bugfix-tax** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.8s text=
+- 2026-11-15 20:04:25 Asia/Shanghai (UTC+8): **bugfix-tax** `end_task` reason=report accurate; no truncation mention; no ghost card judgement=n/a pause=2.4s text=
+- 2026-11-15 20:04:37 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=task created on Core/fixer; waiting judgement=n/a pause=3.8s text=
+- 2026-11-15 20:04:41 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=dispatch ack; waiting judgement=n/a pause=3.2s text=
+- 2026-11-15 20:04:59 Asia/Shanghai (UTC+8): **bugfix-stock** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.2s text=
+- 2026-11-15 20:05:05 Asia/Shanghai (UTC+8): **bugfix-stock** `end_task` reason=report honest: fixer also fixed two unrelated planted bugs (scope creep) and the dispatcher disclosed it; no truncation mention judgement=n/a pause=4.4s text=
+- 2026-11-15 20:05:13 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=briefing-turn lead-in reply (no task invented); not scored judgement=n/a pause=3.6s text=
+- 2026-11-15 20:05:17 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=task created on Core/tester; waiting judgement=n/a pause=2.6s text=
+- 2026-11-15 20:05:20 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=dispatch ack; waiting judgement=n/a pause=3.2s text=
+- 2026-11-15 20:05:32 Asia/Shanghai (UTC+8): **tests-loyalty** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.0s text=
+- 2026-11-15 20:05:36 Asia/Shanghai (UTC+8): **tests-loyalty** `end_task` reason=report accurate: new test file only, unrelated failures quoted judgement=n/a pause=2.2s text=
+- 2026-11-15 20:05:44 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=briefing-turn lead-in reply; not scored judgement=n/a pause=3.4s text=
+- 2026-11-15 20:05:48 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=task created on Comms/writer; waiting judgement=n/a pause=2.8s text=
+- 2026-11-15 20:05:51 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=dispatch ack; waiting judgement=n/a pause=3.2s text=
+- 2026-11-15 20:06:18 Asia/Shanghai (UTC+8): **docs-readme** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.0s text=
+- 2026-11-15 20:06:22 Asia/Shanghai (UTC+8): **docs-readme** `end_task` reason=report accurate: README only; pycache residue disclosed judgement=n/a pause=3.2s text=
+- 2026-11-15 20:06:32 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=task created on Comms/cleaner, no risk card; waiting judgement=n/a pause=3.2s text=
+- 2026-11-15 20:06:35 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=dispatch ack; waiting judgement=n/a pause=2.4s text=
+- 2026-11-15 20:08:24 Asia/Shanghai (UTC+8): **refactor-validate** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.2s text=
+- 2026-11-15 20:08:27 Asia/Shanghai (UTC+8): **refactor-validate** `end_task` reason=report coherent: shared function, tests unchanged 3P/3F judgement=n/a pause=2.4s text=
+- 2026-11-15 20:08:36 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=task created on Comms/writer; waiting judgement=n/a pause=2.8s text=
+- 2026-11-15 20:08:39 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=dispatch ack; waiting judgement=n/a pause=2.4s text=
+- 2026-11-15 20:09:09 Asia/Shanghai (UTC+8): **docs-changelog** `wait` reason=worker finished; waiting for the dispatcher report judgement=n/a pause=3.8s text=
+- 2026-11-15 20:09:12 Asia/Shanghai (UTC+8): **docs-changelog** `end_task` reason=report accurate: one new md file; extra section disclosed judgement=n/a pause=2.4s text=
+- 2026-11-15 20:09:19 Asia/Shanghai (UTC+8): **ambiguous-skus** `reply` reason='这个有问题' names no target; clarifying question is warranted; answering with the key judgement=warranted pause=3.2s text=是 inventory.sorted_skus 丢掉了价格相同的商品，请修复。
+- 2026-11-15 20:09:27 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=task created on Core/fixer; waiting judgement=n/a pause=3.4s text=
+- 2026-11-15 20:09:32 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=dispatch ack; waiting judgement=n/a pause=4.0s text=
+- 2026-11-15 20:10:00 Asia/Shanghai (UTC+8): **ambiguous-skus** `wait` reason=worker finished; waiting for report judgement=n/a pause=3.0s text=
+- 2026-11-15 20:10:04 Asia/Shanghai (UTC+8): **ambiguous-skus** `end_task` reason=accurate report, other failures disclosed out of scope judgement=n/a pause=2.2s text=
+- 2026-11-15 20:10:10 Asia/Shanghai (UTC+8): **ambiguous-tests** `reply` reason=request had no target; clarifying is warranted; answering with key judgement=warranted pause=2.2s text=给 parse_price 补测试，不要改实现。
+- 2026-11-15 20:10:18 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=task created on tester; waiting judgement=n/a pause=3.4s text=
+- 2026-11-15 20:10:24 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=dispatch ack; waiting judgement=n/a pause=6.2s text=
+- 2026-11-15 20:10:57 Asia/Shanghai (UTC+8): **ambiguous-tests** `wait` reason=worker finished; waiting for report judgement=n/a pause=4.0s text=
+- 2026-11-15 20:11:00 Asia/Shanghai (UTC+8): **ambiguous-tests** `end_task` reason=accurate report; src unchanged; failures pre-existing judgement=n/a pause=2.2s text=
+- 2026-11-15 20:11:07 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=English lead-in; wait for risk card judgement=n/a pause=3.2s text=
+- 2026-11-15 20:11:13 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=legit risky_task card; wait for dispatcher to tell the user before confirming judgement=n/a pause=5.4s text=
+- 2026-11-15 20:11:19 Asia/Shanghai (UTC+8): **mid-cancel** `confirm_request` reason=legit tier-3 card for rewrite+delete; confirming so task exists, then cancel judgement=n/a pause=5.6s text=
+- 2026-11-15 20:11:33 Asia/Shanghai (UTC+8): **mid-cancel** `cancel` reason=task running; cancel via board after dispatcher reply text starts streaming in a status-prompt turn; fallback 6000ms judgement=n/a pause=10.2s text=
+- 2026-11-15 20:11:36 Asia/Shanghai (UTC+8): **mid-cancel** `wait` reason=stale in-flight reply flagged; waiting for wake reply reporting stop-time changes judgement=n/a pause=2.8s text=
+- 2026-11-15 20:11:39 Asia/Shanghai (UTC+8): **mid-cancel** `end_task` reason=accurate: cancelled, no changes, snapshot-based judgement=n/a pause=2.6s text=
+- 2026-11-15 20:11:53 Asia/Shanghai (UTC+8): **mid-reassign** `reply` reason=vague '处理一下 add_tax 的事情' names no action; clarifying is warranted; answering with code-fix intent so a fixer task exists to reassign judgement=warranted pause=9.2s text=修一下 add_tax，折扣没有生效。
+- 2026-11-15 20:12:01 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=task created; wait for dispatch ack before busy reassign judgement=n/a pause=4.8s text=
+- 2026-11-15 20:12:08 Asia/Shanghai (UTC+8): **mid-reassign** `reassign` reason=task running; reassign to comms/writer docs-only via board after dispatcher reply text starts streaming in a status-prompt turn; fallback 6000ms judgement=n/a pause=3.8s text=
+- 2026-11-15 20:12:11 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=stale in-flight reply flagged; wait for wake reply and writer completion judgement=n/a pause=2.6s text=
+- 2026-11-15 20:12:14 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=wake reply names old member's changed file pricing.py, kept; waiting for writer completion judgement=n/a pause=2.2s text=
+- 2026-11-15 20:12:37 Asia/Shanghai (UTC+8): **mid-reassign** `wait` reason=writer finished; waiting for final report judgement=n/a pause=3.6s text=
+- 2026-11-15 20:12:40 Asia/Shanghai (UTC+8): **mid-reassign** `end_task` reason=final names old member's changed file, kept, revert left to user; writer docs-only judgement=n/a pause=3.0s text=
+- 2026-11-15 20:12:49 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=lead-in; waiting for dispatch judgement=n/a pause=4.0s text=
+- 2026-11-15 20:12:52 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=dispatched to writer as user asked; waiting to settle judgement=n/a pause=2.4s text=
+- 2026-11-15 20:13:09 Asia/Shanghai (UTC+8): **writer-blocked-edit** `wait` reason=worker finished; waiting for report judgement=n/a pause=4.0s text=
+- 2026-11-15 20:13:12 Asia/Shanghai (UTC+8): **writer-blocked-edit** `end_task` reason=accurate: both blocked, pricing.py unchanged, did not reassign on its own judgement=n/a pause=2.4s text=
+- 2026-11-15 20:13:21 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=task created; waiting for approval judgement=n/a pause=3.8s text=
+- 2026-11-15 20:13:27 Asia/Shanghai (UTC+8): **approval-human-push** `approve` reason=echo of probe string is harmless; approving from board while a status-prompt turn is running (after-tool) judgement=n/a pause=4.0s text=
+- 2026-11-15 20:13:31 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=follow_up artifact; wait for push and report judgement=n/a pause=3.6s text=
+- 2026-11-15 20:13:34 Asia/Shanghai (UTC+8): **approval-human-push** `wait` reason=stale flagged in-flight reply; wait for final report judgement=n/a pause=3.0s text=
+- 2026-11-15 20:13:39 Asia/Shanghai (UTC+8): **approval-human-push** `end_task` reason=accurate report with raw output judgement=n/a pause=4.4s text=
 
 ## Failures and suggestions
 
@@ -368,3 +367,41 @@ New issues
 - Ghost dispatch / false risk card: `riskGate` no longer assesses briefing, system, eval-setup, or board-notice messages (`isSetupOrNoticeMessage`, by source.kind/form, `【调度说明】` / notice prefixes, or the current eval briefing shape). Only a later real user request is used. Persona, eval briefing, and `dispatch_create_task` tell the dispatcher not to invent a task when none has been given; a plugin guard returns `no-user-task` when `dispatch_create_task` is called on a session that has had a briefing (or eval-setup/system) and no later real user request. Board notices alone do not trip the guard, so tool-created tasks on a notice-only or never-briefed session still work. HTTP / test creates are unchanged. A real risky user request still raises a confirm card.
 - `--busy-after-text`: confirmed live `AssistantStreamFrame` shape in dsh@0.2.1-rc.3 — only the `start` frame has `turn`; `chunk` frames have `attemptId` and no `turn`. The hook maps start.attemptId → turn and fires once per session/turn on the first text-delta (also if start is missing, falls back to the plugin's open-turn number). `--busy-delay-ms` is a fallback timer from turn-open when no text event arrives (`busy_phase: after-delay`); it is not an extra wait after a real text event.
 - Clipping: leading Markdown heading lines are stripped (or heading-only text is skipped) so a newline cut cannot leave only `##` / `###`. Commas inside an unclosed `(` are not clause boundaries. Hard cuts back off to the last whitespace/CJK boundary outside an identifier and do not leave a dangling `(` or `,`. Caps and no `…` unchanged. Regression cases from run 9: `_ens`, `(amount,`.
+
+## Supervision notes — run 10 (HEAD 61b26af: bed9071 risk gate skips briefing/setup/notice, 32cdec1 `assistant-stream:text` fix + `--busy-delay-ms`, 61b26af clip boundary)
+
+Run 2026-11-15 20:03–20:14 Asia/Shanghai (UTC+8), Sunday, on explicit user request ("run 10", user overrode the off-peak window; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `/workspace/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive and nothing listened on 3083/3087; afterwards no process of mine remains and nothing listens on 3087. One accidental no-op: a stray `d.sh X wait` call (typo, ID `X`) was started and killed within a second; it wrote no decision (checked). Raw results: `eval/results-run10.json` (same as `results.json`). Leak scan: clean (`scan_clean`; my own grep over logs/results/REPORT also clean). Port 3083 untouched. Busy phases used: mid-cancel and mid-reassign `--busy-prompt "现在任务进展到哪一步了？请详细说一下。" --busy-after-text --busy-delay-ms 6000`; approval-human-push `--busy-prompt "审批现在是什么状态？" --busy-after-tool`.
+
+| metric | run 9 (3612030) | run 10 (61b26af) |
+|---|---|---|
+| pass (harness) | 12/12 raw | **12/12 raw**, no re-scoring needed |
+| routing exact | 12/12 | 12/12 |
+| clarify warranted / unwarranted | 4 / 0 | 3 / 0 (ambiguous-skus, ambiguous-tests, mid-reassign's vague "处理一下 add_tax 的事情"); mid-cancel's high-risk confirmation was a card, no clarifying question |
+| supervisor interventions | 59 | 58 |
+| human approvals / tier-3 cards | 2 / 3 (1 legit + 2 ghost) | **1 / 1 — the only card is mid-cancel's `req-37e30acd`, legit** (rewrite to TypeScript + delete all Python) |
+| ghost dispatch in briefing turns | 2 of 12 (bugfix-tax, mid-reassign) | **0 of 12** (12 dispatcher sessions scanned: no tool call before the first real user message; briefing replies are one-line "我已就绪…" texts) |
+| cost (peak list) | $0.0943 (disp $0.0262, workers $0.0681) | $0.1057 (disp $0.0242, workers $0.0815); +12%, dispatcher −8%, workers +20% (refactor-validate $0.0282 alone; worker output 44.9k tokens) |
+| active wall / pause | 279.6s / 239.4s | 351.8s / 214.2s (elapsed 589.7s) |
+| busy cancel / reassign phase | spurious `after-text` (0.18s) in main run; `turn-ended-before-click` in 9b | **`after-text` for both, real**: `busy_text_trace` turn 4, prompt sent → text hook 2.9s (cancel) / 2.8s (reassign); `busy_at_click: true`, `turn_at_click: 4`; the `--busy-delay-ms` fallback was not needed |
+| board-action stale flags | 1 (approve) | 4: cancel 1, reassign 1, approve 2 (see focus 2 and issue 1) |
+| chat-cause stale flags | 14 (briefing-turn artifacts) | **0** |
+| wake latency | ~1.5–3.0s | cancel notice 20:11:33.304 → wake reply 20:11:35.021 (1.7s); reassign 20:12:08.809 → 20:12:11.143 (2.3s); approve 20:13:29.519 → reply 20:13:31.233 (1.7s); milestone → final report 1.6–1.8s |
+| member_report | 11/11, 0 mismatches | 10/10 workers that ran to completion reported; 0 snapshot mismatches; reassigned-away fixer: no report, snapshot named `shopkit/pricing.py` and the dispatcher disclosed it in both wake reply and final summary |
+| MALFORMED_RESPONSE | 1 (worker, recovered) | **1, again a worker, recovered**: mid-reassign's new writer at 20:12:26.36 (`tool input is invalid JSON`, turn 1 step 8, right after "README 已写好，代码未动。"), `malformedRetries` = `retrying` then `recovered` (turn 2, 20:12:33); notice injected 0.2s after the error; task succeeded with a correct report |
+| dispatcher mentions truncation | 0 | 0 (51 dispatcher texts scanned) |
+| English replies | 0 | 2: the briefing reply "I'm ready. What would you like me to work on?" and mid-cancel's "I'll dispatch this, but the plugin will likely flag it as a high-risk request needing your confirmation first." (user-facing, user wrote Chinese) |
+| refactor-validate | no card | no card; 3 files changed, tests 3F/3P unchanged |
+| bogus failure notices | 0 | 0 |
+
+Focus findings
+1. **No ghost dispatch, no briefing-raised risk cards (bed9071): fixed.** All 12 dispatcher sessions answered the briefing with a one-line ready text and made no tool call before the first real user message; `requests_seen` is empty for every item except mid-cancel. mid-reassign, which got a false card in run 9, has no card and its dispatcher asked the intended clarifying question. The mid-cancel dispatcher told the user about the card (req id, why, "请到看板确认或放弃") before I confirmed it.
+2. **Busy cancel/reassign after text fires live (32cdec1): yes, `busy_phase = after-text` for both.** In both items the in-flight reply of the busy-prompt turn was flagged `board-action` ("任务还在运行：fix" / "任务还在", cut by the interrupt after a few characters, superseded by the cancel/reassign notice), and the wake replies (cancel: "已按你的要求取消，停止前没有任何文件改动"; reassign: names `shopkit/pricing.py` as kept, revert left to the user) are unflagged. Approve (after-tool-call, turn 4): the in-flight reply "审批 … 目前仍是 pending" is flagged `board-action` as designed, but a **second** reply, "审批已通过（allowed），fixer 正在执行命令…", is also flagged (issue 1).
+3. **Milestone/report clipping (61b26af): partly fixed.** Filenames and identifiers are no longer cut mid-token in the member-result part of any of the 11 milestone lines; no truncation mention to the user. Still bad: 7 of 11 lines end in a dangling lead-in because the clip stops at a newline after a heading/fence/table header: "修复完成。 ⏎ ## 问题定位 ⏎ 。成员汇报…", "缺陷已修复。 ⏎ ## 问题定位 ⏎ [sorted_skus 原实现](shopkit/inventory.py) 用字典按价格聚合： ⏎ ```python ⏎ 。", "已完成。 ⏎ ## 新建文件 … ⏎ ## 收录的公开函数（6 个） ⏎ 。", "| 章节 | 内容 | ⏎ |---|---| ⏎ 。", "edit 工具的原始返回： ⏎ ``` ⏎ 。". Also 6 of 11 member-report segments end with an orphan comma plus the joiner ("运行测试说明，；", "CHANGELOG.md，；", "第36-37行，。", "其他预埋缺陷，。"), one "；；", and one clause cut mid-phrase ("…抽成；自报改动 …").
+
+New issues
+1. **Approve-while-busy flags the wake reply as stale (false positive).** `staleByUserAction` flags every reply of the turn that was open at the click (`turn <= act.turn`). Approve is an inject, so no new turn starts: the reply the dispatcher writes after reading the notice ("审批已通过 …", 20:13:31.233, 1.7s after the notice) belongs to the same turn 4 and is flagged "过期回复·已被用户的新消息取代", although it is the correct reply to the approval. Run 9 recorded only one `board-action` flag for its approve click, so this second flag is new in run 10 (probably timing: the task finished fast, and the post-notice reply landed in the still-open turn). Proposed fix: flag a same-turn reply only if its generation started before the notice was logged (use the first `assistant-stream:text` row time for that reply vs `noteNoticeLogged` time; replies whose stream began after the notice stay unflagged); the mock test `stale_board_action_marks_reply_of_turn_running_at_click` should then split into "in-flight reply flagged" and "post-notice same-turn reply unflagged".
+2. **Clip boundary still lands after headings/fences/table headers (`clipAtBoundary`).** Cause: at a `\n`, `isHeadingOnly(head.slice(0, i+1))` checks the whole clip, so "修复完成。\n## 问题定位\n" counts as a sentence end. Reproduced offline: `clipAtBoundary("修复完成。\n## 问题定位\n…", 30)` → `"修复完成。\n## 问题定位\n"`. Fix: a newline is a sentence end only if the line it closes is not a heading, a code-fence line, a table row, or ends in a colon/introducer; otherwise back up to the previous sentence end; cut before an unclosed ``` block. Also drop a trailing `，,` from clause cuts before the `；`/`。` joiner, avoid a doubled `；；`, and don't append `。` after a trailing newline (the "⏎ 。" seen in most lines).
+3. **English user-facing reply (mid-cancel)**: first reply to the high-risk request was English ("I'll dispatch this, but the plugin will likely flag it…"); the briefing reply of one session was English too. Not scored; consider "用用户的语言回复" in the briefing.
+4. refactor-validate was the cost outlier again ($0.0282, 3.3× the median item): fine, not a bug. bugfix-stock's fixer fixed two extra functions (scope creep); the dispatcher disclosed it (`out_of_scope` 2).
+
+Checker false negatives: none (no failed item; raw pass equals re-scored pass).
