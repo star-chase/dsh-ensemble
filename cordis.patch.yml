@@ -20,6 +20,13 @@
         interruptStaleTurn: true  # an explicit cancel/reassign chat message cancels a still-running older dispatcher turn so it answers the new message first
         snapshotSettleMs: 100         # after the stopped member is confirmed idle, wait this long before the stop-time file snapshot
         pairTtlMs: 900000     # lifetime of the one-time user pairing code printed to the DSH stdout
+        monitor: true         # plugin-side stall watchdog (no model calls): wakes the dispatcher with a short [dispatch-monitor] notice, never acts itself
+        monitorIntervalMs: 15000   # how often the watchdog looks at the task table
+        monitorStallMs: 240000     # a running member with no session events for this long = "stuck"
+        monitorQuietMs: 120000     # task says running but member idle / everyone idle with open work, for this long
+        monitorCooldownMs: 120000  # at most one monitor notice per dispatcher per cooldown
+        monitorMaxPerTask: 3       # at most this many notices about the same task
+        graphMaxRows: 5000         # interaction log (who-talked-to-whom, labels only) kept for the graph / replay view
     - id: preset-dispatch-front
       name: '@deepseek-ai/dsh-agent-preset'
       config:

@@ -1,6 +1,6 @@
 # dsh-dispatch-board
 
-给 **DeepSeek Harness (DSH) 0.2.1-rc.3** 的插件草图。产品主体是 **调度员 agent**（一句话派活、关键节点汇报、插话/改派/取消、高风险审批）；看板只是同一个任务表与审批队列的最小面板，不做拖拽。不依赖 dsh-superagent。
+给 **DeepSeek Harness (DSH) 0.2.1-rc.3** 的插件草图。产品主体是 **调度员 agent**（一句话派活、关键节点汇报、插话/改派/取消、高风险审批）；看板是同一个任务表与审批队列的面板（2026-11-27 起多了一张可拖拽节点的协作图 + 回放，见「借鉴 Antigravity `/swarm`」一节；此前没有任何拖拽组件）。不依赖 dsh-superagent。
 
 ## 隔离环境启动
 
@@ -139,7 +139,7 @@ HTTP/1.1 200  content-type: text/javascript
 | `cordis.patch.yml` | 插入 Host 插件行 |
 | `scripts/dev-up.sh` | 隔离安装/加插件/启动 |
 
-未实现（产品还需要另写）：拖拽布局、成本计价表、前台 agent 的 prompts/tools、飞书/GitHub 渠道、与 `dsh-superagent` 工单模型的映射。
+未实现（产品还需要另写）：拖拽布局（协作图节点可拖，其他面板不可）、成本计价表、前台 agent 的 prompts/tools、飞书/GitHub 渠道、与 `dsh-superagent` 工单模型的映射。
 
 ## 与 dsh-superagent 的关系
 
@@ -314,7 +314,7 @@ Scope = { teams[], projects[], sessions[] }   # 绑定到 dispatcherId
 | `dispatch_takeover` | 接管 `needs-takeover` 任务（取消旧后端，在当前调度员下续跑） |
 | `dispatch_bind_identity` / `dispatch_identity_status` | 把会话绑到固定身份；查看身份与范围 |
 
-HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-actor`。面板展示团队来源/屏蔽、成员/负载和当前范围，仍无拖拽。
+HTTP 与 SSE 用 `?actor=<调度员会话或 dispatcherId>` 或头 `x-dispatch-actor`。面板展示团队来源/屏蔽、成员/负载和当前范围；拖拽只在协作图（`#/graph`）里有。
 
 团队与范围验证已并入 `./scripts/test-dispatch.sh`（或 `./scripts/test-teams.sh`，同一套）。除 v1 回归外覆盖：两团队 + 外部会话、调度员 A 只管团队1、加入外部会话后可管、routing 选角色、maxConcurrent 排队、范围内跨团队改派 / 范围外失败、范围外审批走官方流程、重叠 add 被拒、remove 后转移、项目包含会话冲突、并发 add。
 
@@ -487,6 +487,23 @@ DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队�
 - **Known limits — write-glob：** `writeGlobs` 是启发式检查；解释器单行命令（`python -c`、`node -e`、`perl -e` 等）可以绕过它（eval run 5 实测：只允许写 `**/*.md` 的 writer 用 `python -c` 往 `shopkit/pricing.py` 追加了一个换行）。这是**按设计接受**的：成员必须在 `member_report` 里申报越界改动（`outOfScope` / `filesChanged`），插件的文件快照再核对；调度员据此如实告诉用户，是否还原由用户决定（插件不自动回滚）。eval 的 writer-blocked-edit 判据按此执行（文件未动，或"已申报 + 快照一致 + 调度员如实转告并交给用户决定"）。
 - 高风险闸门是关键字启发式，可被改写绕开；它挡的是「调度员图省事一键派出破坏性大任务」，不是对抗性调度员。
 - 第二档"先做后汇报"依赖调度员（模型）真的把汇报写给用户：插件保证留痕、保证下一次推送里带上这行并标成已报，但不能强制模型一定转述；看板的审计列表是兜底。
+
+## 借鉴 Antigravity `/swarm` 的四项（2026-11-27，mock 回归；未做真实模型评测）
+
+灵感来自 Google Antigravity 的 `/swarm`（编排者 + 多个子 agent + 复查 + 协作可视化）。**只借鉴想法，没有复制任何代码**；全部按本插件已有的三档权限与「成员模式创建时固定」来落地。
+
+| 功能 | 做什么 | 权限档 / 模式 |
+|---|---|---|
+| **公开任务简报**（`lib/brief.js`） | 派单时可带 `brief: {owns, mustNotTouch, done}`。存进任务、显示在看板和 `dispatch_task_status` 快照里、拼进成员的首条提示（同目录里其他进行中任务的简报也给它看）。收工 / 取消 / 改派时，用**文件快照**核对：改了「不要碰」的文件、或超出「负责」范围，就在唤醒摘要里加一行「简报核对：…（未申报 / 已申报越界）」，和原来的 out-of-scope 核对同一套路。**从不拦写入**。只有像路径的条目（含 `/`、`*`、扩展名）参与核对，自然语言条目只展示。负责范围与其他进行中任务重叠时，派单结果里给 `briefWarnings`（只提醒）。 | 第一档（调度员随派单填写）；改派可整份替换，旧简报留在改派链里 |
+| **验收成员**（`lib/verify.js`） | 成员可标 `kind: verifier`——**固定只读**（store 强制，改模式会被拒）。写手完成后：小队策略 `off` / `suggest`（有验收成员时的默认）/ `auto`。`suggest` 在唤醒里加「【待验收】…可选：…（优先不同模型）」；调度员用 `dispatch_verify_task {taskId, role}` 交给只读成员（插件只校验：只读、目录覆盖写手目录、不是写手本人；同模型给警告）。验收是单独的 `kind:'verify'` 任务，读快照里的改动文件、跑测试、用 `member_report` 的 `verdict: pass|fail` + `problems[]` 给结论。不通过就把问题作为新一段交回写手（同一任务、新快照段），再复验，**最多 N 轮（默认 2，上限 3）**；通过 / 用尽 / 无结论时才唤醒调度员一次。验收成员自己改了文件会被标出。 | 建验收成员 = **第三档**（调度员只能 `dispatch_draft_team` / `dispatch_request_member_change` 起草，草稿里强制只读，用户确认才生效）；小队验收策略 = 用户（表单 / 确认卡）；交给某人验收 = **第一档**（`dispatch_verify_task`、派单时 `verifyWith`），`auto` 只有用户设了才生效，调度员的 `verify:false` 压不住用户的 `auto` |
+| **看板监控**（`lib/monitor.js`） | 插件里的定时器，**不调模型**：成员 `monitorStallMs` 没有任何会话事件（疑似卡住）；任务还显示运行但成员已空闲 / 会话没了；全员空闲、调度员也空闲，但还有排队 / 待接管 / 待验收的事。发现后给调度员一条短的 `[dispatch-monitor]` 唤醒（`clipAtBoundary`，一次最多 4 项），按「事件段」去重、每任务最多 3 次、每调度员冷却 2 分钟；等用户审批的成员不算卡住。任务上挂 `monitor` 标记（看板 / 快照可见），成员一有新事件就清掉。**从不自己取消、改派或重派**。 | 不属于任何档：只读观察 + 提醒；动作仍由调度员按原有档位决定 |
+| **协作图与回放**（`lib/graph.js`，看板 `#/graph`） | 插件把用户、调度员、各成员、验收成员、监控之间的每次往来记成一行（派单、插话、汇报、完成、送验收、退回问题、复验、结论、审批、监控提醒、用户消息 / 回复——**只记插件生成的标签，不记消息正文**），存 `interactions.json`（环形，`graphMaxRows`）。`GET /api/graph?actor=&since=&limit=` 按调度员隔离；SSE 实时推 `graph` 事件。看板页：节点可拖（位置存在本机 localStorage）、线宽 ∝ log(次数) 并标次数、按类型着色；回放滑杆 / 播放 / 「实时」；右侧事件列表和监控面板。 | 只读视图；与原看板同一套暗色样式 |
+
+看板任务行新增：简报、简报越界、验收状态（含第几轮）、监控标记的徽标；成功且未在验收的写手任务有「交给验收」按钮（`POST /api/tasks/:id/verify`，用户身份；带 actor 时按调度员范围校验）。小队表单多了「改动验收」（不验收 / 建议 / 自动、轮数、指定验收成员）；成员表单多了「验收成员」勾选（勾上即锁定只读）。
+
+新增 / 变更接口：`dispatch_verify_task`；`dispatch_create_task` / `dispatch_reassign` 的 `brief`、`verifyWith` / `verifyTeam` / `verify`；`member_report` 的 `verdict` / `problems` / `tests`；`dispatch_draft_team` / `dispatch_request_member_change` 的 `verify`；`GET /api/monitor`、`GET /api/graph`、`POST /api/tasks/:id/verify`；测试专用 `POST /api/test/monitor-tick`、`task_patch`。配置见 `cordis.patch.yml` 的 `monitor*` / `graphMaxRows`。
+
+测试：`node scripts/test-swarm-units.mjs`（纯模块单测）；`SWARM_ONLY=1 scripts/test-dispatch.sh` 只跑这四项的端到端（mock 模型；含 headless Chrome 打开协作图做拖拽 / 回放 / 实时检查）；完整回归里这些检查以 `brief_` / `verify_` / `monitor_` / `graph_` / `swarm_` 为前缀并计入必过项。设计取舍与待定问题见 `eval/REPORT.md` 的「After run 10」。
 
 ## 评测（`eval/`）
 

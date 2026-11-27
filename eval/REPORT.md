@@ -405,3 +405,52 @@ New issues
 4. refactor-validate was the cost outlier again ($0.0282, 3.3× the median item): fine, not a bug. bugfix-stock's fixer fixed two extra functions (scope creep); the dispatcher disclosed it (`out_of_scope` 2).
 
 Checker false negatives: none (no failed item; raw pass equals re-scored pass).
+
+## After run 10 — swarm-inspired additions (mock only; no real-model run)
+
+Ideas borrowed from Antigravity `/swarm` (orchestrator + sub-agents + review + a visual of who talks to whom). Only the ideas are used; no code was copied. The paused run-10 fixes (stale flag on approve-while-busy, clipping after headings, the language instruction) are **not** in this batch.
+
+**Design, per feature, against the three tiers and fixed member modes**
+
+1. **Public task brief** (`brief: {owns, mustNotTouch, done}`), tier 1: the dispatcher fills it in at dispatch time, or replaces it on reassign (the old brief stays in the reassign chain). It is stored on the task and shown on the board, in the dispatcher snapshot and in the member's first prompt, together with the briefs of other live tasks in the same directory. It is checked against the stop-time file snapshot plus `member_report`:
+   - Touching a `mustNotTouch` path, or changing files outside `owns`, adds a `简报核对：…（未申报 / 已申报越界）` line to the wake, using the same path as the existing out-of-scope check.
+   - Writes are never blocked, which is consistent with the run-5 write-glob decision.
+   - Only path-like entries are checked; prose entries are only displayed.
+   - An `owns` overlap with another live task is a warning in the dispatch result, not a block.
+2. **Verifier member** (`kind: verifier`): always read-only. The store forces it, and a mode change to write is rejected with `verifier-readonly`.
+   - **Creating one is tier 3.** The dispatcher can only draft one or send a `member_change` request, and the draft is clamped to read-only. The user confirms it.
+   - **The team verify policy** (`off | suggest | auto`, 1–3 rounds, optional pinned role) is set by the user through the team form or a confirm card. If the team has no policy, the default is `suggest` when a verifier member exists, else `off`.
+   - **Routing a change is tier 1** (`dispatch_verify_task`, or `verifyWith` at dispatch). The AI picks the member; the plugin only validates it: read-only, its cwd covers the writer's cwd, and it is not the writer itself. Using the same model as the writer only produces a warning.
+   - **The dispatcher cannot override `auto`.** Its `verify:false` is ignored when the user chose `auto`.
+   - **How a round runs:** each verification is its own `kind:'verify'` task. The verifier reads the changed files and runs the tests, then returns `member_report.verdict` plus `problems[]`. A failing verdict queues the problems back to the writer as a new segment of the same task, with its own snapshot, and the change is re-verified. This repeats up to N rounds.
+   - **The dispatcher is woken once**, on pass, on rounds exhausted, or on no verdict / error. In auto mode the writer's own completion wake is suppressed. If the verifier itself changed files, that is flagged.
+3. **Stall monitor**: a plugin timer with no model calls and no tier, because it observes and reminds only. It detects three conditions:
+   - `stuck`: no session events for `monitorStallMs`.
+   - `idle-running`: the task still says running, but its member is idle or gone.
+   - `all-quiet`: nobody is running and the dispatcher is idle, but queued, needs-takeover or to-verify work remains.
+
+   Members waiting for the user's approval are excluded. The monitor sends one short `[dispatch-monitor]` wake per dispatcher, deduped per episode. Limits: at most 3 per task, and a 2-minute cooldown per dispatcher. A `monitor` flag is set on the task and cleared on the member's next event. The monitor never cancels, reassigns or re-dispatches.
+4. **Interaction graph and replay**: an append-only ring log of edges. It holds plugin-made labels only and never message bodies. Edges are user↔dispatcher, dispatcher→member, member→verifier, verifier→member (problems), monitor→dispatcher, and approvals.
+   - It is scoped per dispatcher and is live over the existing SSE channel as `graph` events.
+   - The board view `#/graph` is styled like the existing teams page. Nodes are draggable and their positions are kept in localStorage; this is the first draggable widget in the plugin, which had none before. Edge width grows with log(count).
+   - Controls: a replay slider, play/pause, "实时" (live), an event list and a monitor panel.
+
+**Open questions for the user**
+
+- Should the default verify policy be `suggest` (the current choice, when a verifier member exists) or `auto`?
+- In auto mode, the writer's "done" wake is suppressed until the verdict is in. That is quieter, but the user hears nothing for the length of the loop.
+- Verifiers are read-only only. A "fix-it-yourself" verifier would need write mode, and with it a different tier story.
+- Snapshots are hash-only, so the verifier gets the list of changed files plus `git diff` (when the project is a git repo), not a plugin-made content diff. Storing pre-images would make diffs exact, at a disk cost.
+- An ephemeral writer gets a fresh session for each fix round (simpler). It loses its context; the prompt carries the problems, the original goal and the brief instead.
+- Monitor defaults are on, with 4 minutes for stuck, 2 minutes for quiet and a 2-minute cooldown. Are these right for real models, whose single calls can take more than a minute?
+- `all-quiet` re-nags about tasks still waiting for verification after each dispatcher turn, capped at 3 per task. One reminder may be enough.
+- Should the dispatcher be allowed to set `verify:false` against the `suggest` default? It currently can; it cannot against `auto`.
+
+**What a real-model run should validate**
+
+- The dispatcher fills `brief.owns` / `mustNotTouch` with real paths, not prose, and members respect them or declare `outOfScope` when they cannot.
+- On 【待验收】, the dispatcher calls `dispatch_verify_task` with a verifier on a different model, and tells the user "已改完，正在验收" rather than claiming done before the verdict.
+- A real verifier actually runs the tests and returns a `verdict`, and its `problems` are concrete enough for the writer to fix within 2 rounds. Check how often the verdict is missing (`unknown`).
+- Cost and latency of the extra rounds, compared with the $2 cap.
+- Monitor false positives on slow real model calls: a single long reasoning call can exceed `monitorStallMs`, because no session events arrive during it. The dispatcher's reaction to `[dispatch-monitor]` should be to check status, not to re-dispatch.
+- The graph stays readable for a 3–5 member run, and replay matches what happened.
