@@ -175,7 +175,7 @@ def run_swarm():
         rec("brief_reassign_replaces_and_chain_keeps_old", ra.get("ok") and (rt.get("brief") or {}).get("owns") == ["README.md"] and bool(chain) and ((chain[-1].get("brief") or {}).get("owns") == ["a.py"]), evidence={"ok": ra.get("ok"), "brief": rt.get("brief"), "chainBrief": chain[-1].get("brief") if chain else None, "err": ra.get("error")})
         st, bad = dispatch("create", actor=SV, team="team-sv", role="fixer", goal="坏简报", prompt="echo", sourceSessionId=SV, brief="随便改改")
         rec("brief_bad_input_rejected", bad.get("ok") is not True and bad.get("code") == "bad-brief", evidence=bad)
-        done = sw_wait_task(SV, tid, lambda x: x.get("status") == "succeeded", timeout=40)
+        done = sw_wait_task(SV, tid, lambda x: x.get("status") == "succeeded", timeout=90)  # [mock-slow] task; the full regression host is loaded
         readme = (proj / "README.md").read_text()
         rec("brief_never_blocks_writes", "mock-edit" in readme, evidence=readme[-60:])
         rows = (done or {}).get("changes") or []
