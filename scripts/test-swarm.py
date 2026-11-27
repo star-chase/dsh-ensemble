@@ -101,7 +101,8 @@ def sw_guard(name, fn):
     try:
         fn()
     except Exception as e:  # one broken section must not hide the rest
-        rec(f"swarm_section_{name}_raised", False, evidence=_tb.format_exc()[-600:])
+        frames = [f"{fr.lineno}:{fr.name}:{(fr.line or '')[:90]}" for fr in _tb.extract_tb(e.__traceback__) if "http/client" not in fr.filename and "socket" not in fr.filename and "playwright" not in fr.filename]
+        rec(f"swarm_section_{name}_raised", False, evidence={"error": f"{type(e).__name__}: {str(e)[:300]}", "frames": frames[-6:]})
 
 
 def run_swarm():
@@ -576,7 +577,9 @@ def run_swarm():
                     const t0 = Date.now(); const ac = new AbortController(); setTimeout(() => ac.abort(), 5000)
                     let st = null
                     try { const r = await fetch('/dispatch-board/api/teams/team-sv', { signal: ac.signal, credentials: 'same-origin' }); st = r.status } catch (e) { st = String(e) }
-                    return { nav: typeof NAV === 'undefined' ? null : NAV, hash: location.hash, fetchStatus: st, fetchMs: Date.now() - t0, top: (document.querySelector('.top h1') || {}).textContent }
+                    const t1 = Date.now(); let ts = null
+                    try { const r2 = await fetch('/dispatch-board/api/tasks', { credentials: 'same-origin' }); ts = r2.status } catch (e) { ts = String(e) }
+                    return { nav: typeof NAV === 'undefined' ? null : NAV, hash: location.hash, fetchStatus: st, fetchMs: t1 - t0, tasksStatus: ts, tasksMs: Date.now() - t1, top: (document.querySelector('.top h1') || {}).textContent }
                 }""")
                 pg.wait_for_timeout(8000)
                 rec("swarm_debug_team_page", False, evidence={"diag": diag, "later": pg.evaluate("() => (document.querySelector('.top h1') || {}).textContent || ''"), "errs": errs[:6], "url": pg.url})
