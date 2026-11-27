@@ -8,7 +8,12 @@ SW_W = {"preset": "dispatch-worker", "model": "dispatch-worker-strong", "provide
 SW_V = {**SW_W, "mode": "readonly", "kind": "verifier", "model": "dispatch-verifier-alt"}
 
 
+SW_FRONTS = set()  # dispatcher sessions: a test tool call is only made while the dispatcher is idle (as a real tool call would be)
+
+
 def sw_tool(sid, name, args, timeout=40):
+    if sid in SW_FRONTS:
+        wait_until("dispatcher idle before tool", lambda: sw_idle(sid), timeout=20, interval=0.3)
     st, d = http("POST", f"{SW_API}/test/tool", {"sessionId": sid, "name": name, "arguments": args}, timeout=timeout)
     blob = _j.dumps(d, ensure_ascii=False)
     parsed = None
@@ -60,7 +65,10 @@ def sw_idle(sid):
 
 def sw_front(name):
     st, fr = dispatch("create_front", cwd=str(WORKDIR / name))
-    return (fr.get("created") or {}).get("sessionId")
+    sid = (fr.get("created") or {}).get("sessionId")
+    if sid:
+        SW_FRONTS.add(sid)
+    return sid
 
 
 def sw_proj(name, files):
@@ -165,7 +173,7 @@ def run_swarm():
         bc = next((r.get("briefCheck") for r in reversed(rows) if r.get("briefCheck")), None) or (done or {}).get("briefCheck")
         forb = {x.get("path"): x.get("disclosed") for x in ((bc or {}).get("forbidden") or [])}
         rec("brief_violation_detected_from_snapshot", "README.md" in forb and forb["README.md"] is None, evidence={"briefCheck": bc, "status": (done or {}).get("status")})
-        wake = wait_until("b1 wake", lambda: (sw_notes(SV, tid, "dispatch-milestone") or [None])[0], timeout=15)
+        wake = wait_until("b1 wake", lambda: (sw_notes(SV, f"任务 {tid}（fixer）完成") or [None])[0], timeout=15)
         wt = (wake or {}).get("text") or ""
         rec("brief_violation_flagged_in_completion_notice", "简报核对" in wt and "README.md（未申报）" in wt, evidence=wt[:500])
         rec("verify_suggest_line_in_completion_notice", "【待验收】" in wt and "dispatch_verify_task" in wt and "checker" in wt, evidence=wt[:500])
@@ -187,7 +195,7 @@ def run_swarm():
         rows = (done or {}).get("changes") or []
         bc = next((r.get("briefCheck") for r in reversed(rows) if r.get("briefCheck")), None)
         forb = {x.get("path"): x.get("disclosed") for x in ((bc or {}).get("forbidden") or [])}
-        wake = wait_until("b3 wake", lambda: (sw_notes(SV, t.get("id"), "dispatch-milestone") or [None])[0], timeout=15)
+        wake = wait_until("b3 wake", lambda: (sw_notes(SV, f"任务 {t.get('id')}（fixer）完成") or [None])[0], timeout=15)
         wt = (wake or {}).get("text") or ""
         rec("brief_disclosed_out_of_scope_marked", forb.get("b.py") == "outOfScope" and "b.py（" in wt and "b.py（未申报）" not in wt, evidence={"forb": forb, "wake": wt[:300]})
     sw_guard("brief_disclosed", brief_disclosed)
@@ -205,8 +213,9 @@ def run_swarm():
             res[role] = blob
         rec("verify_rejects_write_member_as_verifier", "not-a-verifier" in res["fixer"] and "not-a-verifier" in res["docs"], evidence={k: v[:160] for k, v in res.items() if k in ("fixer", "docs")})
         rec("verify_rejects_unknown_role", "unknown-role" in res["nobody"], evidence=res["nobody"][:200])
-        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": S.get("B2"), "role": "checker"})
-        rec("verify_rejects_unfinished_writer", "not-finished" in blob or "is-verify-task" in blob or "already" in blob, evidence=blob[:200])
+        st, c = dispatch("create", actor=SV, team="team-sv", role="fixer", goal="还在跑的任务", prompt="[mock-slow] echo still running", sourceSessionId=SV)
+        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": (c.get("task") or {}).get("id"), "role": "checker"})
+        rec("verify_rejects_unfinished_writer", "not-finished" in blob, evidence=blob[:200])
         # a different project's verifier cannot see the writer's cwd
         other = sw_proj("swarm-other", {"z.py": "z = 0\n"})
         dispatch("team_create", id="team-sv-other", name="Other", project=str(other), members=[{**SW_V, "role": "far", "description": "别处的验收"}], managedBy=SV)
@@ -282,7 +291,9 @@ def run_swarm():
         rec("verify_task_cannot_be_reassigned_to_writer", ra.get("ok") is not True and ra.get("code") == "not-a-verifier", evidence=ra)
         st, cc = dispatch("cancel", actor=SV, taskId=(V or {}).get("id"), reason="不用验了")
         w4 = sw_wait_task(SV, L4, lambda x: sw_ver(x).get("status") == "cancelled", timeout=15)
-        rec("verify_cancel_verify_task_closes_loop", bool(w4) and (w4 or {}).get("status") == "succeeded", evidence={"ver": sw_ver(w4 or sw_task(SV, L4)).get("status")})
+        time.sleep(4.5)  # the slow verifier call may still return; a cancelled verify task must not deliver a verdict
+        rec("verify_cancel_verify_task_closes_loop", bool(w4) and sw_ver(sw_task(SV, L4)).get("status") == "cancelled" and (w4 or {}).get("status") == "succeeded",
+            evidence={"cancel": {k: cc.get(k) for k in ("ok", "code", "error")}, "V": (V or {}).get("status"), "ver": sw_ver(sw_task(SV, L4)).get("status")})
     sw_guard("verify_unknown_cancel", verify_unknown_and_cancel)
 
     def verify_auto_policy():
@@ -340,7 +351,7 @@ def run_swarm():
         rid = mc.get("requestId") or (mc.get("request") or {}).get("id")
         rq = mc.get("request") or {}
         rblob = _j.dumps(mc, ensure_ascii=False)
-        add = next((m for m in (rq.get("addMembers") or []) if m.get("role") == "auditor"), {})
+        add = next((m for m in (rq.get("add") or rq.get("addMembers") or []) if m.get("role") == "auditor"), {})
         rec("verify_member_change_request_clamps_and_carries_policy", bool(rid) and add.get("mode") == "readonly" and (rq.get("verify") or {}).get("policy") == "auto", evidence=rblob[:400])
         before = (dispatch("team_status", actor=SV, teamId="team-sv")[1].get("team") or {})
         rec("verify_member_change_needs_user_confirm", not any(m.get("role") == "auditor" for m in before.get("members") or []), evidence=[m.get("role") for m in before.get("members") or []])
@@ -467,6 +478,110 @@ def run_swarm():
         st, gu = http("GET", f"{SW_API}/graph", token=None)
         rec("graph_needs_identity", st in (401, 403), evidence={"status": st})
     sw_guard("graph", graph_flow)
+
+    # ---------------- 5) board UI: graph view (drag / replay / live), chips, verify button — real headless browser ----------------
+    def ui_flow():
+        st_, page = 0, ""
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"{BASE}/dispatch-board/ui/teams", headers={"X-Board-User-Token": TOKEN}), timeout=10) as resp:
+                page = resp.read().decode()
+        except Exception as e:
+            page = ""
+        rec("graph_ui_page_has_graph_view", all(x in page for x in ("#/graph", "viewGraph", "g-slider", "pointerdown", "EventSource", "dsh-graph-pos:", "data-verify", "m-verifier", "f-vp")), evidence={"bytes": len(page)})
+        from playwright.sync_api import sync_playwright
+        shots = _pl.Path("/workspace/swarm-work")
+        shots.mkdir(parents=True, exist_ok=True)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+            ctx.add_cookies([{"name": "dsh_board_user", "value": TOKEN, "domain": "127.0.0.1", "path": "/dispatch-board"}])
+            pg = ctx.new_page()
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
+            pg.goto(f"{BASE}/dispatch-board/ui/teams#/")
+            pg.wait_for_selector("text=协作图 / 回放", timeout=10000)
+            pg.evaluate("(a) => localStorage.setItem('dsh-graph-actor', a)", SV)
+            pg.click("text=协作图 / 回放")
+            pg.wait_for_selector("svg#gsvg g.node", timeout=10000)
+            n_nodes = pg.locator("svg#gsvg g.node").count()
+            n_edges = pg.locator("svg#gsvg g.edge").count()
+            has_ver = pg.locator('svg#gsvg g.node[data-node="m:team-sv/checker"]').count()
+            heavy = pg.evaluate("() => Math.max(...[...document.querySelectorAll('svg#gsvg g.edge')].map(e => +e.dataset.weight))")
+            rec("graph_ui_renders_nodes_and_weighted_edges", n_nodes >= 5 and n_edges >= 6 and has_ver == 1 and heavy >= 3, evidence={"nodes": n_nodes, "edges": n_edges, "checker": has_ver, "maxWeight": heavy})
+            pg.screenshot(path=str(shots / "graph-live.png"))
+            # replay: move the slider back to step 3 -> only 3 events, one highlighted edge
+            pg.evaluate("() => { const s = document.getElementById('g-slider'); s.value = '3'; s.dispatchEvent(new Event('input', {bubbles: true})) }")
+            pg.wait_for_timeout(200)
+            evn = pg.locator("#g-ev .ev").count()
+            hot = pg.locator("svg#gsvg g.edge.hot").count()
+            pos_txt = pg.inner_text("#g-pos")
+            rec("graph_ui_replay_slider_rewinds", evn == 3 and hot == 1 and pos_txt.startswith("3/"), evidence={"events": evn, "hot": hot, "pos": pos_txt})
+            pg.click("#g-play")
+            pg.wait_for_timeout(1100)
+            moved = pg.inner_text("#g-pos")
+            pg.click("#g-play")
+            rec("graph_ui_replay_plays", int(moved.split("/")[0]) > 3, evidence=moved)
+            pg.screenshot(path=str(shots / "graph-replay.png"))
+            pg.click("#g-live")
+            # drag the dispatcher node; the position is kept in localStorage
+            box = pg.locator('svg#gsvg g.node[data-node="dispatcher"] circle').bounding_box()
+            pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            pg.mouse.down()
+            pg.mouse.move(box["x"] + box["width"] / 2 + 80, box["y"] + box["height"] / 2 + 60, steps=6)
+            pg.mouse.up()
+            pg.wait_for_timeout(150)
+            saved = pg.evaluate("(a) => JSON.parse(localStorage.getItem('dsh-graph-pos:' + a) || '{}')", SV)
+            box2 = pg.locator('svg#gsvg g.node[data-node="dispatcher"] circle').bounding_box()
+            rec("graph_ui_nodes_draggable_and_remembered", "dispatcher" in saved and box2["x"] > box["x"] + 30, evidence={"saved": list(saved), "dx": round(box2["x"] - box["x"], 1)})
+            # live: a new interaction arrives over SSE without reload
+            before = int(pg.inner_text("#g-pos").split("/")[1].split(" ")[0])
+            lt = S.get("L9") or S.get("B3")
+            dispatch("note", actor=SV, taskId=lt, note="补一句说明")
+            ok_live = False
+            for _ in range(25):
+                pg.wait_for_timeout(200)
+                try:
+                    if int(pg.inner_text("#g-pos").split("/")[1].split(" ")[0]) > before:
+                        ok_live = True
+                        break
+                except Exception:
+                    pass
+            rec("graph_ui_live_updates_over_sse", ok_live, evidence={"before": before, "now": pg.inner_text("#g-pos")})
+            mon = pg.inner_text("#g-mon")
+            rec("graph_ui_monitor_panel", "不花 token" in mon or "监控已关闭" in mon, evidence=mon[:120])
+            # team page: verifier chip, policy chip, task chips, brief, verify button
+            pg.goto(f"{BASE}/dispatch-board/ui/teams#/team/team-sv")
+            pg.wait_for_selector('[data-kind="verifier"]', timeout=10000)
+            chips = {
+                "verifierMember": pg.locator('[data-kind="verifier"]').count(),
+                "policy": pg.locator("[data-verify-policy]").count(),
+                "verification": pg.locator('[data-chip="verification"]').count(),
+                "verifyTask": pg.locator('[data-chip="verify-task"]').count(),
+                "briefFlag": pg.locator('[data-flag="brief"]').count(),
+                "brief": pg.locator("[data-brief]").count(),
+                "verifyButton": pg.locator("[data-verify]").count(),
+            }
+            rec("graph_ui_team_page_swarm_chips", chips["verifierMember"] >= 2 and chips["policy"] == 1 and chips["verification"] >= 3 and chips["verifyTask"] >= 2 and chips["briefFlag"] >= 1 and chips["brief"] >= 1, evidence=chips)
+            pg.screenshot(path=str(shots / "team-page.png"), full_page=True)
+            if chips["verifyButton"]:
+                tid = pg.locator("[data-verify]").first.get_attribute("data-verify")
+                pg.locator("[data-verify]").first.click()
+                got = sw_wait_task(SV, tid, lambda x: sw_ver(x).get("status") in ("verifying", "passed", "failed", "unknown", "fixing"), timeout=10)
+                rec("graph_ui_verify_button_routes_to_verifier", bool(got) and sw_ver(got).get("policy") == "user", evidence={"tid": tid, "ver": sw_ver(got or {}).get("status")})
+            else:
+                rec("graph_ui_verify_button_routes_to_verifier", False, evidence="no verify button rendered")
+            # member form: the verifier checkbox locks the mode to read-only
+            pg.goto(f"{BASE}/dispatch-board/ui/teams#/team/team-sv/member/new")
+            pg.wait_for_selector("#m-verifier", timeout=10000)
+            pg.check("#m-verifier")
+            locked = pg.evaluate("() => [...document.querySelectorAll('#m-mode button')].map(b => (b.classList.contains('on') ? '*' : '') + (b.disabled ? '-' : '') + b.dataset.v)")
+            rec("graph_ui_member_form_verifier_forces_readonly", locked == ["*readonly", "-write", "-auto"], evidence=locked)
+            pg.goto(f"{BASE}/dispatch-board/ui/teams#/team/team-sv/edit")
+            pg.wait_for_selector("#f-vp", timeout=10000)
+            rec("graph_ui_team_form_has_verify_policy", pg.locator("#f-vp button").count() == 3 and pg.locator("#f-vrounds option").count() == 3, evidence=pg.locator("#f-vp button.on").inner_text())
+            rec("graph_ui_no_page_errors", not errs, evidence=errs[:3])
+            browser.close()
+    sw_guard("ui", ui_flow)
     return S
 
 
