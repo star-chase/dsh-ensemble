@@ -188,6 +188,8 @@ cat >"$OVERLAY" <<YAML
             name: Dispatch Front (mock cheap)
           - id: dispatch-worker-strong
             name: Dispatch Worker (mock strong)
+          - id: dispatch-verifier-alt
+            name: Dispatch Verifier (mock, a different model)
 - id: agent-default-model
   config:
     provider: dispatch-mock

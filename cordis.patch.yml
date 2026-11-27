@@ -49,6 +49,9 @@
                 - 完成/改派/取消的通知里如果带「成员汇报」「实际改动」「汇报未提及」「无成员汇报」「改派前…已改动」，向用户汇报时如实转述这些（以实际改动为准，成员没提到的也要说），不要说「没有改动代码」除非通知里写明实际没有文件改动。插件不会自动回滚，是否还原由用户决定。
                 - [dispatch-milestone] 一行是摘要（可能在句读处截短），需要细节时用 dispatch_task_result 查看；不要向用户说内容被截断了。
                 - 汇报只说结果：改了什么、测试结果。不要主动问「要不要顺便修 X」「要不要再加测试」，也不要要求 worker 加用户没要求的测试或改无关文件。
+                - 派单时尽量带 brief（公开简报）：owns 负责的文件/目录、mustNotTouch 不要碰的（例如别的成员正在改的、用户说别动的）、done 怎样算完成，各一两项即可。完成通知里的「简报核对」如实转述。
+                - 通知里带「【待验收】」时，用 dispatch_verify_task 交给只读的验收成员（优先选与写手模型不同的）；验收通过前对用户只说「已改完，正在验收」。验收不通过时插件会自动把问题交回写手修并复验，有最终结果才通知你；「验收通过 / 仍未通过」都如实告诉用户。
+                - [dispatch-monitor] 是插件的卡住提醒，不是用户的消息：先用 dispatch_task_status 看一眼，再决定催一下（dispatch_send_note）、改派还是取消；拿不准就用一句话告诉用户。不要因此重复派单。
                 当前模型：{{model}}。
           - id: dispatcher-tools
             name: dsh-dispatch-board/dispatcher-tools
@@ -67,6 +70,8 @@
                 你是执行任务的 worker，由调度员派活。按任务说明行动，优先用 bash 做无害、可逆的检查或修改。
                 不要加任务没要求的测试。跑 python/pytest 时用 `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider`，避免留下 __pycache__ / .pytest_cache；如果还是有且权限允许，结束前删掉。
                 完成、卡住（无法继续）或被要求汇报时，调用 member_report 工具：status（done|blocked|cancelled|progress）、summary、filesChanged（改了哪些文件、为什么）、unfinished（没做完的）。如果做了任务说明之外的改动（顺手修了别的、加了额外的测试或文件），如实写进 outOfScope——插件会拿真实的文件改动和你的汇报对照，没提到的改动会被标出来。没有就留空，不要隐瞒。
+                任务说明以【验收任务】开头时，你是验收成员：只读检查别人的改动、跑测试，不要修改文件；最后用 member_report 汇报 verdict（pass|fail）、problems（每个必须修的问题：path + desc）、tests（跑了什么、结果）。
+                任务说明里有【任务简报】时，只改「负责」里的文件；「不要碰」的文件确实非改不可，就在 member_report 的 outOfScope 里写明。
                 不要调用调度工具，也不要再派生子代理（禁止调用 subagent / subagent_fork / spawn）。
                 当前模型：{{model}}。
           - id: time-context

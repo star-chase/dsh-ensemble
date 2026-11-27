@@ -183,6 +183,30 @@ function decide(body) {
   const isWorker = /worker/i.test(model) || names.includes('bash') && !names.some((n) => n.startsWith('dispatch_'))
 
   if (isWorker) {
+    const since = toolCallsSinceLastUser(messages)
+    // verifier member: [mock-verdict:fail,pass] -> verdict per round (last one repeats; 'none' = ends without a verdict)
+    const vt = user.match(/【验收任务·第\s*(\d+)/)
+    const vspec = user.match(/\[mock-verdict:([a-z,]+)\]/)
+    if (vt && vspec && names.includes('member_report')) {
+      if (since.has('member_report')) return textReply(model, '验收结束，结论已用 member_report 提交。')
+      const round = Number(vt[1]) || 1
+      const specs = vspec[1].split(',').filter(Boolean)
+      const v = specs[Math.min(round - 1, specs.length - 1)] || 'pass'
+      if (v === 'none') return textReply(model, '看了一下改动，应该没什么问题。')
+      return toolReply(model, 'member_report', {
+        status: 'done',
+        summary: v === 'pass' ? `第 ${round} 轮复查：改动符合目标，测试全部通过。` : `第 ${round} 轮复查：x 的取值仍不对，测试 1 个失败。`,
+        verdict: v,
+        problems: v === 'fail' ? [{ path: 'a.py', desc: `第 ${round} 轮：x 应为 42，实际不是` }] : [],
+        tests: v === 'pass' ? 'python -m pytest -q：3 passed' : 'python -m pytest -q：1 failed, 2 passed',
+      }, 'call_member_report_verdict')
+    }
+    // writer edit: [mock-write:path] -> one shell append inside the member's cwd (only for non-verify tasks)
+    const wr = !vt && user.match(/\[mock-write:([\w./-]+)\]/)
+    if (wr) {
+      if (!since.has('bash')) return toolReply(model, 'bash', { command: `printf 'mock-edit\\n' >> ${wr[1]}`, description: 'Mock edit of one file' }, 'call_bash_write')
+      return textReply(model, `已改完 ${wr[1]}。`)
+    }
     const risky = /dsh-risk|审批|高风险/.test(user)
     const alreadyRisk = hasToolResult(messages) && /dsh-risk-hold-worker/.test(JSON.stringify(messages))
     if (risky && alreadyRisk) {
@@ -207,6 +231,9 @@ function decide(body) {
   }
   if (user.includes('[dispatch-approval]') || user.includes('[dispatch-board]')) {
     return textReply(model, '已收到看板通知。')
+  }
+  if (user.includes('[dispatch-monitor]')) {
+    return textReply(model, '已收到监控提醒，先看一下任务状态。')
   }
   // After a tool result for the *current* intent, just acknowledge. Do not
   // block a later 插话/改派/取消 just because create_task already ran.
@@ -325,6 +352,7 @@ const server = createServer(async (req, res) => {
       data: [
         { id: 'dispatch-front-cheap', object: 'model', owned_by: 'dispatch-mock' },
         { id: 'dispatch-worker-strong', object: 'model', owned_by: 'dispatch-mock' },
+        { id: 'dispatch-verifier-alt', object: 'model', owned_by: 'dispatch-mock' },
       ],
     })
     return
@@ -337,6 +365,9 @@ const server = createServer(async (req, res) => {
       if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(','))
       const userText = lastUserText(msgs)
       if (/\[mock-slow\]/.test(userText)) await new Promise((r) => setTimeout(r, 3500))
+      // [mock-hang:N] in a worker's task: every model call of that turn hangs N seconds (max 120) -> a stuck member for the monitor
+      const hang = userText.match(/\[mock-hang:(\d+)\]/)
+      if (hang) await new Promise((r) => setTimeout(r, Math.min(120, Number(hang[1])) * 1000))
       const streamMidMs = /\[mock-stream\]/.test(userText) ? 2500 : 0
       // [mock-malformed-once:ID] / [mock-malformed-twice:ID] anywhere in the user messages: the first N fresh turns (last message is a
       // user message, not a tool result) fail like DeepSeek's MALFORMED_RESPONSE (400, so the SDK does not retry on its own).
