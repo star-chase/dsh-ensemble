@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+/**
+ * Unit checks for the swarm-inspired pieces (pure modules, no DSH, no model):
+ * lib/brief.js, lib/verify.js, lib/monitor.js, lib/graph.js and the verdict part of lib/report.js.
+ * Prints one JSON line per check: {"name": ..., "ok": ..., "evidence": ...}; exit code 1 if any failed.
+ * Usage: node scripts/test-swarm-units.mjs [--json]
+ */
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const lib = (m) => import(join(here, '..', 'lib', m))
+const brief = await lib('brief.js')
+const verify = await lib('verify.js')
+const monitor = await lib('monitor.js')
+const graph = await lib('graph.js')
+const report = await lib('report.js')
+
+const results = []
+const rec = (name, ok, evidence) => { results.push({ name, ok: !!ok, evidence }) }
+const safe = (name, fn) => { try { fn() } catch (error) { rec(name, false, { threw: String(error && error.stack || error).slice(0, 300) }) } }
+
+// ---------------- brief ----------------
+safe('brief_unit_normalize_paths_and_prose', () => {
+  const n = brief.normalizeBrief({ owns: ['/p/shopkit/pricing.py', 'tests/', 'shopkit/pricing.py'], mustNotTouch: 'README.md、不要动公共 API', done: '  pytest 全过  ' }, { cwd: '/p' })
+  rec('brief_unit_normalize_paths_and_prose', n.ok && JSON.stringify(n.brief.owns) === '["shopkit/pricing.py","tests/"]' && JSON.stringify(n.brief.mustNotTouch) === '["README.md","不要动公共 API"]' && n.brief.done === 'pytest 全过', n)
+})
+safe('brief_unit_empty_and_invalid', () => {
+  const a = brief.normalizeBrief(undefined)
+  const b = brief.normalizeBrief({ owns: [], done: '' })
+  const c = brief.normalizeBrief('just text')
+  rec('brief_unit_empty_and_invalid', a.ok && a.brief === null && b.ok && b.brief === null && c.ok === false, { a, b, c })
+})
+safe('brief_unit_caps_and_conflict', () => {
+  const many = Array.from({ length: 30 }, (_, i) => `f${i}.py`)
+  const n = brief.normalizeBrief({ owns: [...many, 'x.py'], mustNotTouch: ['x.py'] })
+  rec('brief_unit_caps_and_conflict', n.ok && n.brief.owns.length === 20 && !n.brief.owns.includes('x.py') && n.warnings.some((w) => w.includes('20')), { owns: n.brief.owns.length, warnings: n.warnings })
+})
+safe('brief_unit_path_entry_detection', () => {
+  const yes = ['a.py', 'src/', '**/*.md', 'docs/guide', 'Makefile.am']
+  const no = ['不要动公共 API', 'tests', 'the public api', '']
+  rec('brief_unit_path_entry_detection', yes.every(brief.isPathEntry) && !no.some(brief.isPathEntry), { yes: yes.map(brief.isPathEntry), no: no.map(brief.isPathEntry) })
+})
+safe('brief_unit_entry_covers', () => {
+  const cases = [['src/', 'src/a/b.py', true], ['src', 'src/a.py', true], ['src', 'srcx/a.py', false], ['**/*.md', 'README.md', true], ['**/*.md', 'docs/x.md', true], ['docs/*.md', 'docs/sub/x.md', false], ['a.py', 'a.py', true], ['a.py', 'b/a.py', false]]
+  const got = cases.map(([e, p]) => brief.entryCovers(e, p))
+  rec('brief_unit_entry_covers', got.every((g, i) => g === cases[i][2]), { got })
+})
+safe('brief_unit_check_flags_forbidden_and_outside_owns', () => {
+  const b = brief.normalizeBrief({ owns: ['shopkit/pricing.py', 'tests/'], mustNotTouch: ['README.md', 'setup.cfg'] }).brief
+  const rep = { filesChanged: [{ path: 'shopkit/pricing.py' }, { path: 'setup.py' }], outOfScope: [{ path: 'setup.cfg', why: '必须' }] }
+  const c = brief.checkBrief(b, ['shopkit/pricing.py', 'tests/test_p.py', 'README.md', 'setup.cfg', 'setup.py'], rep)
+  const f = Object.fromEntries(c.forbidden.map((x) => [x.path, x.disclosed]))
+  const o = Object.fromEntries(c.outsideOwns.map((x) => [x.path, x.disclosed]))
+  rec('brief_unit_check_flags_forbidden_and_outside_owns', c.checked && c.flagged && f['README.md'] === null && f['setup.cfg'] === 'outOfScope' && o['setup.py'] === 'filesChanged' && !('tests/test_p.py' in o) && c.undisclosed === 2, c)
+})
+safe('brief_unit_check_prose_only_is_not_checked', () => {
+  const b = brief.normalizeBrief({ owns: ['计算逻辑'], mustNotTouch: ['公共 API'], done: '测试过' }).brief
+  const c = brief.checkBrief(b, ['a.py'], null)
+  rec('brief_unit_check_prose_only_is_not_checked', !c.checked && !c.flagged && brief.briefCheckLine(c) === '', c)
+})
+safe('brief_unit_lines_and_prompt_block', () => {
+  const b = brief.normalizeBrief({ owns: ['a.py'], mustNotTouch: ['README.md'], done: '把 x 改成 42，并且所有测试通过。然后再写很长很长的一段说明' + '很长'.repeat(60) }).brief
+  const line = brief.briefLine(b)
+  const blk = brief.briefPromptBlock(b, { peers: [{ role: 'docs', line: '负责 README.md' }] })
+  const chk = brief.briefCheckLine(brief.checkBrief(b, ['README.md'], null))
+  rec('brief_unit_lines_and_prompt_block', line.length <= 120 && !line.includes('…') && blk.includes('【任务简报') && blk.includes('不要碰：README.md') && blk.includes('outOfScope') && blk.includes('docs：负责 README.md') && chk.includes('README.md（未申报）'), { line, chk, blk: blk.slice(0, 200) })
+})
+safe('brief_unit_owns_overlap', () => {
+  const a = brief.ownsOverlap(['shopkit/', 'a.py'], ['shopkit/pricing.py'])
+  const b = brief.ownsOverlap(['**/*.md'], ['docs/x.md'])
+  const c = brief.ownsOverlap(['a.py'], ['b.py'])
+  rec('brief_unit_owns_overlap', JSON.stringify(a) === '["shopkit/"]' && JSON.stringify(b) === '["**/*.md"]' && c.length === 0, { a, b, c })
+})
+
+// ---------------- report (verdict) ----------------
+safe('verify_unit_report_verdict_fields', () => {
+  const r = report.normalizeReport({ status: 'done', summary: '复查', verdict: 'FAIL', problems: [{ path: '/p/a.py', desc: 'x 不对' }, { desc: '' }], tests: 'pytest：1 failed' }, { cwd: '/p' })
+  const bad = report.normalizeReport({ status: 'done', summary: 'x', verdict: 'maybe' })
+  const plain = report.normalizeReport({ status: 'done', summary: 'x' })
+  const line = report.reportLine(r.report)
+  rec('verify_unit_report_verdict_fields', r.ok && r.report.verdict === 'fail' && r.report.problems.length === 1 && r.report.problems[0].path === 'a.py' && r.report.tests && !bad.ok && plain.ok && !('verdict' in plain.report) && line.startsWith('验收[未通过]') && line.includes('问题 1 项') && report.reportLine(plain.report).startsWith('成员汇报[完成]'), { report: r.report, line, bad })
+})
+
+// ---------------- verify ----------------
+safe('verify_unit_policy_normalize', () => {
+  const a = verify.normalizeVerifyPolicy('auto')
+  const b = verify.normalizeVerifyPolicy({ policy: 'suggest', maxRounds: 9, role: ' checker ' })
+  const c = verify.normalizeVerifyPolicy({ policy: 'always' })
+  const d = verify.normalizeVerifyPolicy({ policy: 'auto', maxRounds: 0 })
+  rec('verify_unit_policy_normalize', a.policy === 'auto' && a.maxRounds === 2 && b.maxRounds === 3 && b.role === 'checker' && c === undefined && d.maxRounds === 2 && verify.normalizeVerifyPolicy(null) === undefined, { a, b, c, d })
+})
+safe('verify_unit_effective_policy_precedence', () => {
+  const withV = { members: [{ role: 'w', mode: 'write' }, { role: 'v', mode: 'readonly', kind: 'verifier' }] }
+  const noV = { members: [{ role: 'w', mode: 'write' }, { role: 'r', mode: 'readonly' }] }
+  const auto = { ...withV, verify: { policy: 'auto', role: 'v' } }
+  const off = { ...withV, verify: { policy: 'off' } }
+  const got = {
+    defaultWithVerifier: verify.effectivePolicy(withV).policy,
+    defaultWithout: verify.effectivePolicy(noV).policy,
+    taskVerifyWith: verify.effectivePolicy(noV, { role: 'r', teamId: 't' }),
+    taskSkipSuggest: verify.effectivePolicy(withV, { skip: true }).policy,
+    userAutoBeatsSkip: verify.effectivePolicy(auto, { skip: true }).policy,
+    userOff: verify.effectivePolicy(off).policy,
+    userOffButTaskVerifyWith: verify.effectivePolicy(off, { role: 'v' }).policy,
+  }
+  rec('verify_unit_effective_policy_precedence', got.defaultWithVerifier === 'suggest' && got.defaultWithout === 'off' && got.taskVerifyWith.policy === 'auto' && got.taskVerifyWith.role === 'r' && got.taskSkipSuggest === 'off' && got.userAutoBeatsSkip === 'auto' && got.userOff === 'off' && got.userOffButTaskVerifyWith === 'auto', got)
+})
+safe('verify_unit_can_verify_only_readonly', () => {
+  const got = [verify.canVerify({ mode: 'readonly' }), verify.canVerify({ mode: 'readonly', kind: 'verifier' }), verify.canVerify({ mode: 'write', kind: 'verifier' }), verify.canVerify({ mode: 'auto' }), verify.canVerify(null)]
+  rec('verify_unit_can_verify_only_readonly', JSON.stringify(got) === '[true,true,false,false,false]', got)
+})
+safe('verify_unit_candidates_order_and_exclusions', () => {
+  const teams = [
+    { id: 't1', project: '/p', members: [
+      { role: 'writer', mode: 'write', model: 'm-strong' },
+      { role: 'same', mode: 'readonly', kind: 'verifier', model: 'm-strong' },
+      { role: 'diff', mode: 'readonly', kind: 'verifier', model: 'm-alt' },
+      { role: 'reader', mode: 'readonly', model: 'm-alt' },
+      { role: 'wv', mode: 'write', kind: 'verifier', model: 'm-alt' },
+      { role: 'elsewhere', mode: 'readonly', kind: 'verifier', cwd: '/other', model: 'm-alt' },
+    ] },
+    { id: 't2', project: '/', members: [{ role: 'outer', mode: 'readonly', kind: 'verifier', model: 'm-alt' }] },
+    { id: 't3', project: '/p', enabled: false, members: [{ role: 'off', mode: 'readonly', kind: 'verifier' }] },
+  ]
+  const modelKeyOf = (_t, m) => `mock/${m.model || 'default'}`
+  const c = verify.verifierCandidates({ teams, writer: { teamId: 't1', role: 'writer', cwd: '/p/sub', modelKey: 'mock/m-strong' }, modelKeyOf })
+  const order = c.map((x) => `${x.teamId}/${x.role}`)
+  rec('verify_unit_candidates_order_and_exclusions', JSON.stringify(order) === '["t1/diff","t1/reader","t1/same","t2/outer"]' && c.find((x) => x.role === 'same').sameModel === true, { order })
+  const pick1 = verify.pickAutoVerifier(c, {})
+  const pick2 = verify.pickAutoVerifier(c, { role: 'same' })
+  const pick3 = verify.pickAutoVerifier(c.filter((x) => x.kind !== 'verifier'), {})
+  rec('verify_unit_auto_pick_prefers_different_model_verifier', pick1?.role === 'diff' && pick2?.role === 'same' && pick3 === null, { pick1, pick2, pick3 })
+})
+safe('verify_unit_cwd_covers', () => {
+  const got = [verify.cwdCovers('/p', '/p'), verify.cwdCovers('/p/', '/p/a'), verify.cwdCovers('/p', '/pa'), verify.cwdCovers(null, '/p'), verify.cwdCovers('/p/a', '/p')]
+  rec('verify_unit_cwd_covers', JSON.stringify(got) === '[true,true,false,false,false]', got)
+})
+safe('verify_unit_prompts', () => {
+  const W = { id: 'task-1', role: 'fixer', goal: '修 a.py 的取值', brief: { owns: ['a.py'], mustNotTouch: ['README.md'], done: 'x == 42' } }
+  const vp = verify.composeVerifyPrompt({ writer: W, round: 2, maxRounds: 2, writerReportLine: '成员汇报[完成]：改了 a.py', changedFiles: ['a.py'], previous: [{ problems: [{ path: 'a.py', desc: 'x 不对' }] }], focus: '边界值' })
+  const fp = verify.composeFixPrompt({ writer: W, round: 1, maxRounds: 2, verifierRole: 'checker', entry: { problems: [{ path: 'a.py', desc: 'x 应为 42' }], summary: '测试失败', tests: 'pytest：1 failed' } })
+  const okV = vp.startsWith('【验收任务·第 2/2 轮】') && vp.includes('verdict=pass') && vp.includes('不要修改任何文件') && vp.includes('简报·不要碰：README.md') && vp.includes('上一轮提出的问题') && vp.includes('边界值') && vp.includes('a.py')
+  const okF = fp.startsWith('【验收未通过·第 1 轮反馈】') && fp.includes('a.py：x 应为 42') && fp.includes('最多 2 轮') && !fp.includes('【验收任务')
+  // the prompts must not trip the mock's (and real members') approval / cwd-probe wording
+  const clean = !/审批|高风险|dsh-risk|工作目录|\bpwd\b/.test(vp + fp)
+  rec('verify_unit_prompts', okV && okF && clean, { okV, okF, clean })
+})
+safe('verify_unit_labels_and_verdict_line', () => {
+  const l1 = verify.verificationLabel({ status: 'fixing', round: 1, maxRounds: 2 })
+  const l2 = verify.verificationLabel({ status: 'passed', round: 2, maxRounds: 2 })
+  const l3 = verify.verificationLabel({ status: 'suggested' })
+  const vl = verify.verdictLine({ verdict: 'fail', summary: '测试失败。还有很多细节' + '细节'.repeat(80), problems: [{ path: 'a.py', desc: 'x 不对' }], verifierChanged: ['b.py'] })
+  rec('verify_unit_labels_and_verdict_line', l1 === '验收未通过·修复中（第 1/2 轮）' && l2 === '验收通过（第 2/2 轮）' && l3 === '待验收' && vl.startsWith('验收未通过：测试失败。') && vl.includes('a.py：x 不对') && vl.includes('验收成员改动了文件 b.py') && !vl.includes('…'), { l1, l2, l3, vl })
+})
+
+// ---------------- monitor ----------------
+const opts = { ...monitor.MONITOR_DEFAULTS, stallMs: 1000, quietMs: 1000 }
+const now = 100000
+const mk = (o) => ({ id: 't', status: 'running', workerSessionId: 's', dispatcherId: 'D', role: 'fixer', startedAt: new Date(now - 50000).toISOString(), ...o })
+const base = (over) => ({ now, tasks: [], activityOf: () => undefined, agentStatus: () => null, pendingSessions: new Set(), dispatcherOf: () => ({ sessionId: 'F', status: 'idle', lastAt: now - 5000 }), floor: 0, opts, ...over })
+safe('monitor_unit_stuck_member', () => {
+  const f = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 5000 }), agentStatus: () => 'running' }))
+  const g = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 500 }), agentStatus: () => 'running' }))
+  rec('monitor_unit_stuck_member', f.length === 1 && f[0].kind === 'stuck' && f[0].key.startsWith('stuck:t:') && g.length === 0, { f, g })
+})
+safe('monitor_unit_idle_running_and_gone', () => {
+  const f = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 5000 }), agentStatus: () => 'idle' }))
+  const g = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 5000 }), agentStatus: () => null }))
+  rec('monitor_unit_idle_running_and_gone', f[0]?.kind === 'idle-running' && !f[0].gone && g[0]?.kind === 'idle-running' && g[0].gone === true, { f, g })
+})
+safe('monitor_unit_pending_approval_is_not_a_stall', () => {
+  const f = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 50000 }), agentStatus: () => 'running', pendingSessions: new Set(['s']) }))
+  rec('monitor_unit_pending_approval_is_not_a_stall', f.length === 0, f)
+})
+safe('monitor_unit_all_quiet', () => {
+  const tasks = [mk({ id: 'q1', status: 'queued', workerSessionId: null }), mk({ id: 'v1', status: 'succeeded', verification: { status: 'suggested' } }), mk({ id: 'ok', status: 'succeeded', verification: { status: 'passed' } })]
+  const f = monitor.evaluateStalls(base({ tasks }))
+  const busyD = monitor.evaluateStalls(base({ tasks, dispatcherOf: () => ({ sessionId: 'F', status: 'running', lastAt: now - 5000 }) }))
+  const recentD = monitor.evaluateStalls(base({ tasks, dispatcherOf: () => ({ sessionId: 'F', status: 'idle', lastAt: now - 100 }) }))
+  const memberBusy = monitor.evaluateStalls(base({ tasks: [...tasks, mk({ id: 'run', workerSessionId: 'w2' })], activityOf: (sid) => (sid === 'w2' ? { at: now - 100 } : undefined), agentStatus: (sid) => (sid === 'w2' ? 'running' : null) }))
+  rec('monitor_unit_all_quiet', f.length === 1 && f[0].kind === 'all-quiet' && JSON.stringify(f[0].taskIds.sort()) === '["q1","v1"]' && busyD.length === 0 && recentD.length === 0 && memberBusy.length === 0, { f, busyD, recentD, memberBusy })
+})
+safe('monitor_unit_floor_and_episode_key', () => {
+  const f1 = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 5000 }), agentStatus: () => 'running', floor: now - 200 }))
+  const a = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 5000 }), agentStatus: () => 'running' }))
+  const b = monitor.evaluateStalls(base({ tasks: [mk({})], activityOf: () => ({ at: now - 3000 }), agentStatus: () => 'running' }))
+  rec('monitor_unit_floor_and_episode_key', f1.length === 0 && a[0].key !== b[0].key, { a: a[0]?.key, b: b[0]?.key })
+})
+safe('monitor_unit_notice_text', () => {
+  const t = monitor.monitorNotice([{ kind: 'stuck', taskId: 'task-1', role: 'fixer', sinceMs: 300000 }, { kind: 'all-quiet', dispatcherId: 'D', sinceMs: 200000, items: Array.from({ length: 6 }, (_, i) => ({ taskId: `task-${i}`, role: 'r', why: 'queued' })) }])
+  rec('monitor_unit_notice_text', t.startsWith('[dispatch-monitor] 看板监控：') && t.includes('5 分钟') && t.includes('等 6 项') && t.includes('不要因此重复派单') && t.length < 600 && !t.includes('…'), { t })
+})
+safe('monitor_unit_options', () => {
+  const o = monitor.monitorOptions({ monitor: false, monitorStallMs: 5000, monitorQuietMs: 'x' })
+  rec('monitor_unit_options', o.enabled === false && o.stallMs === 5000 && o.quietMs === monitor.MONITOR_DEFAULTS.quietMs, o)
+})
+
+// ---------------- graph ----------------
+safe('graph_unit_log_ring_persist_reload', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'swarm-graph-'))
+  try {
+    const file = join(dir, 'interactions.json')
+    const seen = []
+    const log = graph.createInteractionLog({ file, max: 5, onRecord: (r) => seen.push(r.seq) })
+    for (let i = 0; i < 7; i += 1) log.record({ from: 'dispatcher', to: `m:t/r${i % 2}`, kind: 'dispatch', dispatcherId: i % 2 ? 'D1' : 'D2', taskId: `task-${i}` })
+    const bad = log.record({ from: '', to: 'x' })
+    log.flush()
+    const again = graph.createInteractionLog({ file })
+    const rows = again.list({})
+    const d1 = again.list({ dispatcherId: 'D1' })
+    const lim = again.list({ limit: 2 })
+    const since = again.list({ since: 6 })
+    const next = again.record({ from: 'user', to: 'dispatcher', kind: 'message', label: 'x'.repeat(200) })
+    const persisted = JSON.parse(readFileSync(file, 'utf8')).rows.length
+    rec('graph_unit_log_ring_persist_reload', bad === null && seen.length === 7 && rows.length === 5 && rows[0].seq === 3 && d1.every((r) => r.dispatcherId === 'D1') && lim.length === 2 && since.length === 1 && next.seq === 8 && next.label.length === 80 && persisted === 5, { rows: rows.map((r) => r.seq), d1: d1.length, since: since.length, next: next.seq })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+safe('graph_unit_build_weights_and_nodes', () => {
+  const rows = [
+    { seq: 1, from: 'user', to: 'dispatcher', kind: 'message' },
+    { seq: 2, from: 'dispatcher', to: 'm:t/fixer', kind: 'dispatch' },
+    { seq: 3, from: 'm:t/fixer', to: 'm:t/checker', kind: 'verify' },
+    { seq: 4, from: 'm:t/checker', to: 'm:t/fixer', kind: 'problems' },
+    { seq: 5, from: 'm:t/fixer', to: 'm:t/checker', kind: 'resubmit' },
+    { seq: 6, from: 'm:t/checker', to: 'dispatcher', kind: 'verdict' },
+    { seq: 7, from: 'monitor', to: 'dispatcher', kind: 'nudge' },
+    { seq: 8, from: 'dispatcher', to: 'm:t/fixer', kind: 'note' },
+  ]
+  const g = graph.buildGraph(rows, { memberInfo: (teamId, role) => (role === 'checker' ? { verifier: true } : {}) })
+  const e = Object.fromEntries(g.edges.map((x) => [x.id, x]))
+  const n = Object.fromEntries(g.nodes.map((x) => [x.id, x]))
+  rec('graph_unit_build_weights_and_nodes', g.nodes.length === 5 && e['dispatcher\u2192m:t/fixer'].weight === 2 && e['dispatcher\u2192m:t/fixer'].kinds.note === 1 && e['m:t/fixer\u2192m:t/checker'].weight === 2 && e['m:t/fixer\u2192m:t/checker'].lastSeq === 5 && n['m:t/checker'].kind === 'verifier' && n['monitor'].kind === 'monitor' && n['m:t/fixer'].label === 'fixer' && n.dispatcher.weight === 5, { nodes: g.nodes.map((x) => [x.id, x.kind, x.weight]), edges: g.edges.map((x) => [x.id, x.weight]) })
+})
+safe('graph_unit_unknown_kind_and_node', () => {
+  const r = graph.normalizeRow({ from: 'x', to: 'm:-/-', kind: 'weird' })
+  const n = graph.nodeOf('m:-/-')
+  rec('graph_unit_unknown_kind_and_node', r.kind === 'other' && n.role === 'worker' && n.teamId === null, { r, n })
+})
+
+const failed = results.filter((r) => !r.ok)
+if (process.argv.includes('--json')) console.log(JSON.stringify(results))
+else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)
+if (!process.argv.includes('--json')) console.log(`\n${results.length - failed.length}/${results.length} passed`)
+process.exit(failed.length ? 1 : 0)
