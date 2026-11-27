@@ -411,7 +411,9 @@ def run_swarm():
         rec("monitor_flag_on_task", (sw_task(MO, H).get("monitor") or {}).get("kind") == "stuck", evidence=sw_task(MO, H).get("monitor"))
         st, tk2 = http("POST", TICK, {"enabled": True, "stallMs": 1500, "quietMs": 600000, "cooldownMs": 0, "floor": 0})
         time.sleep(0.8)
-        rec("monitor_dedupes_same_episode", not tk2.get("sent") and len(sw_notes(MO, "[dispatch-monitor]", H)) == 1, evidence={"sent": tk2.get("sent"), "n": len(sw_notes(MO, "[dispatch-monitor]", H))})
+        # the tick is global: in the full regression, tasks left running by older sections (other dispatchers) may be reported; only MO / H matter here
+        mine2 = [x for x in tk2.get("sent") or [] if x.get("dispatcherId") == MO or H in (x.get("text") or "")]
+        rec("monitor_dedupes_same_episode", not mine2 and len(sw_notes(MO, "[dispatch-monitor]", H)) == 1, evidence={"mine": mine2, "others": len(tk2.get("sent") or []) - len(mine2), "n": len(sw_notes(MO, "[dispatch-monitor]", H))})
         st, mv = http("GET", f"{SW_API}/monitor?actor={MO}")
         st, mv_other = http("GET", f"{SW_API}/monitor?actor={SV}")
         rec("monitor_alerts_visible_and_scoped", any(a.get("taskId") == H for a in mv.get("alerts") or []) and not any(a.get("taskId") == H for a in mv_other.get("alerts") or []), evidence={"mine": len(mv.get("alerts") or []), "other": len(mv_other.get("alerts") or [])})
