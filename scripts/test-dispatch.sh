@@ -175,6 +175,7 @@ cat >"$OVERLAY" <<YAML
     holdTimeoutMs: 20000
     noticeDelayMs: 700
     testRoutes: true   # regression only: /api/test/* is OFF by default
+    monitor: false     # regression: the stall monitor runs only via /api/test/monitor-tick (deterministic); default is on
 - id: llm-pi-ai
   config:
     providers:
