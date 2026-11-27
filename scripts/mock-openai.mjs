@@ -79,6 +79,7 @@ function isNoiseUser(text) {
   const t = String(text || '').trim()
   return (
     t.startsWith('Current runtime context') ||
+    t.startsWith('Time sampled while preparing') || // DSH's per-turn clock note (not the user's words)
     t.startsWith('Generate the session title') ||
     t.startsWith('You are repeating the exact same tool call') ||
     /Create a concise title for an AI/.test(t)
@@ -362,7 +363,7 @@ const server = createServer(async (req, res) => {
       const body = await readJson(req)
       const msgs = Array.isArray(body.messages) ? body.messages : []
       log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
-      if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(','))
+      if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(',') + ' users=' + JSON.stringify(msgs.filter((m) => m.role === 'user').map((m) => textOf(m).slice(0, 70))))
       const userText = lastUserText(msgs)
       if (/\[mock-slow\]/.test(userText)) await new Promise((r) => setTimeout(r, 3500))
       // [mock-hang:N] in a worker's task: every model call of that turn hangs N seconds (max 120) -> a stuck member for the monitor

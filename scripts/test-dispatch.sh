@@ -338,6 +338,15 @@ rec("create_front", front_ok, evidence={"status": st, "preset": (front.get("crea
 model_path = {"attempted": False, "ok": False, "reason": None}
 direct_ok = False
 
+SWARM_FILE = SKETCH_DIR + "/scripts/test-swarm.py"
+if _os.environ.get("SWARM_ONLY") == "1":
+    # fast loop for the swarm-inspired features only: SWARM_ONLY=1 scripts/test-dispatch.sh
+    exec(open(SWARM_FILE, encoding="utf-8").read())
+    _failed = [r["name"] for r in results if not r["ok"]]
+    pathlib.Path(RESULTS).write_text(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "swarm_only": True, "results": results, "passed": len(results) - len(_failed), "failed": len(_failed), "required_failed": _failed}, ensure_ascii=False, indent=2))
+    print(f"\nSWARM_ONLY: passed={len(results) - len(_failed)} failed={len(_failed)} {_failed}")
+    sys.exit(1 if _failed else 0)
+
 def tasks():
     q = f"?actor={ACTOR}" if ACTOR else ""
     st, data = http("GET", f"{BASE}/dispatch-board/api/tasks{q}")
@@ -2423,7 +2432,9 @@ _long_sum = "抽取已经完成。" + ("后面这句非常长会被裁掉而且�
 _rl = json.loads(_sp.run(["node", "-e", _rl_js, SKETCH_DIR, json.dumps({"status":"done","summary":_long_sum,"filesChanged":[{"path":"a.py"},{"path":"b.py"},{"path":"c.py"},{"path":"d.py"},{"path":"e.py"}],"unfinished":"还要把文档补完。" + ("这后半句也不应出现在未完成摘要里" * 8)}, ensure_ascii=False)], capture_output=True, text=True).stdout or "\"\"")
 rec("report_line_clips_summary_and_unfinished_at_sentence_without_ellipsis", isinstance(_rl, str) and "抽取已经完成。" in _rl and "会被裁掉" not in _rl and "还要把文档补完。" in _rl and "后半句也不应出现" not in _rl and "…" not in _rl and "e.py" not in _rl and "自报改动 5 个文件" in _rl, evidence={"line": _rl})
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_", "clip_", "report_line_", "stream_")
+exec(open(SWARM_FILE, encoding="utf-8").read())  # brief_ / verify_ / monitor_ / graph_ / swarm_ checks
+
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_", "clip_", "report_line_", "stream_", "brief_", "verify_", "monitor_", "graph_", "swarm_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

@@ -1,0 +1,473 @@
+# Swarm-inspired features: e2e checks against the live DSH + mock model.
+# exec()'d from scripts/test-dispatch.sh inside its Python harness (shares rec / http / dispatch / wait_until / BASE / WORKDIR / TOKEN).
+# Prefixes: brief_ / verify_ / monitor_ / graph_ / swarm_. Mock markers: [mock-write:path] [mock-verdict:fail,pass|none] [mock-hang:N] [mock-slow].
+import json as _j, os as _o, pathlib as _pl, subprocess as _sub, time as _t, traceback as _tb
+
+SW_API = f"{BASE}/dispatch-board/api"
+SW_W = {"preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 3, "lifecycle": "ephemeral"}
+SW_V = {**SW_W, "mode": "readonly", "kind": "verifier", "model": "dispatch-verifier-alt"}
+
+
+def sw_tool(sid, name, args, timeout=40):
+    st, d = http("POST", f"{SW_API}/test/tool", {"sessionId": sid, "name": name, "arguments": args}, timeout=timeout)
+    blob = _j.dumps(d, ensure_ascii=False)
+    parsed = None
+    try:
+        # the tool output is JSON text inside the result
+        txt = d.get("result", {}).get("output") if isinstance(d.get("result"), dict) else None
+        if txt is None:
+            txt = d.get("output") or d.get("text")
+        if isinstance(txt, list):
+            txt = "".join((x.get("text") or "") for x in txt if isinstance(x, dict))
+        parsed = _j.loads(txt) if isinstance(txt, str) and txt.strip().startswith("{") else None
+    except Exception:
+        parsed = None
+    return st, d, blob, parsed
+
+
+def sw_notices():
+    return http("GET", f"{SW_API}/test/notices")[1].get("notices") or []
+
+
+def sw_notes(sid, *needles):
+    return [n for n in sw_notices() if n.get("sessionId") == sid and all(str(x) in (n.get("text") or "") for x in needles)]
+
+
+def sw_tasks(actor):
+    return http("GET", f"{SW_API}/tasks?actor={actor}")[1].get("items") or []
+
+
+def sw_task(actor, tid):
+    st, d = http("GET", f"{SW_API}/tasks/{tid}?actor={actor}")
+    t = d.get("task") if isinstance(d, dict) else None
+    if t:
+        return t
+    return next((x for x in sw_tasks(actor) if x.get("id") == tid), {})
+
+
+def sw_wait_task(actor, tid, pred, timeout=40, interval=0.3):
+    return wait_until("swarm task", lambda: (lambda t: t if t and pred(t) else None)(sw_task(actor, tid)), timeout=timeout, interval=interval)
+
+
+def sw_view(sid):
+    return dispatch("session_view", sessionId=sid, since=0)[1].get("events") or []
+
+
+def sw_idle(sid):
+    evs = sw_view(sid)
+    return sum(1 for e in evs if e.get("type") == "turn/start") == sum(1 for e in evs if e.get("type") == "turn/end")
+
+
+def sw_front(name):
+    st, fr = dispatch("create_front", cwd=str(WORKDIR / name))
+    return (fr.get("created") or {}).get("sessionId")
+
+
+def sw_proj(name, files):
+    p = WORKDIR / name
+    p.mkdir(parents=True, exist_ok=True)
+    for fn, body in files.items():
+        (p / fn).parent.mkdir(parents=True, exist_ok=True)
+        (p / fn).write_text(body)
+    return p
+
+
+def sw_ver(t):
+    return (t or {}).get("verification") or {}
+
+
+SW_ONLY_SECTIONS = [x for x in _o.environ.get("SWARM_SECTIONS", "").split(",") if x]
+
+
+def sw_guard(name, fn):
+    if SW_ONLY_SECTIONS and name not in SW_ONLY_SECTIONS:
+        return
+    try:
+        fn()
+    except Exception as e:  # one broken section must not hide the rest
+        rec(f"swarm_section_{name}_raised", False, evidence=_tb.format_exc()[-600:])
+
+
+def run_swarm():
+    S = {}
+
+    # ---------------- units (pure modules) ----------------
+    def units():
+        r = _sub.run(["node", f"{SKETCH_DIR}/scripts/test-swarm-units.mjs", "--json"], capture_output=True, text=True, timeout=60)
+        rows = _j.loads(r.stdout or "[]")
+        for row in rows:
+            rec(row["name"], row["ok"], evidence=None if row["ok"] else row.get("evidence"))
+        rec("swarm_units_ran", r.returncode in (0, 1) and len(rows) >= 25, evidence={"rc": r.returncode, "n": len(rows)})
+    sw_guard("units", units)
+
+    # ---------------- setup: one dispatcher + a team with writers, verifiers and a plain reader ----------------
+    SV = sw_front("front-swarm")
+    S["SV"] = SV
+    proj = sw_proj("swarm-proj", {"a.py": "x = 1\n", "b.py": "y = 2\n", "README.md": "# swarm\n", "tests/test_a.py": "def test_x():\n    pass\n"})
+    S["proj"] = proj
+    members = [
+        {**SW_W, "role": "fixer", "description": "改代码", "mode": "write"},
+        {**SW_W, "role": "docs", "description": "写文档", "mode": "write", "writeGlobs": ["**/*.md"], "lifecycle": "resident"},
+        {**SW_V, "role": "checker", "description": "复查改动、跑测试（另一个模型）"},
+        {**SW_V, "role": "checker2", "description": "复查改动（与写手同模型）", "model": "dispatch-worker-strong"},
+        {**SW_W, "role": "reader", "description": "只读调研", "mode": "readonly"},
+    ]
+    st, ct = dispatch("team_create", id="team-sv", name="Swarm", project=str(proj), members=members, managedBy=SV)
+    tm = {m["role"]: m for m in ((ct.get("team") or {}).get("members") or [])}
+    rec("verify_team_member_kind_normalized", ct.get("ok") and tm.get("checker", {}).get("kind") == "verifier" and tm.get("checker", {}).get("mode") == "readonly" and "kind" not in tm.get("reader", {}) and "kind" not in tm.get("fixer", {}),
+        evidence={r: {"mode": m.get("mode"), "kind": m.get("kind")} for r, m in tm.items()} if tm else ct)
+    wait_until("sv idle", lambda: sw_idle(SV), timeout=10, interval=0.3)
+
+    def roster():
+        st, tl = dispatch("team_list", actor=SV)
+        row = next((x for x in (tl.get("items") or []) if x.get("id") == "team-sv"), {})
+        blob = _j.dumps(row, ensure_ascii=False)
+        rec("verify_roster_shows_verifier_kind_model_and_policy", '"kind": "verifier"' in blob and "dispatch-verifier-alt" in blob and '"suggest"' in blob, evidence=blob[:400])
+    sw_guard("roster", roster)
+
+    # ---------------- 1) brief ----------------
+    def brief_flow():
+        brief = {"owns": ["a.py", "tests/"], "mustNotTouch": ["README.md"], "done": "x == 42 且测试通过"}
+        st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sv", "role": "fixer", "goal": "改 a.py 的取值", "prompt": "[mock-slow] 改 a.py 的取值 [mock-write:README.md]", "brief": brief})
+        tid = (out or {}).get("task", {}).get("id") if out else None
+        if not tid:
+            m = re.search(r"task-[0-9a-f-]{8,}", blob)
+            tid = m.group(0) if m else None
+        S["B1"] = tid
+        t = sw_task(SV, tid) if tid else {}
+        rec("brief_stored_on_task_via_dispatcher_tool", bool(tid) and (t.get("brief") or {}).get("owns") == ["a.py", "tests/"] and (t.get("brief") or {}).get("mustNotTouch") == ["README.md"] and (t.get("brief") or {}).get("done") == "x == 42 且测试通过", evidence={"tid": tid, "brief": t.get("brief"), "blob": blob[:200] if not tid else None})
+        wsid = t.get("workerSessionId")
+        first = wait_until("b1 prompt", lambda: next((e for e in sw_view(wsid) if e.get("type") == "user/message"), None) if wsid else None, timeout=10)
+        ftxt = (first or {}).get("text") or ""
+        rec("brief_shown_to_member_in_prompt", "【任务简报" in ftxt and "不要碰：README.md" in ftxt and "负责：a.py" in ftxt and "outOfScope" in ftxt, evidence=ftxt[:300])
+        # while B1 runs: a second task whose owns overlap -> warning; its member sees B1's brief as a peer
+        st, c2 = dispatch("create", actor=SV, team="team-sv", role="docs", goal="补 a.py 的文档", prompt="[mock-slow] echo docs", sourceSessionId=SV, brief={"owns": ["a.py"], "done": "文档写好"})
+        b2 = (c2.get("task") or {})
+        S["B2"] = b2.get("id")
+        rec("brief_overlap_warns_not_blocks", c2.get("ok") and any(tid in w and "a.py" in w for w in (c2.get("briefWarnings") or [])), evidence={"ok": c2.get("ok"), "warnings": c2.get("briefWarnings"), "err": c2.get("error")})
+        p2 = wait_until("b2 prompt", lambda: next((e for e in sw_view(b2.get("workerSessionId")) if e.get("type") == "user/message"), None) if b2.get("workerSessionId") else None, timeout=10)
+        p2t = (p2 or {}).get("text") or ""
+        rec("brief_peer_briefs_shown_to_member", "fixer" in p2t and "README.md" in p2t and "其他成员" in p2t or ("fixer：" in p2t), evidence=p2t[:400])
+        st, snap = dispatch("snapshot_text", actor=SV)
+        stext = snap.get("text") or snap.get("snapshot") or _j.dumps(snap, ensure_ascii=False)
+        rec("brief_in_dispatcher_snapshot", "简报：" in stext and "a.py" in stext, evidence=stext[:400])
+        # reassign B2 with a replaced brief: the chain keeps the old one
+        st, ra = dispatch("reassign", actor=SV, taskId=b2.get("id"), role="docs", note="换个范围", brief={"owns": ["README.md"], "done": "README 补全"})
+        rt = ra.get("task") or {}
+        chain = rt.get("reassignChain") or []
+        rec("brief_reassign_replaces_and_chain_keeps_old", ra.get("ok") and (rt.get("brief") or {}).get("owns") == ["README.md"] and bool(chain) and ((chain[-1].get("brief") or {}).get("owns") == ["a.py"]), evidence={"ok": ra.get("ok"), "brief": rt.get("brief"), "chainBrief": chain[-1].get("brief") if chain else None, "err": ra.get("error")})
+        st, bad = dispatch("create", actor=SV, team="team-sv", role="fixer", goal="坏简报", prompt="echo", sourceSessionId=SV, brief="随便改改")
+        rec("brief_bad_input_rejected", bad.get("ok") is not True and bad.get("code") == "bad-brief", evidence=bad)
+        done = sw_wait_task(SV, tid, lambda x: x.get("status") == "succeeded", timeout=40)
+        readme = (proj / "README.md").read_text()
+        rec("brief_never_blocks_writes", "mock-edit" in readme, evidence=readme[-60:])
+        rows = (done or {}).get("changes") or []
+        bc = next((r.get("briefCheck") for r in reversed(rows) if r.get("briefCheck")), None) or (done or {}).get("briefCheck")
+        forb = {x.get("path"): x.get("disclosed") for x in ((bc or {}).get("forbidden") or [])}
+        rec("brief_violation_detected_from_snapshot", "README.md" in forb and forb["README.md"] is None, evidence={"briefCheck": bc, "status": (done or {}).get("status")})
+        wake = wait_until("b1 wake", lambda: (sw_notes(SV, tid, "dispatch-milestone") or [None])[0], timeout=15)
+        wt = (wake or {}).get("text") or ""
+        rec("brief_violation_flagged_in_completion_notice", "简报核对" in wt and "README.md（未申报）" in wt, evidence=wt[:500])
+        rec("verify_suggest_line_in_completion_notice", "【待验收】" in wt and "dispatch_verify_task" in wt and "checker" in wt, evidence=wt[:500])
+        ver = sw_ver(sw_task(SV, tid))
+        cands = [c.get("role") for c in (ver.get("candidates") or [])]
+        rec("verify_suggested_state_with_ranked_candidates", ver.get("status") == "suggested" and cands[:1] == ["checker"] and "fixer" not in cands and "docs" not in cands, evidence={"status": ver.get("status"), "cands": cands})
+        st, res = dispatch("status", actor=SV, taskId=tid)
+        rblob = _j.dumps(res, ensure_ascii=False)
+        rec("brief_and_check_in_task_result", "mustNotTouch" in rblob and "forbidden" in rblob, evidence=rblob[:200])
+    sw_guard("brief", brief_flow)
+
+    def brief_disclosed():
+        st, c = dispatch("create", actor=SV, team="team-sv", role="fixer", goal="改 b.py 旁边的东西", prompt="[mock-slow] echo look", sourceSessionId=SV, brief={"owns": ["a.py"], "mustNotTouch": ["b.py"]})
+        t = c.get("task") or {}
+        S["B3"] = t.get("id")
+        (proj / "b.py").write_text("y = 3\n")
+        sw_tool(t.get("workerSessionId"), "member_report", {"status": "progress", "summary": "顺手改了 b.py", "outOfScope": [{"path": "b.py", "why": "接口必须同步"}]})
+        done = sw_wait_task(SV, t.get("id"), lambda x: x.get("status") == "succeeded", timeout=30)
+        rows = (done or {}).get("changes") or []
+        bc = next((r.get("briefCheck") for r in reversed(rows) if r.get("briefCheck")), None)
+        forb = {x.get("path"): x.get("disclosed") for x in ((bc or {}).get("forbidden") or [])}
+        wake = wait_until("b3 wake", lambda: (sw_notes(SV, t.get("id"), "dispatch-milestone") or [None])[0], timeout=15)
+        wt = (wake or {}).get("text") or ""
+        rec("brief_disclosed_out_of_scope_marked", forb.get("b.py") == "outOfScope" and "b.py（" in wt and "b.py（未申报）" not in wt, evidence={"forb": forb, "wake": wt[:300]})
+    sw_guard("brief_disclosed", brief_disclosed)
+
+    # ---------------- 2) verifier ----------------
+    def writer(goal, team="team-sv", role="fixer", actor=None, extra=None):
+        st, c = dispatch("create", actor=actor or SV, team=team, role=role, goal=goal, prompt=goal, sourceSessionId=actor or SV, **(extra or {}))
+        return c
+
+    def verify_validations():
+        tid = S.get("B1")
+        res = {}
+        for role in ("fixer", "docs", "nobody"):  # (reader is readonly, so it IS a valid verifier)
+            st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": tid, "role": role})
+            res[role] = blob
+        rec("verify_rejects_write_member_as_verifier", "not-a-verifier" in res["fixer"] and "not-a-verifier" in res["docs"], evidence={k: v[:160] for k, v in res.items() if k in ("fixer", "docs")})
+        rec("verify_rejects_unknown_role", "unknown-role" in res["nobody"], evidence=res["nobody"][:200])
+        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": S.get("B2"), "role": "checker"})
+        rec("verify_rejects_unfinished_writer", "not-finished" in blob or "is-verify-task" in blob or "already" in blob, evidence=blob[:200])
+        # a different project's verifier cannot see the writer's cwd
+        other = sw_proj("swarm-other", {"z.py": "z = 0\n"})
+        dispatch("team_create", id="team-sv-other", name="Other", project=str(other), members=[{**SW_V, "role": "far", "description": "别处的验收"}], managedBy=SV)
+        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": tid, "role": "far", "team": "team-sv-other"})
+        rec("verify_rejects_cwd_mismatch", "cwd-mismatch" in blob, evidence=blob[:240])
+        st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sv", "role": "fixer", "goal": "派单时指定写手当验收", "prompt": "echo", "verifyWith": "docs"})
+        rec("verify_verifyWith_validated_at_dispatch", "not-a-verifier" in blob and not any(t.get("goal") == "派单时指定写手当验收" for t in sw_tasks(SV)), evidence=blob[:240])
+    sw_guard("verify_validations", verify_validations)
+
+    def verify_loop():
+        c = writer("修 a.py 的取值 [mock-write:a.py] [mock-verdict:fail,pass]")
+        L = (c.get("task") or {}).get("id")
+        S["L"] = L
+        sw_wait_task(SV, L, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
+        n_before = len(sw_notes(SV, L, "dispatch-milestone"))
+        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": L, "role": "checker", "focus": "边界值"})
+        rec("verify_dispatch_verify_task_starts_round_1", '"ok": true' in blob.replace('\\"', '"') or "verifyTaskId" in blob or "验收" in blob, evidence=blob[:300])
+        fin = sw_wait_task(SV, L, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error", "cancelled"), timeout=90, interval=0.5)
+        ver = sw_ver(fin)
+        hist = [h.get("verdict") for h in (ver.get("history") or [])]
+        rec("verify_fail_fix_pass_loop", ver.get("status") == "passed" and hist == ["fail", "pass"] and ver.get("round") == 2 and ver.get("maxRounds") == 2, evidence={"ver": {k: ver.get(k) for k in ("status", "round", "maxRounds", "verifierRole", "sameModel")}, "hist": hist})
+        vts = [t for t in sw_tasks(SV) if t.get("verifiesTaskId") == L]
+        rec("verify_rounds_are_separate_readonly_verify_tasks", len(vts) == 2 and all(t.get("kind") == "verify" and t.get("role") == "checker" and t.get("cwd") == (fin or {}).get("cwd") for t in vts) and sorted(t.get("round") for t in vts) == [1, 2],
+            evidence=[{k: t.get(k) for k in ("id", "kind", "role", "round", "status", "cwd")} for t in vts])
+        if vts:
+            p = dispatch("get_policy", sessionId=vts[0].get("workerSessionId"))[1]
+            rec("verify_verifier_runs_readonly", p.get("preset") == "read-only" or (p.get("member") or {}).get("mode") == "readonly", evidence={"preset": p.get("preset"), "mode": (p.get("member") or {}).get("mode")})
+            vfirst = next((e for e in sw_view(vts[0].get("workerSessionId")) if e.get("type") == "user/message"), {})
+            vt = vfirst.get("text") or ""
+            rec("verify_prompt_has_diff_steps_and_focus", "【验收任务·第 1/2 轮】" in vt and "a.py" in vt and "verdict" in vt and "边界值" in vt and "【任务简报" not in vt, evidence=vt[:300])
+        fix_prompt = (fin or {}).get("prompt") or ""
+        rec("verify_problems_handed_back_to_writer", fix_prompt.startswith("【验收未通过·第 1 轮反馈】") and "x 应为 42" in fix_prompt, evidence=fix_prompt[:200])
+        a = (proj / "a.py").read_text()
+        rec("verify_writer_fixed_in_second_segment", a.count("mock-edit") >= 2 and len((fin or {}).get("changes") or []) >= 2, evidence={"edits": a.count("mock-edit"), "segments": len((fin or {}).get("changes") or [])})
+        final = wait_until("pass wake", lambda: (sw_notes(SV, L, "通过验收") or [None])[0], timeout=15)
+        ft = (final or {}).get("text") or ""
+        mil = sw_notes(SV, L, "dispatch-milestone")
+        rec("verify_pass_wakes_dispatcher_once", bool(final) and "第 2/2 轮" in ft and len(mil) == n_before + 1, evidence={"text": ft[:240], "milestones_before": n_before, "after": len(mil)})
+        rec("verify_verify_tasks_do_not_wake_separately", not any(any(v.get("id") in (n.get("text") or "") for v in vts) and "dispatch-milestone" in (n.get("text") or "") and "通过验收" not in (n.get("text") or "") for n in sw_notices() if n.get("sessionId") == SV), evidence=len(vts))
+        st, snap = dispatch("snapshot_text", actor=SV)
+        stext = snap.get("text") or _j.dumps(snap, ensure_ascii=False)
+        rec("verify_label_in_snapshot", "验收通过" in stext, evidence=stext[:300])
+    sw_guard("verify_loop", verify_loop)
+
+    def verify_exhausted_and_same_model():
+        c = writer("改 a.py [mock-write:a.py] [mock-verdict:fail]")
+        L2 = (c.get("task") or {}).get("id")
+        sw_wait_task(SV, L2, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
+        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": L2, "role": "checker", "maxRounds": 1})
+        fin = sw_wait_task(SV, L2, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40)
+        wk = wait_until("exhausted wake", lambda: (sw_notes(SV, L2, "仍未通过") or [None])[0], timeout=15)
+        rec("verify_exhausted_rounds_stop_and_report", sw_ver(fin).get("status") == "failed" and bool(wk) and "不再自动修" in (wk or {}).get("text", "") and "改动没有回滚" in (wk or {}).get("text", ""), evidence={"ver": sw_ver(fin).get("status"), "wake": (wk or {}).get("text", "")[:240]})
+        st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": L2, "role": "checker2", "maxRounds": 1})
+        rec("verify_same_model_verifier_warns", "同一个模型" in blob and "checker" in blob, evidence=blob[:300])
+        fin2 = sw_wait_task(SV, L2, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error") and sw_ver(x).get("verifierRole") == "checker2", timeout=40)
+        rec("verify_rerun_archives_previous_verification", len((fin2 or {}).get("verifications") or []) >= 1 and sw_ver(fin2).get("sameModel") is True, evidence={"archived": len((fin2 or {}).get("verifications") or []), "sameModel": sw_ver(fin2).get("sameModel")})
+    sw_guard("verify_exhausted", verify_exhausted_and_same_model)
+
+    def verify_unknown_and_cancel():
+        c = writer("改 a.py [mock-write:a.py] [mock-verdict:none]")
+        L3 = (c.get("task") or {}).get("id")
+        sw_wait_task(SV, L3, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
+        sw_tool(SV, "dispatch_verify_task", {"taskId": L3, "role": "checker"})
+        fin = sw_wait_task(SV, L3, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40)
+        wk = wait_until("unknown wake", lambda: (sw_notes(SV, L3, "没有用 member_report 给出 verdict") or [None])[0], timeout=15)
+        rec("verify_no_verdict_is_unknown_not_pass", sw_ver(fin).get("status") == "unknown" and bool(wk), evidence={"ver": sw_ver(fin).get("status"), "wake": bool(wk)})
+        c = writer("改 a.py [mock-write:a.py] [mock-verdict:pass]")
+        L4 = (c.get("task") or {}).get("id")
+        sw_wait_task(SV, L4, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
+        sw_tool(SV, "dispatch_verify_task", {"taskId": L4, "role": "checker", "focus": "[mock-slow] 慢慢看"})
+        V = wait_until("v running", lambda: next((t for t in sw_tasks(SV) if t.get("verifiesTaskId") == L4 and t.get("status") == "running"), None), timeout=10)
+        st, ra = dispatch("reassign", actor=SV, taskId=(V or {}).get("id"), role="fixer", note="换人")
+        rec("verify_task_cannot_be_reassigned_to_writer", ra.get("ok") is not True and ra.get("code") == "not-a-verifier", evidence=ra)
+        st, cc = dispatch("cancel", actor=SV, taskId=(V or {}).get("id"), reason="不用验了")
+        w4 = sw_wait_task(SV, L4, lambda x: sw_ver(x).get("status") == "cancelled", timeout=15)
+        rec("verify_cancel_verify_task_closes_loop", bool(w4) and (w4 or {}).get("status") == "succeeded", evidence={"ver": sw_ver(w4 or sw_task(SV, L4)).get("status")})
+    sw_guard("verify_unknown_cancel", verify_unknown_and_cancel)
+
+    def verify_auto_policy():
+        ap = sw_proj("swarm-auto", {"c.py": "c = 0\n"})
+        st, ct = dispatch("team_create", id="team-sva", name="Auto", project=str(ap), managedBy=SV, verify={"policy": "auto", "role": "checker"}, members=[
+            {**SW_W, "role": "coder", "description": "写代码", "mode": "write"},
+            {**SW_V, "role": "checker", "description": "复查"},
+        ])
+        rec("verify_team_policy_saved", ((ct.get("team") or {}).get("verify") or {}).get("policy") == "auto", evidence=(ct.get("team") or {}).get("verify"))
+        c = writer("改 c.py [mock-write:c.py] [mock-verdict:fail,pass]", team="team-sva", role="coder")
+        L6 = (c.get("task") or {}).get("id")
+        fin = sw_wait_task(SV, L6, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error", "unavailable"), timeout=90, interval=0.5)
+        time.sleep(1.2)
+        mil = sw_notes(SV, L6, "dispatch-milestone")
+        rec("verify_auto_policy_routes_without_dispatcher", sw_ver(fin).get("status") == "passed" and [h.get("verdict") for h in sw_ver(fin).get("history") or []] == ["fail", "pass"], evidence=sw_ver(fin))
+        rec("verify_auto_policy_single_wake_after_pass", len(mil) == 1 and "通过验收" in mil[0].get("text", ""), evidence=[n.get("text", "")[:120] for n in mil])
+        st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sva", "role": "coder", "goal": "小改动 [mock-write:c.py] [mock-verdict:pass]", "prompt": "小改动 [mock-write:c.py] [mock-verdict:pass]", "verify": False})
+        L7 = next((t.get("id") for t in sw_tasks(SV) if t.get("goal", "").startswith("小改动")), None)
+        fin7 = sw_wait_task(SV, L7, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40) if L7 else None
+        rec("verify_dispatcher_cannot_skip_user_auto_policy", sw_ver(fin7).get("status") == "passed", evidence={"tid": L7, "ver": sw_ver(fin7 or {}).get("status")})
+        # verifyWith at dispatch (team-sv is only `suggest`): the dispatcher's plan routes it
+        st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sv", "role": "fixer", "goal": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "prompt": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "verifyWith": "checker2"})
+        L8 = next((t.get("id") for t in sw_tasks(SV) if t.get("goal", "").startswith("按计划验收")), None)
+        fin8 = sw_wait_task(SV, L8, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40) if L8 else None
+        rec("verify_verifyWith_routes_after_writer", sw_ver(fin8).get("status") == "passed" and sw_ver(fin8).get("verifierRole") == "checker2" and sw_ver(fin8).get("sameModel") is True, evidence={"tid": L8, "ver": sw_ver(fin8 or {})})
+        c = writer("只看看不改")
+        L9 = (c.get("task") or {}).get("id")
+        S["L9"] = L9
+        fin9 = sw_wait_task(SV, L9, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status"), timeout=30)
+        rec("verify_no_changes_skips_suggestion", sw_ver(fin9).get("status") == "skipped", evidence=sw_ver(fin9 or {}))
+    sw_guard("verify_auto", verify_auto_policy)
+
+    def verify_user_button():
+        c = writer("用户点验收 [mock-write:a.py] [mock-verdict:pass]")
+        L10 = (c.get("task") or {}).get("id")
+        sw_wait_task(SV, L10, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
+        st, uv = http("POST", f"{SW_API}/tasks/{L10}/verify", {"role": "checker"})
+        nt = wait_until("user verify notice", lambda: (sw_notes(SV, "用户在看板上把任务", L10) or [None])[0], timeout=10)
+        fin = sw_wait_task(SV, L10, lambda x: sw_ver(x).get("status") == "passed", timeout=40)
+        rec("verify_user_board_button_routes_and_tells_dispatcher", uv.get("ok") and bool(nt) and bool(fin) and sw_ver(fin).get("policy") == "user", evidence={"http": {k: uv.get(k) for k in ("ok", "code", "error")}, "notice": bool(nt), "ver": sw_ver(fin or {}).get("status")})
+        X = sw_front("front-swarm-x")
+        st, wv = http("POST", f"{SW_API}/tasks/{L10}/verify", {"role": "checker", "actor": X})
+        rec("verify_http_route_scoped_for_dispatchers", wv.get("ok") is not True and wv.get("code") == "not-in-scope", evidence={"status": st, "code": wv.get("code")})
+    sw_guard("verify_user", verify_user_button)
+
+    def verify_tier3():
+        st, dr = dispatch("draft_team", **{"actor": SV, "name": "带验收的草稿", "project": str(S["proj"]), "verify": {"policy": "auto"}, "members": [
+            {"role": "w", "description": "写"}, {"role": "v", "description": "验收", "kind": "verifier", "mode": "write"}]})
+        draft = dr.get("draft") or dr.get("request") or {}
+        dblob = _j.dumps(dr, ensure_ascii=False)
+        vm = next((m for m in (draft.get("members") or (draft.get("team") or {}).get("members") or []) if m.get("role") == "v"), {})
+        rec("verify_draft_clamps_verifier_readonly", vm.get("mode") == "readonly" and vm.get("kind") == "verifier" and "只读" in dblob, evidence={"v": vm, "blob": dblob[:300]})
+        rec("verify_draft_is_a_request_not_a_team", not any(t.get("name") == "带验收的草稿" for t in (dispatch("team_list", actor=SV)[1].get("items") or [])), evidence="draft only")
+        st, mc = dispatch("request_member_change", actor=SV, teamId="team-sv", addMembers=[{"role": "auditor", "description": "复查", "kind": "verifier", "mode": "write"}], verify={"policy": "auto", "role": "auditor"}, reason="需要自动验收")
+        rid = mc.get("requestId") or (mc.get("request") or {}).get("id")
+        rq = mc.get("request") or {}
+        rblob = _j.dumps(mc, ensure_ascii=False)
+        add = next((m for m in (rq.get("addMembers") or []) if m.get("role") == "auditor"), {})
+        rec("verify_member_change_request_clamps_and_carries_policy", bool(rid) and add.get("mode") == "readonly" and (rq.get("verify") or {}).get("policy") == "auto", evidence=rblob[:400])
+        before = (dispatch("team_status", actor=SV, teamId="team-sv")[1].get("team") or {})
+        rec("verify_member_change_needs_user_confirm", not any(m.get("role") == "auditor" for m in before.get("members") or []), evidence=[m.get("role") for m in before.get("members") or []])
+        st, cf = http("POST", f"{SW_API}/requests/{rid}/confirm", {}) if rid else (0, {})
+        after = (dispatch("team_status", actor=SV, teamId="team-sv")[1].get("team") or {})
+        aud = next((m for m in after.get("members") or [] if m.get("role") == "auditor"), {})
+        rec("verify_member_change_confirmed_by_user", cf.get("ok") and aud.get("kind") == "verifier" and aud.get("mode") == "readonly" and (after.get("verify") or {}).get("policy") == "auto", evidence={"confirm": {k: cf.get(k) for k in ("ok", "error", "code")}, "aud": aud, "verify": after.get("verify")})
+        st, bv = dispatch("request_member_change", actor=SV, teamId="team-sv", verify={"policy": "sometimes"}, reason="x")
+        rec("verify_member_change_bad_policy_rejected", bv.get("ok") is not True and bv.get("code") == "bad-verify", evidence=bv)
+        # put team-sv back to suggest (the user can, directly)
+        http("PATCH", f"{SW_API}/teams/team-sv", {"verify": {"policy": "suggest"}})
+    sw_guard("verify_tier3", verify_tier3)
+
+    # ---------------- 3) monitor ----------------
+    def monitor_flow():
+        MO = sw_front("front-monitor")
+        S["MO"] = MO
+        mp = sw_proj("swarm-mon", {"m.py": "m = 0\n"})
+        dispatch("team_create", id="team-mo", name="Mon", project=str(mp), managedBy=MO, members=[
+            {**SW_W, "role": "slow", "description": "慢", "mode": "write"},
+            {**SW_W, "role": "q", "description": "排队", "mode": "write", "maxConcurrent": 1},
+        ])
+        wait_until("mo idle", lambda: sw_idle(MO), timeout=10, interval=0.3)
+        TICK = f"{SW_API}/test/monitor-tick"
+        st, off = http("POST", TICK, {})
+        rec("monitor_off_in_regression_overlay", off.get("disabled") is True, evidence=off)
+        # stuck: the member's model call hangs, so no session events arrive
+        st, c = dispatch("create", actor=MO, team="team-mo", role="slow", goal="监控卡住探针", prompt="[mock-hang:25] echo hang", sourceSessionId=MO)
+        H = (c.get("task") or {}).get("id")
+        time.sleep(2.2)
+        st, tk = http("POST", TICK, {"enabled": True, "stallMs": 1500, "quietMs": 600000, "cooldownMs": 0, "floor": 0})
+        found = [f for f in tk.get("found") or [] if f.get("taskId") == H]
+        sent = [s for s in tk.get("sent") or [] if "stuck" in (s.get("kinds") or [])]
+        rec("monitor_detects_stuck_member", bool(found) and found[0].get("kind") == "stuck", evidence={"found": [(f.get("kind"), f.get("taskId")) for f in tk.get("found") or []]})
+        nt = wait_until("monitor notice", lambda: (sw_notes(MO, "[dispatch-monitor]", H) or [None])[0], timeout=8)
+        ntx = (nt or {}).get("text") or ""
+        rec("monitor_wakes_dispatcher_with_scoped_notice", bool(sent) and bool(nt) and ntx.startswith("[dispatch-monitor]") and "不要因此重复派单" in ntx and len(ntx) < 600 and "…" not in ntx, evidence=ntx[:300])
+        rec("monitor_flag_on_task", (sw_task(MO, H).get("monitor") or {}).get("kind") == "stuck", evidence=sw_task(MO, H).get("monitor"))
+        st, tk2 = http("POST", TICK, {"enabled": True, "stallMs": 1500, "quietMs": 600000, "cooldownMs": 0, "floor": 0})
+        time.sleep(0.8)
+        rec("monitor_dedupes_same_episode", not tk2.get("sent") and len(sw_notes(MO, "[dispatch-monitor]", H)) == 1, evidence={"sent": tk2.get("sent"), "n": len(sw_notes(MO, "[dispatch-monitor]", H))})
+        st, mv = http("GET", f"{SW_API}/monitor?actor={MO}")
+        st, mv_other = http("GET", f"{SW_API}/monitor?actor={SV}")
+        rec("monitor_alerts_visible_and_scoped", any(a.get("taskId") == H for a in mv.get("alerts") or []) and not any(a.get("taskId") == H for a in mv_other.get("alerts") or []), evidence={"mine": len(mv.get("alerts") or []), "other": len(mv_other.get("alerts") or [])})
+        st, snap = dispatch("snapshot_text", actor=MO)
+        stext = snap.get("text") or _j.dumps(snap, ensure_ascii=False)
+        rec("monitor_flag_in_dispatcher_snapshot", "监控：疑似卡住" in stext, evidence=stext[:300])
+        wait_until("mo idle after nudge", lambda: sw_idle(MO), timeout=15, interval=0.4)
+        rec("monitor_never_acts_on_its_own", sw_task(MO, H).get("status") == "running", evidence=sw_task(MO, H).get("status"))
+        dispatch("cancel", actor=MO, taskId=H, reason="探针结束")
+        # pending approval: a member waiting for the user is not "stuck"
+        st, c = dispatch("create", actor=MO, team="team-mo", role="slow", goal="监控审批探针", prompt="跑一下 dsh-risk 检查", sourceSessionId=MO)
+        P = (c.get("task") or {}).get("id")
+        pend = wait_until("pending", lambda: next((a for a in (http("GET", f"{SW_API}/approvals?actor={MO}")[1].get("items") or []) if a.get("status") == "pending"), None), timeout=15, interval=0.2)
+        time.sleep(1.2)
+        st, tk3 = http("POST", TICK, {"enabled": True, "stallMs": 500, "quietMs": 500, "cooldownMs": 0, "floor": 0})
+        rec("monitor_skips_member_waiting_for_approval", bool(pend) and not any(f.get("taskId") == P for f in tk3.get("found") or []), evidence={"pending": bool(pend), "found": [(f.get("kind"), f.get("taskId")) for f in tk3.get("found") or []]})
+        dispatch("cancel", actor=MO, taskId=P, reason="探针结束")
+        # idle-running: the task says running but its member has stopped
+        st, c = dispatch("create", actor=MO, team="team-mo", role="q", goal="监控空转探针", prompt="echo q", sourceSessionId=MO)
+        Q = (c.get("task") or {}).get("id")
+        sw_wait_task(MO, Q, lambda x: x.get("status") == "succeeded", timeout=20)
+        dispatch("task_patch", taskId=Q, patch={"status": "running"})
+        time.sleep(1.0)
+        st, tk4 = http("POST", TICK, {"enabled": True, "stallMs": 600000, "quietMs": 600, "cooldownMs": 0, "floor": 0})
+        rec("monitor_detects_running_task_with_idle_member", any(f.get("taskId") == Q and f.get("kind") == "idle-running" for f in tk4.get("found") or []), evidence=[(f.get("kind"), f.get("taskId")) for f in tk4.get("found") or []])
+        dispatch("task_patch", taskId=Q, patch={"status": "succeeded"})
+        wait_until("mo idle", lambda: sw_idle(MO), timeout=15, interval=0.4)
+        # all-quiet: work is left (a queued task) but nobody is running and the dispatcher is idle
+        st, c = dispatch("create", actor=MO, team="team-mo", role="q", goal="监控排队探针", prompt="echo q2", sourceSessionId=MO)
+        Q2 = (c.get("task") or {}).get("id")
+        sw_wait_task(MO, Q2, lambda x: x.get("status") == "succeeded", timeout=20)
+        dispatch("task_patch", taskId=Q2, patch={"status": "queued", "workerSessionId": None})
+        st, tk5 = http("POST", TICK, {"enabled": True, "stallMs": 600000, "quietMs": 2000, "cooldownMs": 0, "floor": 0, "shiftMs": 5000})
+        aq = [f for f in tk5.get("found") or [] if f.get("kind") == "all-quiet" and Q2 in (f.get("taskIds") or [])]
+        rec("monitor_detects_all_quiet_with_open_work", bool(aq) and any("all-quiet" in (s.get("kinds") or []) for s in tk5.get("sent") or []), evidence={"found": [(f.get("kind"), f.get("taskIds")) for f in tk5.get("found") or []], "sent": tk5.get("sent")})
+        st, c = dispatch("create", actor=MO, team="team-mo", role="q", goal="监控冷却探针", prompt="echo q3", sourceSessionId=MO)
+        Q3 = (c.get("task") or {}).get("id")
+        sw_wait_task(MO, Q3, lambda x: x.get("status") == "succeeded", timeout=20)
+        dispatch("task_patch", taskId=Q3, patch={"status": "queued", "workerSessionId": None})
+        st, tk6 = http("POST", TICK, {"enabled": True, "stallMs": 600000, "quietMs": 2000, "cooldownMs": 600000, "floor": 0, "shiftMs": 9000})
+        rec("monitor_cooldown_holds_new_findings", bool(tk6.get("found")) and not tk6.get("sent"), evidence={"found": len(tk6.get("found") or []), "sent": tk6.get("sent")})
+        for x in (Q2, Q3):
+            dispatch("task_patch", taskId=x, patch={"status": "succeeded"})
+        st, g = http("GET", f"{SW_API}/graph?actor={MO}")
+        rows = g.get("rows") or []
+        rec("graph_monitor_nudges_recorded", any(r.get("kind") == "nudge" and r.get("from") == "monitor" for r in rows) and any(n.get("id") == "monitor" for n in (g.get("graph") or g).get("nodes") or []), evidence={"kinds": sorted({r.get("kind") for r in rows})})
+        rec("graph_scoped_to_dispatcher", not any(r.get("taskId") == S.get("L") for r in rows), evidence=len(rows))
+    sw_guard("monitor", monitor_flow)
+
+    # ---------------- 4) graph ----------------
+    def graph_flow():
+        st, g = http("GET", f"{SW_API}/graph?actor={SV}")
+        rows = g.get("rows") or []
+        gr = g.get("graph") or g
+        kinds = {r.get("kind") for r in rows}
+        rec("graph_rows_cover_team_interactions", {"dispatch", "done", "verify", "problems", "resubmit", "verdict", "report"} <= kinds, evidence=sorted(kinds))
+        edges = {e.get("id"): e for e in gr.get("edges") or []}
+        nodes = {n.get("id"): n for n in gr.get("nodes") or []}
+        d2f = edges.get("dispatcher\u2192m:team-sv/fixer") or {}
+        rec("graph_edges_weighted", (d2f.get("weight") or 0) >= 3 and "m:team-sv/checker\u2192m:team-sv/fixer" in edges and nodes.get("m:team-sv/checker", {}).get("kind") == "verifier", evidence={"d2f": d2f.get("weight"), "edges": list(edges)[:12]})
+        rec("graph_labels_are_short_plugin_labels", bool(rows) and all(len(r.get("label") or "") <= 80 for r in rows) and not any("【" in (r.get("label") or "") for r in rows), evidence=[r.get("label") for r in rows[:8]])
+        sse = _sub.Popen(["curl", "-Ns", "--max-time", "5", "-H", f"X-Board-User-Token: {TOKEN}", f"{BASE}/dispatch-board/events?actor={SV}"], stdout=_sub.PIPE, stderr=_sub.DEVNULL)
+        sse_mo = _sub.Popen(["curl", "-Ns", "--max-time", "5", "-H", f"X-Board-User-Token: {TOKEN}", f"{BASE}/dispatch-board/events?actor={S.get('MO')}"], stdout=_sub.PIPE, stderr=_sub.DEVNULL)
+        time.sleep(0.4)
+        mark = f"图谱实时探针{int(time.time())}"
+        dispatch("prompt", sessionId=SV, text=f"现在进度怎么样？{mark}")
+        out, _ = sse.communicate(timeout=10)
+        out_mo, _ = sse_mo.communicate(timeout=10)
+        txt = (out or b"").decode("utf-8", "replace")
+        txt_mo = (out_mo or b"").decode("utf-8", "replace")
+        rec("graph_live_over_sse", "event: graph" in txt and '"kind":"message"' in txt, evidence={"graphEvents": txt.count("event: graph")})
+        rec("graph_sse_scoped", '"kind":"message"' not in txt_mo or SV not in txt_mo, evidence={"moGraphEvents": txt_mo.count("event: graph")})
+        rec("graph_user_message_has_no_text", mark not in txt and not any(mark in (r.get("label") or "") for r in (http("GET", f"{SW_API}/graph?actor={SV}")[1].get("rows") or [])), evidence="label only")
+        wait_until("sv reply", lambda: sw_idle(SV), timeout=20, interval=0.4)
+        rows2 = wait_until("reply row", lambda: (lambda rs: rs if any(r.get("kind") == "reply" for r in rs) else None)(http("GET", f"{SW_API}/graph?actor={SV}")[1].get("rows") or []), timeout=10) or []
+        rec("graph_user_and_dispatcher_edges", any(r.get("kind") == "message" and r.get("from") == "user" for r in rows2) and any(r.get("kind") == "reply" and r.get("to") == "user" for r in rows2), evidence=sorted({r.get("kind") for r in rows2}))
+        mx = max((r.get("seq") or 0) for r in rows2) if rows2 else 0
+        st, gs = http("GET", f"{SW_API}/graph?actor={SV}&since={mx - 2}")
+        rec("graph_since_for_incremental_replay", all((r.get("seq") or 0) > mx - 2 for r in gs.get("rows") or []) and len(gs.get("rows") or []) <= 2, evidence=len(gs.get("rows") or []))
+        f = _pl.Path(_o.environ.get("DSH_HOME", "")) / "dispatch-board" / "interactions.json"
+        ok = wait_until("graph persisted", lambda: f.exists() and len(_j.loads(f.read_text()).get("rows") or []) > 5, timeout=8)
+        rec("graph_persisted_without_secrets", bool(ok) and (TOKEN not in f.read_text() if f.exists() and TOKEN else True), evidence={"exists": f.exists()})
+        st, gu = http("GET", f"{SW_API}/graph", token=None)
+        rec("graph_needs_identity", st in (401, 403), evidence={"status": st})
+    sw_guard("graph", graph_flow)
+    return S
+
+
+SWARM_STATE = run_swarm()
