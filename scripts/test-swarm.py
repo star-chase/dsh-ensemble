@@ -13,8 +13,16 @@ SW_FRONTS = set()  # dispatcher sessions: a test tool call is only made while th
 
 def sw_tool(sid, name, args, timeout=40):
     if sid in SW_FRONTS:
-        wait_until("dispatcher idle before tool", lambda: sw_idle(sid), timeout=20, interval=0.3)
-    st, d = http("POST", f"{SW_API}/test/tool", {"sessionId": sid, "name": name, "arguments": args}, timeout=timeout)
+        # stable idle: a wake that is still debounced would start a real turn on top of the test's tool turn
+        for _ in range(3):
+            wait_until("dispatcher idle before tool", lambda: sw_idle(sid), timeout=20, interval=0.3)
+            time.sleep(1.2)
+            if sw_idle(sid):
+                break
+    try:
+        st, d = http("POST", f"{SW_API}/test/tool", {"sessionId": sid, "name": name, "arguments": args}, timeout=timeout)
+    except Exception as e:  # a hung test tool call must not take the whole section down
+        st, d = 0, {"ok": False, "error": f"test tool call failed: {str(e)[:80]}"}
     blob = _j.dumps(d, ensure_ascii=False)
     parsed = None
     try:
@@ -285,15 +293,19 @@ def run_swarm():
         c = writer("改 a.py [mock-write:a.py] [mock-verdict:pass]")
         L4 = (c.get("task") or {}).get("id")
         sw_wait_task(SV, L4, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
-        sw_tool(SV, "dispatch_verify_task", {"taskId": L4, "role": "checker", "focus": "[mock-slow] 慢慢看"})
+        sw_tool(SV, "dispatch_verify_task", {"taskId": L4, "role": "checker", "focus": "[mock-hang:25] 慢慢看"})
         V = wait_until("v running", lambda: next((t for t in sw_tasks(SV) if t.get("verifiesTaskId") == L4 and t.get("status") == "running"), None), timeout=10)
         st, ra = dispatch("reassign", actor=SV, taskId=(V or {}).get("id"), role="fixer", note="换人")
         rec("verify_task_cannot_be_reassigned_to_writer", ra.get("ok") is not True and ra.get("code") == "not-a-verifier", evidence=ra)
         st, cc = dispatch("cancel", actor=SV, taskId=(V or {}).get("id"), reason="不用验了")
         w4 = sw_wait_task(SV, L4, lambda x: sw_ver(x).get("status") == "cancelled", timeout=15)
-        time.sleep(4.5)  # the slow verifier call may still return; a cancelled verify task must not deliver a verdict
+        time.sleep(4.5)  # the hung verifier call may still return; a cancelled verify task must not deliver a verdict
+        st, c2 = dispatch("cancel", actor=SV, taskId=L4, reason="已经完成的任务")
+        rec("verify_cancel_finished_task_keeps_outcome", c2.get("ok") is not True and c2.get("code") == "already-finished" and sw_task(SV, L4).get("status") == "succeeded", evidence={k: c2.get(k) for k in ("ok", "code", "error")})
         rec("verify_cancel_verify_task_closes_loop", bool(w4) and sw_ver(sw_task(SV, L4)).get("status") == "cancelled" and (w4 or {}).get("status") == "succeeded",
-            evidence={"cancel": {k: cc.get(k) for k in ("ok", "code", "error")}, "V": (V or {}).get("status"), "ver": sw_ver(sw_task(SV, L4)).get("status")})
+            evidence={"cancel": {k: cc.get(k) for k in ("ok", "code", "error")}, "V": sw_task(SV, (V or {}).get("id")).get("status"), "ver": sw_ver(sw_task(SV, L4)).get("status"),
+                      "W": sw_ver(sw_task(SV, L4)), "Vreport": (sw_task(SV, (V or {}).get("id")).get("report") or {}).get("verdict"),
+                      "trace": [(x.get("at", "")[11:23], x.get("hook"), x.get("kind"), x.get("action")) for x in (http("GET", f"{SW_API}/test/trace")[1].get("items") or []) if (V or {}).get("id") in _j.dumps(x) or L4 in _j.dumps(x) or (V or {}).get("workerSessionId", "-") in _j.dumps(x)][-14:]})
     sw_guard("verify_unknown_cancel", verify_unknown_and_cancel)
 
     def verify_auto_policy():
@@ -315,7 +327,11 @@ def run_swarm():
         fin7 = sw_wait_task(SV, L7, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40) if L7 else None
         rec("verify_dispatcher_cannot_skip_user_auto_policy", sw_ver(fin7).get("status") == "passed", evidence={"tid": L7, "ver": sw_ver(fin7 or {}).get("status")})
         # verifyWith at dispatch (team-sv is only `suggest`): the dispatcher's plan routes it
-        st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sv", "role": "fixer", "goal": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "prompt": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "verifyWith": "checker2"})
+        t0 = time.time()
+        try:
+            st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sv", "role": "fixer", "goal": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "prompt": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "verifyWith": "checker2"})
+        except Exception as e:
+            rec("swarm_debug_verifyWith_tool_call", False, evidence={"secs": round(time.time() - t0, 1), "err": str(e)[:80], "idle": sw_idle(SV), "trace": [(x.get("at", "")[11:23], x.get("hook")) for x in (http("GET", f"{SW_API}/test/trace")[1].get("items") or [])][-12:]})
         L8 = next((t.get("id") for t in sw_tasks(SV) if t.get("goal", "").startswith("按计划验收")), None)
         fin8 = sw_wait_task(SV, L8, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40) if L8 else None
         rec("verify_verifyWith_routes_after_writer", sw_ver(fin8).get("status") == "passed" and sw_ver(fin8).get("verifierRole") == "checker2" and sw_ver(fin8).get("sameModel") is True, evidence={"tid": L8, "ver": sw_ver(fin8 or {})})
@@ -498,6 +514,8 @@ def run_swarm():
             pg = ctx.new_page()
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)[:200]))
+            pg.on("console", lambda m: errs.append("console:" + m.type + ":" + m.text[:160]) if m.type == "error" and "Failed to load resource" not in m.text else None)
+            pg.on("response", lambda r: errs.append(f"http {r.status} {r.url.split('?')[0][-80:]}") if r.status >= 400 and not r.url.endswith("favicon.ico") else None)
             pg.goto(f"{BASE}/dispatch-board/ui/teams#/")
             pg.wait_for_selector("text=协作图 / 回放", timeout=10000)
             pg.evaluate("(a) => localStorage.setItem('dsh-graph-actor', a)", SV)
@@ -535,7 +553,7 @@ def run_swarm():
             rec("graph_ui_nodes_draggable_and_remembered", "dispatcher" in saved and box2["x"] > box["x"] + 30, evidence={"saved": list(saved), "dx": round(box2["x"] - box["x"], 1)})
             # live: a new interaction arrives over SSE without reload
             before = int(pg.inner_text("#g-pos").split("/")[1].split(" ")[0])
-            lt = S.get("L9") or S.get("B3")
+            lt = S.get("L9") or S.get("B3") or next((t.get("id") for t in sw_tasks(SV) if t.get("kind") != "verify" and t.get("status") == "succeeded"), None)
             dispatch("note", actor=SV, taskId=lt, note="补一句说明")
             ok_live = False
             for _ in range(25):
@@ -550,8 +568,19 @@ def run_swarm():
             mon = pg.inner_text("#g-mon")
             rec("graph_ui_monitor_panel", "不花 token" in mon or "监控已关闭" in mon, evidence=mon[:120])
             # team page: verifier chip, policy chip, task chips, brief, verify button
-            pg.goto(f"{BASE}/dispatch-board/ui/teams#/team/team-sv")
-            pg.wait_for_selector('[data-kind="verifier"]', timeout=10000)
+            pg.evaluate("() => { location.hash = '#/team/team-sv' }")
+            try:
+                pg.wait_for_selector('[data-kind="verifier"]', timeout=20000)
+            except Exception:
+                diag = pg.evaluate("""async () => {
+                    const t0 = Date.now(); const ac = new AbortController(); setTimeout(() => ac.abort(), 5000)
+                    let st = null
+                    try { const r = await fetch('/dispatch-board/api/teams/team-sv', { signal: ac.signal, credentials: 'same-origin' }); st = r.status } catch (e) { st = String(e) }
+                    return { nav: typeof NAV === 'undefined' ? null : NAV, hash: location.hash, fetchStatus: st, fetchMs: Date.now() - t0, top: (document.querySelector('.top h1') || {}).textContent }
+                }""")
+                pg.wait_for_timeout(8000)
+                rec("swarm_debug_team_page", False, evidence={"diag": diag, "later": pg.evaluate("() => (document.querySelector('.top h1') || {}).textContent || ''"), "errs": errs[:6], "url": pg.url})
+                raise
             chips = {
                 "verifierMember": pg.locator('[data-kind="verifier"]').count(),
                 "policy": pg.locator("[data-verify-policy]").count(),
@@ -571,12 +600,12 @@ def run_swarm():
             else:
                 rec("graph_ui_verify_button_routes_to_verifier", False, evidence="no verify button rendered")
             # member form: the verifier checkbox locks the mode to read-only
-            pg.goto(f"{BASE}/dispatch-board/ui/teams#/team/team-sv/member/new")
+            pg.evaluate("() => { location.hash = '#/team/team-sv/member/new' }")
             pg.wait_for_selector("#m-verifier", timeout=10000)
             pg.check("#m-verifier")
             locked = pg.evaluate("() => [...document.querySelectorAll('#m-mode button')].map(b => (b.classList.contains('on') ? '*' : '') + (b.disabled ? '-' : '') + b.dataset.v)")
             rec("graph_ui_member_form_verifier_forces_readonly", locked == ["*readonly", "-write", "-auto"], evidence=locked)
-            pg.goto(f"{BASE}/dispatch-board/ui/teams#/team/team-sv/edit")
+            pg.evaluate("() => { location.hash = '#/team/team-sv/edit' }")
             pg.wait_for_selector("#f-vp", timeout=10000)
             rec("graph_ui_team_form_has_verify_policy", pg.locator("#f-vp button").count() == 3 and pg.locator("#f-vrounds option").count() == 3, evidence=pg.locator("#f-vp button.on").inner_text())
             rec("graph_ui_no_page_errors", not errs, evidence=errs[:3])
