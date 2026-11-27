@@ -301,8 +301,10 @@ def run_swarm():
         st, cc = dispatch("cancel", actor=SV, taskId=(V or {}).get("id"), reason="不用验了")
         w4 = sw_wait_task(SV, L4, lambda x: sw_ver(x).get("status") == "cancelled", timeout=15)
         time.sleep(4.5)  # the hung verifier call may still return; a cancelled verify task must not deliver a verdict
-        st, c2 = dispatch("cancel", actor=SV, taskId=L4, reason="已经完成的任务")
-        rec("verify_cancel_finished_task_keeps_outcome", c2.get("ok") is not True and c2.get("code") == "already-finished" and sw_task(SV, L4).get("status") == "succeeded", evidence={k: c2.get(k) for k in ("ok", "code", "error")})
+        # a verify task that already finished keeps its verdict (B: the earlier verify task of L3, finished with no verdict)
+        V3 = next((t for t in sw_tasks(SV) if t.get("verifiesTaskId") == L3 and t.get("status") in ("succeeded", "failed")), None)
+        st, c2 = dispatch("cancel", actor=SV, taskId=(V3 or {}).get("id"), reason="已经完成的验收")
+        rec("verify_cancel_finished_verify_task_keeps_outcome", bool(V3) and c2.get("ok") is not True and c2.get("code") == "already-finished" and sw_task(SV, V3["id"]).get("status") == V3.get("status") and sw_ver(sw_task(SV, L3)).get("status") == "unknown", evidence={"V3": (V3 or {}).get("status"), **{k: c2.get(k) for k in ("ok", "code", "error")}})
         rec("verify_cancel_verify_task_closes_loop", bool(w4) and sw_ver(sw_task(SV, L4)).get("status") == "cancelled" and (w4 or {}).get("status") == "succeeded",
             evidence={"cancel": {k: cc.get(k) for k in ("ok", "code", "error")}, "V": sw_task(SV, (V or {}).get("id")).get("status"), "ver": sw_ver(sw_task(SV, L4)).get("status"),
                       "W": sw_ver(sw_task(SV, L4)), "Vreport": (sw_task(SV, (V or {}).get("id")).get("report") or {}).get("verdict"),

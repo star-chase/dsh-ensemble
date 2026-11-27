@@ -435,6 +435,12 @@ Ideas borrowed from Antigravity `/swarm` (orchestrator + sub-agents + review + a
    - The board view `#/graph` is styled like the existing teams page. Nodes are draggable and their positions are kept in localStorage; this is the first draggable widget in the plugin, which had none before. Edge width grows with log(count).
    - Controls: a replay slider, play/pause, "实时" (live), an event list and a monitor panel.
 
+**Fixes found while writing the flow tests** (they apply beyond the swarm features)
+
+- Cancelling a verify task that has already ended is now refused with `already-finished`, and its outcome is kept. Before, a cancel that arrived just after the verifier finished relabelled the verify task `cancelled`, while the writer's verification said `passed`. Other finished tasks keep the old behaviour: cancel still marks them `cancelled`, and existing tests rely on that.
+- `GET /tasks` now lists sessions once per request. Before, it listed them once per task, which costs tasks × sessions. With verify rounds adding sessions, the board's 4-second auto-redraw stacked slow requests until the page and test calls timed out. The teams page also no longer starts a new auto-redraw while the previous one is still running.
+- The mock model now skips DSH's per-turn "Time sampled while preparing…" note when it looks for the user's text. Before, every mock marker in a later turn was silently ignored.
+
 **Open questions for the user**
 
 - Should the default verify policy be `suggest` (the current choice, when a verifier member exists) or `auto`?
@@ -445,6 +451,7 @@ Ideas borrowed from Antigravity `/swarm` (orchestrator + sub-agents + review + a
 - Monitor defaults are on, with 4 minutes for stuck, 2 minutes for quiet and a 2-minute cooldown. Are these right for real models, whose single calls can take more than a minute?
 - `all-quiet` re-nags about tasks still waiting for verification after each dispatcher turn, capped at 3 per task. One reminder may be enough.
 - Should the dispatcher be allowed to set `verify:false` against the `suggest` default? It currently can; it cannot against `auto`.
+- Cancel on an already-finished *writer* task still relabels it `cancelled`, which is the pre-existing behaviour. Only finished verify tasks are protected. Should every finished task keep its real outcome? That change would touch existing cancel flows.
 
 **What a real-model run should validate**
 
