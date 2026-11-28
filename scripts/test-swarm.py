@@ -129,7 +129,8 @@ def run_swarm():
         {**SW_V, "role": "checker2", "description": "复查改动（与写手同模型）", "model": "dispatch-worker-strong"},
         {**SW_W, "role": "reader", "description": "只读调研", "mode": "readonly"},
     ]
-    st, ct = dispatch("team_create", id="team-sv", name="Swarm", project=str(proj), members=members, managedBy=SV)
+    # suggest is opt-in now (default is auto when a verifier exists); this team exercises the suggest path
+    st, ct = dispatch("team_create", id="team-sv", name="Swarm", project=str(proj), members=members, managedBy=SV, verify={"policy": "suggest"})
     tm = {m["role"]: m for m in ((ct.get("team") or {}).get("members") or [])}
     rec("verify_team_member_kind_normalized", ct.get("ok") and tm.get("checker", {}).get("kind") == "verifier" and tm.get("checker", {}).get("mode") == "readonly" and "kind" not in tm.get("reader", {}) and "kind" not in tm.get("fixer", {}),
         evidence={r: {"mode": m.get("mode"), "kind": m.get("kind")} for r, m in tm.items()} if tm else ct)
@@ -305,11 +306,40 @@ def run_swarm():
         V3 = next((t for t in sw_tasks(SV) if t.get("verifiesTaskId") == L3 and t.get("status") in ("succeeded", "failed")), None)
         st, c2 = dispatch("cancel", actor=SV, taskId=(V3 or {}).get("id"), reason="已经完成的验收")
         rec("verify_cancel_finished_verify_task_keeps_outcome", bool(V3) and c2.get("ok") is not True and c2.get("code") == "already-finished" and sw_task(SV, V3["id"]).get("status") == V3.get("status") and sw_ver(sw_task(SV, L3)).get("status") == "unknown", evidence={"V3": (V3 or {}).get("status"), **{k: c2.get(k) for k in ("ok", "code", "error")}})
+        # decided 2026-11-28: a finished *writer* task still relabels as cancelled (only verify tasks keep their outcome)
+        st, cw = dispatch("cancel", actor=SV, taskId=L3, reason="已经完成的写手任务")
+        rec("verify_cancel_finished_writer_task_relabels_cancelled", cw.get("ok") is True and sw_task(SV, L3).get("status") == "cancelled" and (cw.get("code") != "already-finished"), evidence={k: cw.get(k) for k in ("ok", "code", "error", "task") if k != "task"} | {"status": sw_task(SV, L3).get("status")})
         rec("verify_cancel_verify_task_closes_loop", bool(w4) and sw_ver(sw_task(SV, L4)).get("status") == "cancelled" and (w4 or {}).get("status") == "succeeded",
             evidence={"cancel": {k: cc.get(k) for k in ("ok", "code", "error")}, "V": sw_task(SV, (V or {}).get("id")).get("status"), "ver": sw_ver(sw_task(SV, L4)).get("status"),
                       "W": sw_ver(sw_task(SV, L4)), "Vreport": (sw_task(SV, (V or {}).get("id")).get("report") or {}).get("verdict"),
                       "trace": [(x.get("at", "")[11:23], x.get("hook"), x.get("kind"), x.get("action")) for x in (http("GET", f"{SW_API}/test/trace")[1].get("items") or []) if (V or {}).get("id") in _j.dumps(x) or L4 in _j.dumps(x) or (V or {}).get("workerSessionId", "-") in _j.dumps(x)][-14:]})
     sw_guard("verify_unknown_cancel", verify_unknown_and_cancel)
+
+    def verify_default_policy():
+        # no explicit policy: a team with a verifier member defaults to auto (decided 2026-11-28)
+        dp = sw_proj("swarm-default-auto", {"d.py": "d = 0\n"})
+        st, ct = dispatch("team_create", id="team-svd", name="DefaultAuto", project=str(dp), managedBy=SV, members=[
+            {**SW_W, "role": "coder", "description": "写", "mode": "write"},
+            {**SW_V, "role": "checker", "description": "复查"},
+        ])
+        st, ts = dispatch("team_status", actor=SV, teamId="team-svd")
+        vp = ts.get("verifyPolicy") or {}
+        rec("verify_default_policy_is_auto_when_verifier_exists", (ct.get("team") or {}).get("verify") in (None, {},) and vp.get("policy") == "auto" and vp.get("source") == "default", evidence={"saved": (ct.get("team") or {}).get("verify"), "effective": vp})
+        np = sw_proj("swarm-default-off", {"e.py": "e = 0\n"})
+        st, ct2 = dispatch("team_create", id="team-svn", name="NoVerifier", project=str(np), managedBy=SV, members=[
+            {**SW_W, "role": "coder", "description": "写", "mode": "write"},
+        ])
+        st, ts2 = dispatch("team_status", actor=SV, teamId="team-svn")
+        vp2 = ts2.get("verifyPolicy") or {}
+        rec("verify_default_policy_is_off_without_verifier", vp2.get("policy") == "off" and vp2.get("source") == "default", evidence=vp2)
+        c = writer("改 d.py [mock-write:d.py] [mock-verdict:pass]", team="team-svd", role="coder")
+        Ld = (c.get("task") or {}).get("id")
+        fin = sw_wait_task(SV, Ld, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error", "unavailable"), timeout=60)
+        mil = sw_notes(SV, Ld, "dispatch-milestone")
+        notes = sw_notes(SV, Ld)
+        rec("verify_default_auto_routes_without_dispatcher", sw_ver(fin).get("status") == "passed", evidence=sw_ver(fin or {}))
+        rec("verify_default_auto_no_interim_wake", bool(fin) and len(mil) == 1 and "通过验收" in mil[0].get("text", "") and not any("【待验收】" in (n.get("text") or "") or "已改完，正在验收" in (n.get("text") or "") for n in notes), evidence={"milestones": [n.get("text", "")[:160] for n in mil], "n_notes": len(notes)})
+    sw_guard("verify_default", verify_default_policy)
 
     def verify_auto_policy():
         ap = sw_proj("swarm-auto", {"c.py": "c = 0\n"})
@@ -324,12 +354,14 @@ def run_swarm():
         time.sleep(1.2)
         mil = sw_notes(SV, L6, "dispatch-milestone")
         rec("verify_auto_policy_routes_without_dispatcher", sw_ver(fin).get("status") == "passed" and [h.get("verdict") for h in sw_ver(fin).get("history") or []] == ["fail", "pass"], evidence=sw_ver(fin))
+        auto_notes = [n for n in sw_notes(SV, L6) if "dispatch-monitor" not in (n.get("text") or "")]
         rec("verify_auto_policy_single_wake_after_pass", len(mil) == 1 and "通过验收" in mil[0].get("text", ""), evidence=[n.get("text", "")[:120] for n in mil])
+        rec("verify_auto_no_interim_wake", len(mil) == 1 and not any("【待验收】" in (n.get("text") or "") or "已改完，正在验收" in (n.get("text") or "") for n in auto_notes) and not any("dispatch-milestone" in (n.get("text") or "") and "通过验收" not in (n.get("text") or "") and "仍未通过" not in (n.get("text") or "") and "没有用 member_report" not in (n.get("text") or "") for n in auto_notes), evidence={"milestones": [n.get("text", "")[:160] for n in mil], "notes": [n.get("text", "")[:120] for n in auto_notes]})
         st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sva", "role": "coder", "goal": "小改动 [mock-write:c.py] [mock-verdict:pass]", "prompt": "小改动 [mock-write:c.py] [mock-verdict:pass]", "verify": False})
         L7 = next((t.get("id") for t in sw_tasks(SV) if t.get("goal", "").startswith("小改动")), None)
         fin7 = sw_wait_task(SV, L7, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error"), timeout=40) if L7 else None
         rec("verify_dispatcher_cannot_skip_user_auto_policy", sw_ver(fin7).get("status") == "passed", evidence={"tid": L7, "ver": sw_ver(fin7 or {}).get("status")})
-        # verifyWith at dispatch (team-sv is only `suggest`): the dispatcher's plan routes it
+        # verifyWith at dispatch (team-sv is explicitly `suggest`): the dispatcher's plan routes it
         t0 = time.time()
         try:
             st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-sv", "role": "fixer", "goal": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "prompt": "按计划验收 [mock-write:a.py] [mock-verdict:pass]", "verifyWith": "checker2"})
