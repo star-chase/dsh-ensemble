@@ -11,8 +11,6 @@
 ![18 种乐器头像](docs/avatars-neon-overview.png)
 
 > **状态：研究原型。** 针对 **`@deepseek-ai/dsh@0.2.1-rc.3`** 开发，并用 mock 模型做回归（`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`），不保证跟随后续 DSH 版本。
->
-> 曾用名 `dsh-dispatch-board`，迁移说明见文末。
 
 ## 安全提示
 
@@ -48,19 +46,25 @@
 
 ![右侧边栏页面，约 400 px（中文界面）](docs/screenshots/sidebar-400-graph-zh.png)
 
+![右侧边栏页面约 560 px：总览与成员](docs/screenshots/sidebar-560-overview-zh.png)
+
+![右侧边栏页面约 560 px：总览与成员](docs/screenshots/sidebar-560-members-zh.png)
+
+![右侧边栏页面约 400 px（英文界面）](docs/screenshots/sidebar-400-graph-en.png)
+
 ![页签与侧栏并排](docs/screenshots/tab-and-sidebar-zh.png)
 
 ### 调度员与小队
 
-- **调度员**（`dispatch-front` preset）只派活、不写代码；工具集是 `dispatch_*`：派单 / 改派 / 取消 / 插话 / 查状态、小队与范围查询、审批、记住偏好与项目约定、起草小队、接管、交给验收等。成员（`dispatch-worker` preset）用 `member_report` 汇报。
+- **调度员**（`dispatch-front` preset）只派活、不写代码；工具集是 `dispatch_*`：派单 / 改派 / 取消 / 插话 / 查状态、小队查询、审批、记住偏好与项目约定、起草小队、续接自己中断的任务、交给验收等。成员（`dispatch-worker` preset）用 `member_report` 汇报。
 - **成员**有固定的权限模式，创建会话时映射到 DSH 原生权限预设，运行中不可改：`readonly`、`write`（默认）、`auto`，可附 `writeGlobs`（只允许写匹配的文件）。生命周期可选短工（每个任务新建会话、结束归档）或常驻。
 - **调度员自己增删成员**：`dispatch_member_add` / `dispatch_member_remove`，不用问用户，但先做后汇报（写审计、写进动态流）。新成员默认只读；要写必须带 `writeGlobs`；`auto` 会被收紧；删除成员会先取消它在跑的任务；一个小队最多 12 个成员。
 - **起草小队**：`dispatch_draft_team` 只生成草稿，在总览顶部出现确认卡，**由用户确认才创建**。
-- **范围**：调度员默认什么都不管，只有加入范围的团队 / 项目 / 会话才会被工具、面板、SSE 和审批接手；同一资源同一时间只归一个调度员。
+- **归属**：一切归创建它的调度员会话：任务（及其成员的审批与事件）归 `dispatcherId`，没有则归 `sourceSessionId`；小队归用户（或经确认的草稿）指定的调度员。调度员只能查看、操作、批准自己名下的东西，工具、HTTP、SSE、审批响应和事件监听都按这一条；没有白名单，也不存在把东西从一个调度员转给另一个（被拒绝的调用返回 `not-owner`）。没有主人的小队只由用户管理。两个调度员在同一项目路径下干活不会被拦：后到的任务会收到一条警告，记入动态流和审计。
 
 ### 权限分级、审批与高风险闸门
 
-- **三档权限**由插件强制，而不是靠调度员自己填 `confirm`：第一档自由（派单、改派、取消）；第二档先做后汇报并留痕（停用小队、增删成员、把无主资源加入范围）；第三档只有用户能决定（创建小队、提权、改验收策略、删除小队、接管他人资源、高风险任务）。
+- **三档权限**由插件强制，而不是靠调度员自己填 `confirm`：第一档自由（派单、改派、取消）；第二档先做后汇报并留痕（停用小队、增删成员；项目路径重叠警告也这样留痕）；第三档只有用户能决定（创建小队、提权、改验收策略、删除小队、高风险任务）。
 - **审批**：成员要升权的命令进入审批队列，用户可在「合奏」页签里批准 / 拒绝，调度员也可按用户意见代为决定；人工决定后会通知调度员「该项已处理，别再问」。可记住「批完不用逐条汇报」的静默偏好。
 - **高风险任务闸门**（`lib/risk.js`）：删除 / 清空数据、重写整个仓库、换语言或框架、批量改名等派单，会被拦下并生成一张待用户确认的请求卡，确认后才按原参数派出。这是关键字启发式的闸门，不是安全边界。
 
@@ -126,9 +130,9 @@ dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
 flowchart LR
   user[用户] --> front[调度员会话<br/>preset: dispatch-front]
   front -->|dispatch_* 工具| board[dispatchBoard 服务]
-  board --> scope{范围检查}
-  scope -->|范围内| store[(任务 / 小队 / 范围 / 记忆<br/>$DSH_HOME/dispatch-board)]
-  scope -->|范围外| deny[not-in-scope]
+  board --> owner{归属检查}
+  owner -->|归当前调度员| store[(任务 / 小队 / 记忆<br/>$DSH_HOME/dispatch-board)]
+  owner -->|归别的调度员| deny[not-owner]
   store --> workers[成员会话<br/>短工：每任务新建，结束归档<br/>常驻：复用 sessionId]
   workers -->|member_report / 审批 / 事件| board
   board -->|inject + SSE| front
@@ -138,7 +142,7 @@ flowchart LR
 | 路径 | 角色 |
 |---|---|
 | `lib/index.js` | Host：会话事件、SSE、回环 HTTP、审批挂起、认证 |
-| `lib/board.js` · `lib/store.js` | 任务、小队、范围、审批、审计的状态与规则 |
+| `lib/board.js` · `lib/store.js` | 任务、小队、归属、审批、审计的状态与规则 |
 | `lib/dispatcher-tools.js` · `lib/workers.js` | 调度员工具；成员会话的创建、复用、归档 |
 | `lib/modes.js` · `lib/risk.js` | 成员权限硬检查；高风险任务闸门 |
 | `lib/verify.js` · `lib/brief.js` · `lib/monitor.js` · `lib/graph.js` | 验收、简报、停滞监控、协作图 |
@@ -185,6 +189,7 @@ python3 eval/test_supervise_flow.py         # 评测监督端的无模型自检
 - 对简报 / 验收 / 监控 / 协作图做真实模型评测（目前只有 mock 回归）。
 - 更强的成员隔离：目前依赖 DSH 原生沙箱 + 启发式硬检查，没有容器级隔离。
 - 页签按会话显示 / 隐藏、更大小队的头像池和舞台布局。
+- 舞台协作图的音效：每件乐器有自己的音色，默认关闭。
 
 ## 设计记录
 
@@ -193,11 +198,6 @@ python3 eval/test_supervise_flow.py         # 评测监督端的无模型自检
 ## 致谢
 
 协作图与验收等想法受 Google Antigravity 的 `/swarm`（编排者 + 子 agent + 复查 + 协作可视化）启发；只借鉴想法，没有复制任何代码或素材。
-
-## 从 `dsh-dispatch-board` 迁移
-
-- 包名与插件 id 现为 `dsh-ensemble`：先 `dsh plugin remove dsh-dispatch-board`，再 `dsh plugin add <本仓库路径>`；overlay / `--patch` 里的 `- id: dsh-dispatch-board` 改成 `- id: dsh-ensemble`，配置键不变。
-- HTTP 路径仍是 `/dispatch-board/*`，数据目录仍是 `$DSH_HOME/dispatch-board`，已有任务与小队会继续被读到。
 
 ## License
 

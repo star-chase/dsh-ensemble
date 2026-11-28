@@ -11,8 +11,6 @@ The **Ensemble** plugin for [DeepSeek Harness (DSH)](https://www.npmjs.com/packa
 ![18 instrument avatars](docs/avatars-neon-overview.png)
 
 > **Status: research prototype.** Built for **`@deepseek-ai/dsh@0.2.1-rc.3`** and regression-tested with a mock model (`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`); it does not promise to follow later DSH versions.
->
-> Formerly named `dsh-dispatch-board`; see the migration notes at the end.
 
 ## Safety notice
 
@@ -50,19 +48,25 @@ Besides the tab, the plugin registers a page type in DSH's **right sidebar** (op
 
 ![Right-sidebar page at about 400 px (Chinese UI)](docs/screenshots/sidebar-400-graph-zh.png)
 
+![Right-sidebar page at about 560 px: overview and members (Chinese UI)](docs/screenshots/sidebar-560-overview-zh.png)
+
+![Right-sidebar page at about 560 px: overview and members (Chinese UI)](docs/screenshots/sidebar-560-members-zh.png)
+
+![Right-sidebar page at about 400 px (English UI)](docs/screenshots/sidebar-400-graph-en.png)
+
 ![Tab and sidebar side by side](docs/screenshots/tab-and-sidebar-zh.png)
 
 ### Dispatcher and team
 
-- The **dispatcher** (`dispatch-front` preset) only hands out work and writes no code. Its tools are `dispatch_*`: dispatch / reassign / cancel / interject / status, team and scope queries, approvals, remembering preferences and project conventions, drafting a team, takeover, handing work to verification. Members (`dispatch-worker` preset) report with `member_report`.
+- The **dispatcher** (`dispatch-front` preset) only hands out work and writes no code. Its tools are `dispatch_*`: dispatch / reassign / cancel / interject / status, team queries, approvals, remembering preferences and project conventions, drafting a team, resuming its own interrupted tasks, handing work to verification. Members (`dispatch-worker` preset) report with `member_report`.
 - **Members** have a fixed permission mode that maps to a DSH-native permission preset when the session is created and cannot change while running: `readonly`, `write` (default), `auto`, optionally with `writeGlobs` (only matching files may be written). Lifecycle is either short-lived (a new session per task, archived afterwards) or resident.
 - **The dispatcher adds and removes members itself**: `dispatch_member_add` / `dispatch_member_remove`, without asking the user but reporting after the fact (audited, and shown in the board feed). New members are read-only by default; writing requires `writeGlobs`; `auto` is tightened; removing a member first cancels its running tasks; a team has at most 12 members.
 - **Drafting a team**: `dispatch_draft_team` only produces a draft; a confirmation card appears at the top of the overview and **the team is created only when the user confirms**.
-- **Scope**: the dispatcher manages nothing by default; only teams / projects / sessions added to its scope are picked up by tools, panels, SSE and approvals, and a resource belongs to one dispatcher at a time.
+- **Ownership**: everything belongs to the dispatcher session that created it: a task (and its member's approvals and events) to its `dispatcherId`, else the `sourceSessionId`; a team to the dispatcher the user (or a confirmed draft) assigned it to. A dispatcher only sees, acts on and approves what it owns, across tools, HTTP, SSE, approval responders and event listeners; there is no whitelist and nothing is handed from one dispatcher to another (a rejected call returns `not-owner`). Teams without an owner are managed by the user only. Two dispatchers working under the same project path are not blocked: the later task gets a warning, recorded in the feed and the audit trail.
 
 ### Permission tiers, approvals and the high-risk gate
 
-- **Three tiers**, enforced by the plugin rather than by the dispatcher filling in `confirm`: tier 1 is free (dispatch, reassign, cancel); tier 2 is act-then-report with an audit trail (disable a team, add / remove members, add an unowned resource to scope); tier 3 is the user's decision only (create a team, raise privileges, change the verification policy, delete a team, take over someone else's resource, high-risk tasks).
+- **Three tiers**, enforced by the plugin rather than by the dispatcher filling in `confirm`: tier 1 is free (dispatch, reassign, cancel); tier 2 is act-then-report with an audit trail (disable a team, add / remove members, a project-path overlap warning is recorded the same way); tier 3 is the user's decision only (create a team, raise privileges, change the verification policy, delete a team, high-risk tasks).
 - **Approvals**: commands where a member wants elevated rights enter an approval queue; the user can approve / reject them in the Ensemble tab, and the dispatcher may decide on the user's behalf. After a human decision the dispatcher is told "handled, do not ask again". A quiet preference can be remembered.
 - **High-risk gate** (`lib/risk.js`): dispatches that delete / wipe data, rewrite a whole repository, switch language or framework, or mass-rename are stopped and turned into a request card awaiting the user; they are sent with the original parameters only after confirmation. This is a keyword heuristic, not a security boundary.
 
@@ -128,9 +132,9 @@ Configuration lives in the `dsh-ensemble` entry of `cordis.patch.yml` (commented
 flowchart LR
   user[User] --> front[Dispatcher session<br/>preset: dispatch-front]
   front -->|dispatch_* tools| board[dispatchBoard service]
-  board --> scope{Scope check}
-  scope -->|in scope| store[(Tasks / teams / scope / memory<br/>$DSH_HOME/dispatch-board)]
-  scope -->|out of scope| deny[not-in-scope]
+  board --> owner{Ownership check}
+  owner -->|owned by this dispatcher| store[(Tasks / teams / memory<br/>$DSH_HOME/dispatch-board)]
+  owner -->|owned by another| deny[not-owner]
   store --> workers[Member sessions<br/>short-lived: new per task, archived after<br/>resident: reuse sessionId]
   workers -->|member_report / approvals / events| board
   board -->|inject + SSE| front
@@ -140,7 +144,7 @@ flowchart LR
 | Path | Role |
 |---|---|
 | `lib/index.js` | Host: session events, SSE, loopback HTTP, approval holds, auth |
-| `lib/board.js` · `lib/store.js` | State and rules for tasks, teams, scope, approvals, audit |
+| `lib/board.js` · `lib/store.js` | State and rules for tasks, teams, ownership, approvals, audit |
 | `lib/dispatcher-tools.js` · `lib/workers.js` | Dispatcher tools; member session creation, reuse, archiving |
 | `lib/modes.js` · `lib/risk.js` | Hard member-permission checks; high-risk gate |
 | `lib/verify.js` · `lib/brief.js` · `lib/monitor.js` · `lib/graph.js` | Verification, briefs, stall monitor, interaction graph |
@@ -187,15 +191,11 @@ These are plans and are **not implemented**:
 - Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
 - Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
 - Show / hide the tab per session, bigger avatar pools and stage layouts for larger teams.
+- Sound effects for the stage graph: each instrument with its own timbre, off by default.
 
 ## Acknowledgements
 
 The ideas of the interaction graph and verification were inspired by Google Antigravity's `/swarm` (an orchestrator + sub-agents + review + collaboration visualisation); only ideas were borrowed, no code or assets were copied.
-
-## Migrating from `dsh-dispatch-board`
-
-- The package name and plugin id are now `dsh-ensemble`: run `dsh plugin remove dsh-dispatch-board`, then `dsh plugin add <path to this repo>`; change `- id: dsh-dispatch-board` to `- id: dsh-ensemble` in your overlay / `--patch`; configuration keys are unchanged.
-- HTTP paths are still `/dispatch-board/*` and the data directory is still `$DSH_HOME/dispatch-board`, so existing tasks and teams keep being read.
 
 ## License
 
