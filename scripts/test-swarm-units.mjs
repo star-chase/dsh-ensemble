@@ -313,6 +313,67 @@ safe('avatar_unit_neon_bundle_files', () => {
   rec('avatar_unit_neon_bundle_files', missing.length === 0 && set.id === 'neon', { missing, sizes })
 })
 
+// ---------------- auth origin (pairing navigation) ----------------
+const authMod = await lib('auth.js')
+safe('auth_unit_origin_toplevel_nav_from_file_allowed', () => {
+  const auth = authMod.createAuth({ print: () => {} })
+  const req = (headers) => ({ headers: { host: '127.0.0.1:3075', ...headers } })
+  const fileClick = auth.originOk(req({
+    origin: 'null',
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+    'sec-fetch-user': '?1',
+  }))
+  const fileClickNoOrigin = auth.originOk(req({
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+    'sec-fetch-user': '?1',
+  }))
+  const addressBar = auth.originOk(req({
+    'sec-fetch-site': 'none',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+  }))
+  const sameOrigin = auth.originOk(req({
+    origin: 'http://127.0.0.1:3075',
+    'sec-fetch-site': 'same-origin',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-dest': 'empty',
+  }))
+  rec('auth_unit_origin_toplevel_nav_from_file_allowed', fileClick && fileClickNoOrigin && addressBar && sameOrigin, { fileClick, fileClickNoOrigin, addressBar, sameOrigin })
+})
+safe('auth_unit_origin_cross_site_api_and_iframe_rejected', () => {
+  const auth = authMod.createAuth({ print: () => {} })
+  const req = (headers) => ({ headers: { host: '127.0.0.1:3075', ...headers } })
+  const apiFetch = auth.originOk(req({
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-dest': 'empty',
+  }))
+  const apiNullOrigin = auth.originOk(req({
+    origin: 'null',
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'cors',
+    'sec-fetch-dest': 'empty',
+  }))
+  const evilOrigin = auth.originOk(req({
+    origin: 'http://evil.example',
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+  }))
+  const iframe = auth.originOk(req({
+    origin: 'null',
+    'sec-fetch-site': 'cross-site',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'iframe',
+  }))
+  const badHost = auth.hostOk(req({ host: 'evil.example' }))
+  rec('auth_unit_origin_cross_site_api_and_iframe_rejected', !apiFetch && !apiNullOrigin && !evilOrigin && !iframe && !badHost, { apiFetch, apiNullOrigin, evilOrigin, iframe, badHost })
+})
+
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)

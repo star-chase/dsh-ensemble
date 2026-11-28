@@ -1692,6 +1692,12 @@ st, ho = http("GET", f"{API}/teams", headers={"Host": "evil.example"})
 st2, og = http("POST", f"{API}/permission-prefs", {"silent": {}}, headers={"Origin": "http://evil.example"})
 st3, sf = http("GET", f"{API}/teams", headers={"Sec-Fetch-Site": "cross-site"})
 rec("sec_host_and_origin_checked", st == 403 and st2 == 403 and st3 == 403 and ho.get("code") == "bad-origin", evidence={"host": st, "origin": st2, "site": st3})
+# Top-level document navigation (Chrome click from file://) must reach the pairing page; API fetches stay blocked.
+_nav = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-User": "?1", "User-Agent": "Mozilla/5.0", "Accept": "text/html", "Origin": "null"}
+_nc = _hc.HTTPConnection(BASE.split("//")[1]); _nc.request("GET", "/dispatch-board/ui/teams", headers=_nav); _nr = _nc.getresponse(); _nbody = _nr.read(); _nct = _nr.getheader("content-type") or ""
+st_nullapi, _ = http("GET", f"{API}/teams", headers={"Origin": "null", "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"})
+rec("sec_toplevel_nav_from_file_reaches_board", _nr.status == 200 and "html" in _nct and _nbody[:1] != b"{", evidence={"status": _nr.status, "ctype": _nct, "null_origin_api": st_nullapi})
+rec("sec_null_origin_api_still_blocked", st_nullapi == 403, evidence={"status": st_nullapi})
 # Browser path: one-time ?pair= code -> HttpOnly SameSite=Strict cookie; cookie writes need a matching Origin
 st, pn = http("POST", f"{API}/pair/new", {})
 code2 = pn.get("code")
