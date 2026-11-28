@@ -41,7 +41,7 @@ check("member_remove (dispatcher)", st == 200 and mr.get("ok") and mr.get("remov
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    bctx = b.new_context(viewport={"width": 1440, "height": 900}); pg = bctx.new_page()
+    bctx = b.new_context(viewport={"width": 1440, "height": 900}, locale="zh-CN"); pg = bctx.new_page()  # zh-CN browser -> the board opens in Chinese by default
     pg.on("console", lambda m: errors.append(scrub(m.text)) if m.type == "error" else None)
     pg.on("pageerror", lambda e: errors.append("pageerror " + scrub(e)))
     pg.goto(d.shell_url("/")); pg.wait_for_timeout(4000)
@@ -51,20 +51,24 @@ with sync_playwright() as p:
     check("shell boots (no 'Failed to load plugins')", "Failed to load plugins" not in body and "did not activate" not in body)
     pg.screenshot(path=str(OUT / "01-shell-boot.png"))
 
-    def open_row(session_id):
-        row = pg.locator(f'[data-row-key="session:{session_id}"]')
+    def open_row(session_id, page=None):
+        page = page or pg
+        row = page.locator(f'[data-row-key="session:{session_id}"]')
         if not row.count():
             for label in ("Ungrouped", "未分组", "-"):
                 if row.count(): break
-                try: pg.get_by_text(label, exact=True).first.click(timeout=1500); pg.wait_for_timeout(500)
+                try: page.get_by_text(label, exact=True).first.click(timeout=1500); page.wait_for_timeout(500)
                 except Exception: pass
-                row.first.click(); pg.wait_for_timeout(1500)
+        row.first.click(); page.wait_for_timeout(1500)
 
     def ens_tab(page=None):
         page = page or pg
         t = page.get_by_role("tab", name=re.compile("^合奏"))
         if not t.count(): t = page.get_by_text(re.compile("^合奏$"))
         return t
+    def bar():
+        """keep the replay bar clear of DSH's sticky headers / invisible resize handles before clicking it"""
+        pg.evaluate("(() => { const b = document.querySelector('[data-sw=\"playbar\"]'); if (b) b.scrollIntoView({block: 'center'}) })()"); pg.wait_for_timeout(150)
     def sub(name):
         pg.locator(f'[data-sw-tab="{name}"]').click(); pg.wait_for_timeout(500)
     open_row(sid)
@@ -158,12 +162,15 @@ with sync_playwright() as p:
     check("关系图: pacing + speed dropdowns", pg.get_by_label("节奏").count() == 1 and pg.get_by_label("速度").count() == 1)
     total_posts = int(re.search(r"/\s*(\d+)", pg.inner_text(pb)).group(1))
     check("谱线: one tick per post and a playhead", pg.locator("[data-tick]").count() == total_posts and pg.locator("[data-playhead]").count() == 1, f"{pg.locator('[data-tick]').count()} vs {total_posts}")
-    pg.get_by_role("button", name="⏮").click(); pg.wait_for_timeout(300)
+    bar()
+    pg.get_by_role("button", name="⏮").dispatch_event("click"); pg.wait_for_timeout(300)
     check("关系图: ⏮ rewinds to 0 posts (podium 0 done)", "0/" in pg.inner_text(pb) and "0 / 3 完成" in pg.locator(podium).text_content())
     check("谱线: playhead sits at the start after ⏮", pg.locator("[data-playhead]").get_attribute("data-playhead") == "0")
     ph0 = pg.locator("[data-playhead] line").bounding_box()["x"]
-    for _ in range(7): pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(60)
-    pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(180)
+    bar()
+    for _ in range(7): pg.get_by_role("button", name="▶|").dispatch_event("click"); pg.wait_for_timeout(60)
+    bar()
+    pg.get_by_role("button", name="▶|").dispatch_event("click"); pg.wait_for_timeout(180)
     n1 = pg.locator("[data-note]"); tr1 = n1.first.get_attribute("transform") if n1.count() else None
     pg.wait_for_timeout(150); tr2 = n1.first.get_attribute("transform") if n1.count() else None
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / "13-tab-stage-mid-replay.png"))
@@ -177,7 +184,8 @@ with sync_playwright() as p:
     pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5); pg.wait_for_timeout(300)
     cur_txt = pg.inner_text(pb); m = re.search(r"(\d+)\s*/\s*(\d+)", cur_txt)
     check("谱线: clicking the staff seeks the replay", m and 0 < int(m.group(1)) < int(m.group(2)), cur_txt[:40].replace("\n", " "))
-    pg.get_by_role("button", name="● 实时").click(); pg.wait_for_timeout(500)
+    bar()
+    pg.get_by_role("button", name="● 实时").dispatch_event("click"); pg.wait_for_timeout(500)
     check("关系图: Live shows all work done", "3 / 3 完成" in pg.locator(podium).text_content(), pg.locator(podium).text_content().replace("\n", " "))
     pg.wait_for_timeout(1300)
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / "14-tab-stage-live.png"))
@@ -199,15 +207,19 @@ with sync_playwright() as p:
     pg.screenshot(path=str(OUT / "15-tab-graph-mentions.png"))
     # reduced motion: notes do not animate, rings do not pulse
     pg.emulate_media(reduced_motion="reduce")
-    pg.get_by_role("button", name="舞台").click(); pg.get_by_role("button", name="⏮").click(); pg.wait_for_timeout(200)
-    for _ in range(3): pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(80)
+    bar()
+    pg.get_by_role("button", name="舞台").click(); pg.get_by_role("button", name="⏮").dispatch_event("click"); pg.wait_for_timeout(200)
+    bar()
+    for _ in range(3): pg.get_by_role("button", name="▶|").dispatch_event("click"); pg.wait_for_timeout(80)
     pg.wait_for_timeout(150); r1 = pg.locator("[data-note]").first.get_attribute("transform"); pg.wait_for_timeout(500); r2 = pg.locator("[data-note]").first.get_attribute("transform")
     check("舞台: prefers-reduced-motion → notes are static, no pulsing ring", r1 == r2 and pg.locator(".sw-glowpulse").count() == 0, f"{r1} {r2} pulse={pg.locator('.sw-glowpulse').count()}")
     pg.screenshot(path=str(OUT / "15b-tab-stage-reduced-motion.png"))
     pg.emulate_media(reduced_motion="no-preference")
     # play a few steps
-    pg.get_by_role("button", name="舞台").click(); pg.get_by_role("button", name="⏮").click()
-    pg.get_by_label("速度").select_option("8"); pg.get_by_role("button", name="▶", exact=True).click(); pg.wait_for_timeout(5000)
+    bar()
+    pg.get_by_role("button", name="舞台").click(); pg.get_by_role("button", name="⏮").dispatch_event("click")
+    bar()
+    pg.get_by_label("速度").select_option("8"); pg.get_by_role("button", name="▶", exact=True).dispatch_event("click"); pg.wait_for_timeout(5000)
     check("关系图: ▶ plays the replay forward", "0/" not in pg.inner_text('[data-sw="playbar"]'), pg.inner_text('[data-sw="playbar"]')[:60].replace("\n", " "))
     # ---- click-through: a post's avatar opens that member's session
     sub("board"); pg.wait_for_selector("[data-post]")
@@ -261,7 +273,7 @@ with sync_playwright() as p:
     rm = [d.dispatch("member_remove", actor=sid, teamId="shop", role=r)[1] for r in ("tester", "docs")]
     if all(x.get("ok") for x in rm):
         pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000); sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(600)
-        check("2 members + dispatcher are seated (fixer, checker)", sorted(pg.locator("[data-seat]").evaluate_all("els => els.map(e => e.getAttribute('data-seat'))")) == sorted(["fixer", "checker", "调度员", "你"]) or pg.locator("[data-seat]").count() >= 3, str(pg.locator("[data-seat]").count()))
+        check("2 members + dispatcher are seated (fixer, checker)", sorted(pg.locator("[data-seat]").evaluate_all("els => els.map(e => e.getAttribute('data-seat'))")) == sorted(["fixer", "checker", "dispatcher", "user"]) or pg.locator("[data-seat]").count() >= 3, str(pg.locator("[data-seat]").count()))
         stage_layout("2 members", "20-stage-2-members.png")
     else: check("member_remove for the 2-member stage test", False, json.dumps(rm)[:200])
     for i in range(10):
@@ -289,6 +301,80 @@ with sync_playwright() as p:
     sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(800)
     stage_layout("16 members", "23-stage-16-members.png")
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / "23b-stage-16-members-top.png"))
+
+    # ---- i18n: Chinese by the browser's language, English by the manual switch (remembered), English by an en-US browser
+    FAKE_APPROVAL = {"items": [{"id": "ap-i18n", "toolName": "bash", "reason": "rm -rf build"}]}
+    FAKE_DRAFT = {"items": [{"id": "rq-i18n", "team": {"name": "docs-team", "description": "writes the docs", "members": [{"role": "scribe", "mode": "write", "clamped": True}]}}]}
+    def fake_queue(page):
+        page.route(re.compile(r".*/dispatch-board/api/approvals\?.*"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(FAKE_APPROVAL)))
+        page.route(re.compile(r".*/dispatch-board/api/requests\?.*"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(FAKE_DRAFT)))
+    def chrome_text(page):
+        """text of the UI chrome only (tab bar, playbar, legend, queue cards) - member/task/goal text is user data and keeps its own language"""
+        parts = []
+        for sel in ('.sw-top', '[data-sw="approvals"]', '[data-sw="drafts"]', '[data-sw="playbar"]', '[data-sw="legend"]', '[data-sw="done-row"]'):
+            loc = page.locator(sel)
+            if loc.count(): parts.append(loc.first.text_content())
+        return "\n".join(parts)
+    class _Cjk:
+        """Chinese characters in UI chrome, ignoring the language switch's own '中文' label"""
+        @staticmethod
+        def search(t): return re.search(r"[\u4e00-\u9fff]", t.replace("中文", ""))
+    CJK = _Cjk()
+    fake_queue(pg)
+    pg.evaluate("localStorage.removeItem('dsh-ensemble:lang')")
+    pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000); sub("overview"); pg.wait_for_selector('[data-sw="approvals"]', timeout=10000)
+    zh = chrome_text(pg)
+    check("i18n: zh-CN browser -> Chinese by default, switch shows 自动 selected", "总览" in zh and "动态" in zh and "成员" in zh and "关系图" in zh and pg.locator('[data-sw="lang"] [data-lang="auto"]').get_attribute("aria-pressed") == "true", zh[:80].replace("\n", " "))
+    check("i18n zh: approval queue copy (待审批 / 批准 / 拒绝)", all(w in pg.locator('[data-sw="approvals"]').text_content() for w in ("待审批 1", "批准", "拒绝")))
+    dz = pg.locator('[data-sw="drafts"]').text_content()
+    check("i18n zh: pending request copy (新建小队 / 可写 / 已收紧 / 确认创建 / 放弃)", all(w in dz for w in ("待你确认的请求 1", "新建小队：docs-team", "scribe (可写，已收紧)", "确认创建", "放弃")), dz[:120].replace("\n", " "))
+    pg.locator('[data-sw="lang"] [data-lang="en"]').click(); pg.wait_for_timeout(400)
+    check("i18n: manual switch to EN is remembered in localStorage", pg.evaluate("localStorage.getItem('dsh-ensemble:lang')") == "en")
+    en = chrome_text(pg)
+    check("i18n en: tab bar / goal row are English, no Chinese in the chrome", all(w in en for w in ("Overview", "Board", "Members", "Graph", "tasks done")) and not CJK.search(en), en[:160].replace("\n", " "))
+    ap = pg.locator('[data-sw="approvals"]').text_content()
+    check("i18n en: approval queue copy (Pending approvals / Approve / Reject)", all(w in ap for w in ("Pending approvals 1", "Approve", "Reject")) and not CJK.search(ap), ap[:80].replace("\n", " "))
+    de = pg.locator('[data-sw="drafts"]').text_content()
+    check("i18n en: pending request copy (New team / Writable, tightened / Confirm / Discard)", all(w in de for w in ("Requests awaiting your confirmation 1", "New team: docs-team", "scribe (Writable, tightened)", "Confirm", "Discard")) and not CJK.search(de), de[:140].replace("\n", " "))
+    pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000)
+    check("i18n: the choice survives a reload (still English, switch shows EN selected)", "Overview" in pg.locator(".sw-top").inner_text() and pg.locator('[data-sw="lang"] [data-lang="en"]').get_attribute("aria-pressed") == "true")
+    pg.screenshot(path=str(OUT / "30-i18n-en-overview.png"))
+    sub("board"); pg.wait_for_selector("[data-post]", timeout=10000)
+    bt = pg.locator('[data-ensemble-view]').inner_text()
+    check("i18n en: board tags are translated ([Dispatch] ...), filters and search in English", "[Dispatch]" in bt and pg.get_by_placeholder("Search posts…").count() == 1 and pg.get_by_label("Any sender").count() == 1 and pg.get_by_role("button", name="Filter ▾").count() == 1 and pg.get_by_role("button", name=re.compile("Follow")).count() == 1, "")
+    pg.get_by_placeholder("Search posts…").fill("scribe"); pg.wait_for_timeout(300)
+    mt = pg.locator("[data-post]").all_inner_texts()
+    check("i18n en: [New member] / [Member removed] posts", any("[New member]" in t for t in mt) and any("[Member removed]" in t for t in mt), str(len(mt)))
+    pg.get_by_placeholder("Search posts…").fill("")
+    pg.screenshot(path=str(OUT / "31-i18n-en-board.png"))
+    sub("members"); pg.wait_for_selector("[data-member]", timeout=10000)
+    mtx = pg.locator("[data-member]").first.inner_text()
+    check("i18n en: members tab (Dispatcher card, Search members…)", "@Dispatcher" in mtx and pg.get_by_placeholder("Search members…").count() == 1, mtx[:60].replace("\n", " "))
+    pg.screenshot(path=str(OUT / "32-i18n-en-members.png"))
+    sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(600)
+    gt = chrome_text(pg)
+    check("i18n en: graph controls, legend and summary are English", all(w in gt for w in ("Done", "Running", "Waiting", "Error", "Drag people to rearrange", "posts over")) and pg.get_by_role("button", name="Stage").count() == 1 and pg.get_by_role("button", name="Mentions").count() == 1 and pg.get_by_label("Pacing").count() == 1 and pg.get_by_label("Speed").count() == 1 and not CJK.search(gt), gt[-160:].replace("\n", " "))
+    st_txt = pg.locator('[data-sw="stage"]').text_content()
+    check("i18n en: stage labels (@Dispatcher podium, 'done', no Chinese chrome)", "@Dispatcher" in st_txt and " done" in st_txt, st_txt[:100])
+    check("i18n en: stage aria-label + staff aria-label translated", pg.locator('[data-sw="stage"]').get_attribute("aria-label") == "Orchestra stage graph" and pg.locator('[data-sw="staff"]').get_attribute("aria-label") == "Score timeline")
+    pg.screenshot(path=str(OUT / "33-i18n-en-stage.png"))
+    pg.get_by_role("button", name="Mentions").click(); pg.wait_for_selector('[data-sw="mentions"]', timeout=5000)
+    check("i18n en: mention graph labels (@Dispatcher, You)", "@Dispatcher" in pg.locator('[data-sw="mentions"]').text_content() and pg.locator('[data-node="dispatcher"]').count() == 1)
+    pg.get_by_role("button", name="Stage").click()
+    pg.locator('[data-sw="lang"] [data-lang="auto"]').click(); pg.wait_for_timeout(400)
+    check("i18n: Auto clears the choice and follows the browser again (Chinese)", pg.evaluate("localStorage.getItem('dsh-ensemble:lang')") is None and "关系图" in pg.locator(".sw-top").inner_text() and "@调度员" in pg.locator('[data-sw="stage"]').text_content())
+    pg.screenshot(path=str(OUT / "34-i18n-zh-stage.png"))
+    pg.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/requests\?.*"))
+    # an English browser (no manual choice) opens in English
+    ectx = b.new_context(viewport={"width": 1440, "height": 900}, locale="en-US"); pe = ectx.new_page()
+    pe.goto(d.shell_url("/")); pe.wait_for_timeout(4000)
+    try: pe.get_by_role("button", name=re.compile("^(Continue|继续)$")).click(timeout=1500); pe.wait_for_timeout(500)
+    except Exception: pass
+    open_row(sid, pe); pe.get_by_role("tab", name=re.compile("^(合奏|Ensemble)")).first.click(); pe.wait_for_selector('[data-ensemble-view]', timeout=20000)
+    tabs_en = " ".join(pe.get_by_role("tab").all_inner_texts())
+    check("i18n: en-US browser -> English by default, tab labelled '合奏 Ensemble'", "Overview" in pe.locator(".sw-top").inner_text() and "合奏 Ensemble" in tabs_en, tabs_en[:80])
+    pe.screenshot(path=str(OUT / "35-i18n-en-default-browser.png"))
+    ectx.close()
 
     # retired: no sidebar row, no all-dispatchers page
     check("no global 「合奏」 row in the left sidebar", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
