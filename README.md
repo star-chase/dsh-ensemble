@@ -12,12 +12,6 @@ The **Ensemble** plugin for [DeepSeek Harness (DSH)](https://www.npmjs.com/packa
 
 > **Status: research prototype.** Built for **`@deepseek-ai/dsh@0.2.1-rc.3`** and regression-tested with a mock model (`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`); it does not promise to follow later DSH versions.
 
-## Safety notice
-
-**DSH has no security boundary**: the dispatcher and the members can run commands and edit files. Do **not** run this plugin on a machine you use every day, or anywhere with real keys or production data. Put it in Docker / a VM, use a **separate `DSH_HOME`**, bind to `127.0.0.1` only, and never expose the DSH port to the internet.
-
-The plugin holds high-risk operations for your confirmation and hard-checks member permissions (read-only / write scope / no networked installs / no leaving the working directory), but these are **not a sandbox** and do not stop deliberate circumvention. See "Known limitations".
-
 ## Features
 
 ### The "Ensemble" session tab
