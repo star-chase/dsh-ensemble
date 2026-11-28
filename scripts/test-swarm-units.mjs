@@ -396,6 +396,43 @@ safe('auth_unit_pair_single_pending_code_and_stale_hint', () => {
   const reuse = auth.consumePairing(b) === false
   rec('auth_unit_pair_single_pending_code_and_stale_hint', oldRejected && newOk && reuse && uiPages.TEAMS_PAGE_JS.includes('配对码，但它无效'), { oldRejected, newOk, reuse })
 })
+
+// ---- per-session 「合奏」 tab data (lib/swarm-view.js)
+const swarm = await lib('swarm-view.js')
+safe('swarm_view_unit_human_text_and_goal', () => {
+  const h = swarm.humanText
+  const wrapped = h('【用户最新指令（优先）】\n用户说：「修一下折扣」\n')
+  const sys = ['[dispatch-milestone] x', 'Current runtime context. foo', '【别的系统提示】'].map(h)
+  const { goal, posts } = swarm.buildSwarmBoard({
+    rows: [{ seq: 1, at: '2026-01-01T00:00:03Z', from: 'dispatcher', to: 'm:t/fixer', kind: 'dispatch', taskId: 'T1', label: 'x' }],
+    tasks: [{ id: 'T1', goal: '修折扣', role: 'fixer', teamId: 't', brief: { owns: ['calc.py'], done: '通过' }, createdAt: '2026-01-01T00:00:03Z' }],
+    events: [
+      { type: 'user/message', text: '你好', at: '2026-01-01T00:00:00Z' },
+      { type: 'user/message', text: 'calc.py 的折扣算错了，帮我修一下', at: '2026-01-01T00:00:01Z' },
+      { type: 'user/message', text: '[dispatch-milestone] 完成', at: '2026-01-01T00:00:02Z' },
+      { type: 'assistant/message', text: '', at: '2026-01-01T00:00:02Z' },
+      { type: 'assistant/message', text: '好的，已派给 fixer', at: '2026-01-01T00:00:04Z' },
+    ],
+  })
+  rec('swarm_view_unit_human_text_and_goal', wrapped === '修一下折扣' && sys.every((x) => x === '') && goal && goal.text.includes('折扣') && !goal.text.includes('你好')
+    && posts.length === 4 && posts.map((p) => p.n).join() === '1,2,3,4' && posts[2].kind === 'dispatch' && posts[2].text.includes('`calc.py`') && posts[2].thread === 'T1', { goal, kinds: posts.map((p) => p.kind) })
+})
+safe('swarm_view_unit_verify_rounds_are_own_threads', () => {
+  const tasks = [
+    { id: 'W', goal: 'g', role: 'fixer', teamId: 't', verification: { status: 'passed', history: [{ round: 1, verifyTaskId: 'V1', verdict: 'fail', problems: [{ path: 'a.py', desc: '少了小数' }], summary: '不行', at: '2026-01-01T00:00:05Z' }, { round: 2, verifyTaskId: 'V2', verdict: 'pass', problems: [], summary: '行了', tests: '4 passed', at: '2026-01-01T00:00:09Z' }] } },
+    { id: 'V1', kind: 'verify', verifiesTaskId: 'W', role: 'checker', teamId: 't', round: 1, report: { status: 'done', summary: 'r1' } },
+    { id: 'V2', kind: 'verify', verifiesTaskId: 'W', role: 'checker', teamId: 't', round: 2, report: { status: 'done', summary: 'r2' } },
+  ]
+  const rows = [
+    { at: '2026-01-01T00:00:05Z', from: 'm:t/checker', to: 'dispatcher', kind: 'report', taskId: 'V1', label: '验收 fail' },
+    { at: '2026-01-01T00:00:06Z', from: 'm:t/checker', to: 'm:t/fixer', kind: 'problems', taskId: 'W', label: '第1轮 1 个问题' },
+    { at: '2026-01-01T00:00:09Z', from: 'm:t/checker', to: 'dispatcher', kind: 'report', taskId: 'V2', label: '验收 pass' },
+    { at: '2026-01-01T00:00:10Z', from: 'm:t/checker', to: 'dispatcher', kind: 'verdict', taskId: 'W', label: '验收通过' },
+  ]
+  const { posts } = swarm.buildSwarmBoard({ rows, tasks, events: [] })
+  rec('swarm_view_unit_verify_rounds_are_own_threads', posts.length === 3 && posts[0].thread === 'V1' && posts[0].tag === '未通过' && posts[1].tag === '验收问题' && posts[1].thread === 'W'
+    && posts[1].text.includes('`a.py`') && posts[2].thread === 'V2' && posts[2].tag === '通过' && posts[2].text.includes('4 passed'), { tags: posts.map((p) => p.tag), threads: posts.map((p) => p.thread) })
+})
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)
