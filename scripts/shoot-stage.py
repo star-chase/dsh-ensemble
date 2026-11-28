@@ -85,9 +85,11 @@ with sync_playwright() as p:
     # video (<15 s)
     if not a.no_video:
         vd = OUT / f"{a.prefix}-video-tmp"; vd.mkdir(exist_ok=True)
+        t_ctx = time.time()
         ctx = b.new_context(viewport={"width": 1280, "height": 860}, locale=LOC, record_video_dir=str(vd), record_video_size={"width": 1280, "height": 860}); pg = ctx.new_page(); pg.goto(d.shell_url("/")); set_lang(pg)
         open_graph(pg)
         pg.evaluate("window.scrollTo(0,0); document.querySelector('[data-sw=\"playbar\"]').scrollIntoView({block:'start'})"); pg.wait_for_timeout(900)
+        t_ready = time.time() - t_ctx  # everything before this is DSH loading: cut it from the clip
         fire(pg, "⏮"); pg.wait_for_timeout(300)
         pg.locator('[data-sw="playbar"]').locator("select").nth(1).select_option("2")
         pg.get_by_role("button", name="▶", exact=True).dispatch_event("click"); pg.wait_for_timeout(5200)
@@ -99,7 +101,7 @@ with sync_playwright() as p:
         pg.mouse.move(700, 120); pg.wait_for_timeout(600)
         v = pg.video; ctx.close(); src = pathlib.Path(v.path())
         dst = OUT / f"{a.prefix}-stage.webm"; src.replace(dst)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-t", "14", "-i", str(dst), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26", str(OUT / f"{a.prefix}-stage.mp4")], check=False)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{max(0.0, t_ready - 0.4):.2f}", "-t", "14", "-i", str(dst), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26", str(OUT / f"{a.prefix}-stage.mp4")], check=False)
         try: vd.rmdir()
         except Exception: pass
         dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(OUT / f"{a.prefix}-stage.mp4")], capture_output=True, text=True).stdout.strip()
