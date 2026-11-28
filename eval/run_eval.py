@@ -170,7 +170,10 @@ def merge_usage(rows):
             continue
         inp = int(row.get("inputTokens") or row.get("prompt_tokens") or 0)
         hit = int(row.get("cacheReadTokens") or row.get("prompt_cache_hit_tokens") or 0)
-        miss = int(row.get("uncachedInputTokens") or row.get("prompt_cache_miss_tokens") or max(0, inp - hit))
+        # DSH-native usage rows (cacheReadTokens present) already report inputTokens as the uncached part
+        # (totalTokens = input + output + cacheRead); OpenAI-style prompt_tokens includes the cache hits.
+        native = "cacheReadTokens" in row and "prompt_tokens" not in row
+        miss = int(row.get("uncachedInputTokens") or row.get("prompt_cache_miss_tokens") or (inp if native else max(0, inp - hit)))
         out = int(row.get("outputTokens") or row.get("completion_tokens") or 0)
         acc["inputTokens"] += inp
         acc["uncachedInputTokens"] += miss
