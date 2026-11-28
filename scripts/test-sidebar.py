@@ -22,8 +22,8 @@ def check(name, ok, extra=""):
 def raw(path, headers=None):
     req = urllib.request.Request(d.BASE + path, headers=headers or {})
     try:
-        with urllib.request.urlopen(req, timeout=15) as r: return r.status, r.read().decode()
-    except urllib.error.HTTPError as e: return e.code, e.read().decode()
+        with urllib.request.urlopen(req, timeout=15) as r: return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace")
 st, _ = raw("/dispatch-board/api/session-context?sessionId=" + sid); check("anonymous request to board api is 401", st == 401, str(st))
 st, ctxj = d.http("GET", "/session-context?sessionId=" + sid); check("session-context(dispatcher) kind", st == 200 and ctxj.get("kind") == "dispatcher", json.dumps(ctxj)[:120])
 tasks = d.http("GET", "/tasks?actor=" + sid)[1]["items"]
@@ -152,19 +152,22 @@ with sync_playwright() as p:
     try: urllib.request.urlopen(req, timeout=15); wst = 200
     except urllib.error.HTTPError as e: wst = e.code
     check("DSH cookie WRITE without an Origin header is refused (403)", wst == 403, str(wst))
-    ck = None
+    ck_keep = ck; ck = None
 
     # retired: no sidebar row, no all-dispatchers page
     check("no global 「合奏」 row in the left sidebar", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
     pg.screenshot(path=str(OUT / "06-sidebar-has-no-global-row.png"))
+    # the old standalone UI is gone: no pages under /dispatch-board/ui/ except the avatar assets
+    for pth in ("/dispatch-board/ui/teams", "/dispatch-board/ui/teams?session=" + wk["workerSessionId"], "/dispatch-board/ui/open-shell"):
+        st, _ = raw(pth, {"cookie": ck_keep}); check("standalone page is gone: " + pth.split("?")[0], st in (401, 404), str(st))
+    st, _ = raw("/dispatch-board/ui/avatars/violin", {}); check("avatar assets still served", st == 200, str(st))
     pg2 = bctx.new_page()
-    pg2.goto(d.BASE + "/dispatch-board/ui/teams"); pg2.wait_for_timeout(1500)
-    t0 = pg2.inner_text("body")
-    check("standalone page without ?session shows no team list", "按会话查看" in t0 and "新建小队" not in t0, t0[:50].replace("\n", " "))
-    pg2.goto(d.BASE + "/dispatch-board/ui/teams?session=" + wk["workerSessionId"]); pg2.wait_for_selector(".card.click", timeout=15000)
-    t1 = pg2.inner_text("body")
-    check("standalone page with ?session shows only that session's team", "demo-shop" in t1 and pg2.locator(".card.click").count() == 1, t1[:40].replace("\n", " "))
-    pg2.screenshot(path=str(OUT / "07-standalone-page-per-session.png"))
+    try: pg2.goto(d.BASE + "/dispatch-board/ui/teams"); pg2.wait_for_timeout(800)
+    except Exception: pass
+    body2 = ""
+    try: body2 = pg2.inner_text("body")
+    except Exception: pass
+    check("browser navigation to the old page shows no UI", "按会话查看" not in body2 and "新建小队" not in body2)
     pg2.close()
     st, _ = raw("/dispatch-board/api/overview", {"cookie": "x=y"}); check("/api/overview route is gone", st in (401, 404), str(st))
     st, ov = d.http("GET", "/overview"); check("/api/overview with the board token is 404", st == 404, str(st))

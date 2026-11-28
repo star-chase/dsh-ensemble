@@ -33,7 +33,7 @@ dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
 - `DSH_HOME`：DSH 数据目录（必须与日常实例分开）
 - `DSH_PORT`：端口（默认 3085）
 
-启动后，终端会打印一次性配对链接。打开即可使用独立的小队看板：`/dispatch-board/ui/teams`。DSH 壳里的侧栏也有「合奏」面板。
+启动后在 DSH 里打开任意调度员会话，会话顶部 Chat / Trajectory 旁边有「合奏」页签（跟随 DSH 登录，**不需要配对**）。旧的独立页面 `/dispatch-board/ui/*`、侧栏 iframe 面板和「所有小队」总览都已删除。终端打印的一次性配对码只给脚本 / 测试用（`POST /dispatch-board/api/pair`）。
 
 模拟回归（不调用真实模型、只绑 127.0.0.1）：
 
@@ -59,7 +59,7 @@ dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
 
 - 包名与插件 id 现为 `dsh-ensemble`。在 profile 中先 `dsh plugin remove dsh-dispatch-board`，再 `dsh plugin add <本仓库路径>`。
 - overlay / `--patch` 里的 `- id: dsh-dispatch-board` 要改成 `- id: dsh-ensemble`。配置键（`holdRiskTools`、`monitor`、`ssePath`、`avatarSet` 等）不变。
-- **HTTP 路径仍是 `/dispatch-board/*`**（配对 Cookie、书签、SSE 不用改）。
+- **HTTP 路径仍是 `/dispatch-board/*`**（SSE、脚本不用改）。
 - **数据目录仍是 `$DSH_HOME/dispatch-board`**（已有任务与小队会继续被读到）。
 
 ## 借鉴 Antigravity `/swarm` 的说明
@@ -317,22 +317,25 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 | `POST /api/tasks/:id/cancel` / `…/reassign` | 插件立即执行并通知/打断调度员 |
 | `GET /api/test/notices`（测试用） | 已发给调度员的通知、自动放行记录、已处理审批 |
 
-## 看板：创建 / 编辑智能体小队（暗色，中文）
+## 「合奏」会话页签（DSH 壳里，暗色，中文）
 
-插件自带一个独立页面 `GET /dispatch-board/ui/teams`（原生 JS，无构建；`lib/ui.js`），侧栏「智能体小队」面板用 iframe 嵌入。样式参照三张参考图：创建表单（基本信息：名字*/简介 +「自动生成简介」，运行环境：工作区，右侧实时预览卡，创建/取消）、小队详情（返回、编辑小队、成员列表 + 添加成员、运行中、运行记录、删除小队）、成员表单（名字、预设、权限、模型、思考档位、简介）。
+前端只有一个：DSH web 客户端里的 `conversation.view` 页签「合奏」（`lib/client.js`，React，随插件 `dsh.client` 入口加载；`lib/swarm-view.js` 是它的数据整形）。它和 Chat / Trajectory 并排，点开后整块主视图换成该会话**所属调度员的小队看板**：
 
-和参考图的差别（按我们的模型）：
-- 成员表单多「工作目录」（创建时固定，留空 = 小队工作区）、「生命周期」（短工/常驻）、「并发上限」；「权限」= mode 只读/可写/自动，选「可写」时可填 `writeGlobs`（如 `**/*.md`）。思考档位存为 `member.thinking`，开会话时尽力作为 `reasoningEffort` 传给 `selectModel`，适配器不认就退回模型默认。
-- 没有 Lead / 整队运行；改为显示「托管：<调度员>」或「未托管」（`managedBy`，由各调度员范围计算），成员显示空闲/忙碌（`load.members[role].free`）。
-- 运行记录列出该小队的任务；删除文件声明的小队只写屏蔽（见上文），页面会提示。
-- 「自动生成简介」是名字/成员/工作区套模板，不调用模型。
-- 用户在页面上改成员 mode / cwd 直接生效（需要用户令牌，见下文）；改 cwd 会重置常驻会话。
-
-接口（均在既有 HTTP API 上）：`GET /api/options`（工作区、预设、模型候选）、`GET /api/teams[/id]` 增加 `managedBy`，团队增加 `description`，成员增加 `description/cwd/thinking`；创建、编辑、删除沿用 `POST/PATCH/DELETE /api/teams`。截图：`docs/screens/*.png`（`DISPATCH_SCREENSHOTS=1 ./scripts/test-dispatch.sh` 时用演示数据重拍，脚本 `scripts/screenshot_teams.py`，headless chrome）。
+- 每个会话的页签只显示**它自己的小队**（调度员会话、成员会话都指向同一个调度员的小队；成员会话里标「本会话」）。没有跨调度员的总览页。不属于任何小队的会话显示说明。
+- 布局参照 agy 的 swarm 视图（只复制结构与交互，不复制素材；头像用我们自己的 neon 乐器头像）：头部 = 小队名 + ● 实时；四个子页签：
+  - **总览**：目标卡（取调度员收到的第一条真正的用户请求）、「N / M 个任务完成」可展开行、线程列表（状态点、标题、已完成/进行中、进度条 k/n、展开后看简述并「查看对话 / 轨迹 →」直接切到该成员会话；已完成但未验收的任务有「交给 @验收员 验收」按钮）、团队（调度员大卡 + 「全部 / 各成员」头像筛选）、待审批和待确认的小队草稿（批准 / 拒绝、确认创建 / 放弃）。
+  - **动态**（计数 = 帖子数）：搜索、过滤（按标签）、发送者/接收者下拉、跟随开关、成员筛选、帖子流（头像、`@发送者 → @接收者`、`#序号 · 时间`、`[派单|完成|交验收|未通过|通过…]` 标签、Markdown 含行内代码，过长折叠可展开；点头像跳到该成员会话）。
+  - **成员**（计数）：搜索；调度员在最上，然后是团队成员（角色、模型、最新帖子序号和内容）。
+  - **关系图**：回放条（⏮ ◀ ▶ ▶| 、拖动条、实时）、「N 条动态，历时 X」、蜂巢 / 提及切换、节奏与速度下拉。蜂巢 = 按线程分组的六边形（k/n），中央调度员六边形显示「x / y 完成」，成员状态点；图例：已完成（绿）、刚发消息（蓝）、等待（黄虚线）。提及 = 成员之间的交互图。
+- 数据映射：任务/派单 → 线程；调度员会话事件 + 交互日志（`graph`）→ 帖子（`GET /api/session-board?sessionId=`）；验收每一轮是自己的线程；目标取调度员的第一条用户请求（跳过寒暄和派单前的短回答）。
+- 认证：页签用 DSH 自己的 owner 会话（`connection.admit`，HttpOnly、SameSite=Strict、Host/Origin/Sec-Fetch 围栏）访问 `/dispatch-board/api/*`，**不需要配对**；页面脚本和 worker 读不到这份凭据；owner 会话的写请求必须带同源 `Origin`。脚本 / 测试仍用配对换来的令牌头。
+- 接口：`GET /api/session-context?sessionId=`（这个会话属于谁）、`GET /api/session-board?sessionId=`（目标 + 帖子 + 调度员模型）；其余沿用既有 `GET /api/teams|tasks|approvals|requests|graph`、`POST /api/tasks/:id/verify`、`/api/approvals/:id/approve|reject`、`/api/requests/:id/confirm|reject`、SSE `/dispatch-board/events`。头像静态资源 `/dispatch-board/ui/avatars/:id[.webp|.gif]` 保留（客户端要用）。
+- 已删除：独立页面 `/dispatch-board/ui/teams`、`open-shell`、配对页、旧协作图页、小队/成员表单页、`/api/overview`、`/api/sessions`。小队的创建与成员变更现在走调度员工具（草稿 → 用户确认，成员增删见下）或 HTTP API（`POST/PATCH/DELETE /api/teams`，需令牌）。
+- 局限：页签对每个会话都显示（插件没法按会话隐藏），不属于小队的会话里是说明文字；`/api/teams|tasks|…` 在用持有令牌的脚本调用时仍可不带 actor 看全部（回归依赖这个）；目标/帖子正文按中文提示词整形；调度员模型取不到时留空。
 
 ## 调度员根据一句话起草小队（只起草，用户确认才创建）
 
-工具 `dispatch_draft_team`（name、description、project、members[…]、prompt）只生成**草稿**：存为 pending（`team-drafts.json`），在看板「智能体小队」页顶部显示确认卡，并把摘要作为工具结果返回，由调度员在聊天里转述。**不会创建任何东西**。
+工具 `dispatch_draft_team`（name、description、project、members[…]、prompt）只生成**草稿**：存为 pending（`team-drafts.json`），在「合奏」页签的总览顶部显示确认卡，并把摘要作为工具结果返回，由调度员在聊天里转述。**不会创建任何东西**。
 
 - 草稿权限只能是默认（`write`）或更严（`readonly`）；请求 `auto` 会被收紧为 `write`（卡上标「权限已收紧」，并在 notes 里说明）。只有用户在卡上自己改才能放宽。
 - 工作区和成员 `cwd` 必须落在允许的工作区内（插件默认工作区、配置 `workspaces`、已有小队的 project，成员 cwd 也可在本小队 project 下），否则 `workspace-not-allowed` / `cwd-not-allowed`。
@@ -403,9 +406,9 @@ DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队�
 ### 用户令牌
 
 - 插件启动时生成随机令牌，**只存在插件进程内存里**：不写盘、不进会话环境变量、不进提示词、不进日志，也不在任何会话能读的目录里。
-- 交给人的方式是**配对**：启动时一次性配对码打印到 DSH 的标准输出（`[dispatch-board] user pairing …?pair=<code>`），15 分钟内、只能用一次（猜错 5 次作废）。在浏览器打开 `/dispatch-board/ui/teams?pair=<code>`，服务端设置 `HttpOnly; SameSite=Strict` Cookie（页面 JS 读不到）。脚本用 `POST /api/pair {code}` 换一次令牌，之后带头 `X-Board-User-Token`。已配对的用户可以 `POST /api/pair/new` 给另一个浏览器发新码（码只在响应里返回，不打印）。
+- 给脚本的方式是**配对**：启动时一次性配对码打印到 DSH 的标准输出（`[dispatch-board] script pairing code … pair=<code>`），15 分钟内、只能用一次（猜错 5 次作废）。**人不用配对**：「合奏」页签走 DSH 的 owner 会话（见上）。脚本 / 测试用 `POST /api/pair {code}` 换一次令牌（同时设 `HttpOnly; SameSite=Strict` Cookie），之后带头 `X-Board-User-Token`。已配对的用户可以 `POST /api/pair/new` 给另一个浏览器发新码（码只在响应里返回，不打印）。
 - 为什么不把令牌放进页面或写文件：同一系统用户下的 worker 会话能 `curl` 回环地址、也能读同用户的文件，页面里注入的令牌或磁盘上的令牌文件它们都拿得到。
-- 所有 API 路由（包括读）都要令牌；仅 `GET /api/health`（只返回存活，带令牌才有详情）、静态页面壳（不含数据）、`POST /api/pair` 公开。读也要令牌是刻意的设计：调度员/worker 看不到别人的团队、任务和待确认请求，成本只是多带一个头 / Cookie。
+- 所有 API 路由（包括读）都要令牌；仅 `GET /api/health`（只返回存活，带令牌才有详情）、头像静态资源、`POST /api/pair` 公开。读也要令牌是刻意的设计：调度员/worker 看不到别人的团队、任务和待确认请求，成本只是多带一个头 / Cookie。
 - `Host` 必须是回环名（防 DNS rebinding）；带 `Origin` 的请求必须与 `Host` 一致，`Sec-Fetch-Site: cross-site` 拒绝；Cookie 认证的写请求必须带同源 `Origin`（防 CSRF），用头令牌的脚本不受这条限制。
 - `/api/test/*`（能建会话、跑工具、冒充任意 actor）默认关闭，返回 404；只有配置 `testRoutes: true` 才开，回归脚本和评测脚本的覆盖配置里才打开。
 - 受管 worker 的 bash 硬检查里多一条：命令里出现 `/dispatch-board/` 或 `x-board-user-token` 直接拦下（`board-api`）。这只是纵深防御——没有令牌它们本来也只会得到 401。
@@ -430,7 +433,7 @@ DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队�
 | **公开任务简报**（`lib/brief.js`） | 派单时可带 `brief: {owns, mustNotTouch, done}`。存进任务、显示在看板和 `dispatch_task_status` 快照里、拼进成员的首条提示（同目录里其他进行中任务的简报也给它看）。收工 / 取消 / 改派时，用**文件快照**核对：改了「不要碰」的文件、或超出「负责」范围，就在唤醒摘要里加一行「简报核对：…（未申报 / 已申报越界）」，和原来的 out-of-scope 核对同一套路。**从不拦写入**。只有像路径的条目（含 `/`、`*`、扩展名）参与核对，自然语言条目只展示。负责范围与其他进行中任务重叠时，派单结果里给 `briefWarnings`（只提醒）。 | 第一档（调度员随派单填写）；改派可整份替换，旧简报留在改派链里 |
 | **验收成员**（`lib/verify.js`） | 成员可标 `kind: verifier`——**固定只读**（store 强制，改模式会被拒）。写手完成后：小队策略 `off` / `suggest` / `auto`（**有验收成员时默认 `auto`**，2026-11-28 决定；无验收成员则为 `off`）。`auto` 下写手完成后插件直接开验收，**验收结束前不向调度员发「已改完，正在验收」**，只在通过 / 用尽轮数 / 出错时叫醒一次。`suggest` 在唤醒里加「【待验收】…可选：…（优先不同模型）」；调度员用 `dispatch_verify_task {taskId, role}` 交给只读成员（插件只校验：只读、目录覆盖写手目录、不是写手本人；同模型给警告）。验收是单独的 `kind:'verify'` 任务，读快照里的改动文件、跑测试、用 `member_report` 的 `verdict: pass|fail` + `problems[]` 给结论。不通过就把问题作为新一段交回写手（同一任务、新快照段），再复验，**最多 N 轮（默认 2，上限 3）**。验收成员自己改了文件会被标出。 | 建验收成员 = **第三档**（调度员只能 `dispatch_draft_team` / `dispatch_request_member_change` 起草，草稿里强制只读，用户确认才生效）；小队验收策略 = 用户（表单 / 确认卡）；交给某人验收 = **第一档**（`dispatch_verify_task`、派单时 `verifyWith`）；有效策略为 `auto`（用户设置，或有验收成员时的默认）时，调度员的 `verify:false` 无效 |
 | **看板监控**（`lib/monitor.js`） | 插件里的定时器，**不调模型**：成员 `monitorStallMs` 没有任何会话事件（疑似卡住）；任务还显示运行但成员已空闲 / 会话没了；全员空闲、调度员也空闲，但还有排队 / 待接管 / 待验收的事。发现后给调度员一条短的 `[dispatch-monitor]` 唤醒（`clipAtBoundary`，一次最多 4 项），按「事件段」去重、每任务最多 3 次、每调度员冷却 2 分钟；等用户审批的成员不算卡住。任务上挂 `monitor` 标记（看板 / 快照可见），成员一有新事件就清掉。**从不自己取消、改派或重派**。 | 不属于任何档：只读观察 + 提醒；动作仍由调度员按原有档位决定 |
-| **协作图与回放**（`lib/graph.js`，看板 `#/graph`） | 插件把用户、调度员、各成员、验收成员、监控之间的每次往来记成一行（派单、插话、汇报、完成、送验收、退回问题、复验、结论、审批、监控提醒、用户消息 / 回复——**只记插件生成的标签，不记消息正文**），存 `interactions.json`（环形，`graphMaxRows`）。`GET /api/graph?actor=&since=&limit=` 按调度员隔离；SSE 实时推 `graph` 事件。看板页：节点可拖（位置存在本机 localStorage）、线宽 ∝ log(次数) 并标次数、按类型着色；回放滑杆 / 播放 / 「实时」；右侧事件列表和监控面板。 | 只读视图；与原看板同一套暗色样式 |
+| **协作图与回放**（`lib/graph.js`，「合奏」页签的「关系图」） | 插件把用户、调度员、各成员、验收成员、监控之间的每次往来记成一行（派单、插话、汇报、完成、送验收、退回问题、复验、结论、审批、监控提醒、用户消息 / 回复——**只记插件生成的标签，不记消息正文**），存 `interactions.json`（环形，`graphMaxRows`）。`GET /api/graph?actor=&since=&limit=` 按调度员隔离；SSE 实时推 `graph` 事件。看板页：节点可拖（位置存在本机 localStorage）、线宽 ∝ log(次数) 并标次数、按类型着色；回放滑杆 / 播放 / 「实时」；右侧事件列表和监控面板。 | 只读视图；与原看板同一套暗色样式 |
 
 看板任务行新增：简报、简报越界、验收状态（含第几轮）、监控标记的徽标；成功且未在验收的写手任务有「交给验收」按钮（`POST /api/tasks/:id/verify`，用户身份；带 actor 时按调度员范围校验）。小队表单多了「改动验收」（不验收 / 建议 / 自动、轮数、指定验收成员）；成员表单多了「验收成员」勾选（勾上即锁定只读）。
 

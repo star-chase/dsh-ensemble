@@ -374,19 +374,7 @@ safe('auth_unit_origin_cross_site_api_and_iframe_rejected', () => {
   rec('auth_unit_origin_cross_site_api_and_iframe_rejected', !apiFetch && !apiNullOrigin && !evilOrigin && !iframe && !badHost, { apiFetch, apiNullOrigin, evilOrigin, iframe, badHost })
 })
 
-// ---------------- pairing / shell continue pages ----------------
-const uiPages = await lib('ui.js')
-safe('auth_unit_pairing_success_html_is_same_origin_continue', () => {
-  const html = uiPages.pairingSuccessHtml()
-  rec('auth_unit_pairing_success_html_is_same_origin_continue', typeof html === 'string' && html.includes('location.replace') && html.includes('/dispatch-board/ui/teams') && html.includes('referrer') && html.includes('no-referrer') && html.includes('http-equiv="refresh"') && !html.includes('?pair=') && !/token=/i.test(html), { hasReplace: html.includes('location.replace'), len: html.length })
-})
-safe('auth_unit_shell_open_html_validates_token', () => {
-  const ok = uiPages.shellOpenHtml('abcDEF0123_-')
-  const bad = uiPages.shellOpenHtml('abc def')
-  const empty = uiPages.shellOpenHtml('')
-  rec('auth_unit_shell_open_html_validates_token', typeof ok === 'string' && ok.includes('location.replace') && ok.includes('/?token=abcDEF0123_-') && ok.includes('no-referrer') && bad === null && empty === null, { ok: typeof ok, bad, empty })
-})
-
+// ---------------- pairing (scripts only; no pairing page) ----------------
 safe('auth_unit_pair_single_pending_code_and_stale_hint', () => {
   const auth = authMod.createAuth({ print: () => {} })
   const a = auth.issuePairing({ silent: true })
@@ -394,7 +382,7 @@ safe('auth_unit_pair_single_pending_code_and_stale_hint', () => {
   const oldRejected = auth.consumePairing(a) === false
   const newOk = auth.consumePairing(b) === true
   const reuse = auth.consumePairing(b) === false
-  rec('auth_unit_pair_single_pending_code_and_stale_hint', oldRejected && newOk && reuse && uiPages.TEAMS_PAGE_JS.includes('配对码，但它无效'), { oldRejected, newOk, reuse })
+  rec('auth_unit_pair_single_pending_code_and_stale_hint', oldRejected && newOk && reuse, { oldRejected, newOk, reuse })
 })
 
 // ---- per-session 「合奏」 tab data (lib/swarm-view.js)

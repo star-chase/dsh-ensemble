@@ -1464,10 +1464,6 @@ rec("source_mask_clears_when_file_gone",
 
 # ---------- 5) team management page + API (board UI) ----------
 UI = f"{BASE}/dispatch-board"
-req = urllib.request.Request(f"{UI}/ui/teams")
-with urllib.request.urlopen(req, timeout=15) as resp:
-    page_html = resp.read().decode(); page_status = resp.status; page_ct = resp.headers.get("content-type", "")
-rec("ui_page_served", page_status == 200 and "text/html" in page_ct and "合奏" in page_html and "添加成员" in page_html and "自动生成简介" in page_html and "sk-" not in page_html, evidence={"status": page_status, "bytes": len(page_html)})
 st, opts = http("GET", f"{UI}/api/options")
 ws_paths = [w["path"] for w in (opts.get("options") or {}).get("workspaces") or []]
 rec("ui_options_workspaces_presets", st == 200 and any(x.endswith("/workspaces") for x in ws_paths) and "dispatch-worker" in (opts.get("options") or {}).get("presets", []), evidence={"workspaces": ws_paths[:3], "presets": (opts.get("options") or {}).get("presets")})
@@ -1621,26 +1617,6 @@ st, mteams = http("GET", f"{UI}/api/teams")
 rec("ui_draft_via_dispatcher_tool", bool(md) and mmodes == {"writer": "write", "researcher": "write"} and (md or {}).get("prompt") and not any(t["id"] == md["team"]["id"] for t in mteams.get("items", [])), evidence={"draft": (md or {}).get("id"), "modes": mmodes, "created_yet": False})
 if md: http("POST", f"{UI}/api/team-drafts/{md['id']}/reject", {})
 
-if os.environ.get("DISPATCH_SCREENSHOTS"):
-    # demo data for docs/screens (does not affect the checks above)
-    shot_dir = str((WORKDIR / "proj-docs-team").resolve()); os.makedirs(shot_dir, exist_ok=True)
-    http("POST", f"{UI}/api/teams", {"id": "team-docs-demo", "name": "文档小队", "description": "维护 README、CHANGELOG 与接口文档，只改 markdown。", "project": shot_dir, "members": [
-        {"role": "writer", "description": "写和更新文档，只改 .md 文件", "lifecycle": "ephemeral", "mode": "write", "writeGlobs": ["**/*.md"], "preset": "dispatch-worker", "provider": "dispatch-mock", "model": "dispatch-worker-strong", "thinking": "low", "maxConcurrent": 1, "cwd": shot_dir},
-        {"role": "reviewer", "description": "只读审阅文档，指出缺漏", "lifecycle": "resident", "mode": "readonly", "preset": "dispatch-worker", "maxConcurrent": 1},
-        {"role": "researcher", "description": "调研外部资料并整理要点", "lifecycle": "ephemeral", "mode": "auto", "preset": "dispatch-worker", "maxConcurrent": 2}]})
-    st, sf = dispatch("create_front", cwd=str(WORKDIR / "front-docs"))
-    SD = (sf.get("created") or {}).get("sessionId")
-    dispatch("scope_add", actor=SD, teams=["team-docs-demo"])
-    st, t1 = dispatch("create", actor=SD, team="team-docs-demo", role="reviewer", goal="审阅 README 的安装章节", prompt="echo 审阅完成", sourceSessionId=SD)
-    time.sleep(5)
-    dispatch("draft_team", **{"actor": SD, "name": "调研小队", "description": "按需检索资料并整理成要点。", "prompt": "帮我组一个做资料调研的小队", "members": [{"role": "searcher", "description": "检索并核对资料来源", "mode": "readonly"}, {"role": "summarizer", "description": "把资料写成要点", "mode": "auto"}]})
-    dispatch("request_member_change", actor=SD, teamId="team-docs-demo", addMembers=[{"role": "translator", "description": "把文档译成英文", "mode": "write"}], setModes=[{"role": "reviewer", "mode": "write"}], reason="需要它直接改文档，不只是提意见")
-    st, t2 = dispatch("create", actor=SD, team="team-docs-demo", role="writer", goal="补全 API 文档的错误码说明", prompt="[mock-slow] echo 写文档", sourceSessionId=SD)
-    import subprocess
-    shot_code = http("POST", f"{BASE}/dispatch-board/api/pair/new", {})[1].get("code")
-    r = subprocess.run([sys.executable, os.path.join(SKETCH_DIR, "scripts", "screenshot_teams.py"), BASE, os.path.join(SKETCH_DIR, "docs", "screens"), "team-docs-demo", "writer"], capture_output=True, text=True, timeout=120, env={**os.environ, "BOARD_PAIR_CODE": shot_code or ""})
-    print(r.stdout[-600:], r.stderr[-600:])
-
 # ---------- 7) user identity (token) + three-tier permissions ----------
 import http.client as _hc, urllib.parse as _up
 API = f"{BASE}/dispatch-board/api"
@@ -1696,25 +1672,21 @@ st, ho = http("GET", f"{API}/teams", headers={"Host": "evil.example"})
 st2, og = http("POST", f"{API}/permission-prefs", {"silent": {}}, headers={"Origin": "http://evil.example"})
 st3, sf = http("GET", f"{API}/teams", headers={"Sec-Fetch-Site": "cross-site"})
 rec("sec_host_and_origin_checked", st == 403 and st2 == 403 and st3 == 403 and ho.get("code") == "bad-origin", evidence={"host": st, "origin": st2, "site": st3})
-# Top-level document navigation (Chrome click from file://) must reach the pairing page; API fetches stay blocked.
-_nav = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-User": "?1", "User-Agent": "Mozilla/5.0", "Accept": "text/html", "Origin": "null"}
-_nc = _hc.HTTPConnection(BASE.split("//")[1]); _nc.request("GET", "/dispatch-board/ui/teams", headers=_nav); _nr = _nc.getresponse(); _nbody = _nr.read(); _nct = _nr.getheader("content-type") or ""
 st_nullapi, _ = http("GET", f"{API}/teams", headers={"Origin": "null", "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"})
-rec("sec_toplevel_nav_from_file_reaches_board", _nr.status == 200 and "html" in _nct and _nbody[:1] != b"{", evidence={"status": _nr.status, "ctype": _nct, "null_origin_api": st_nullapi})
 rec("sec_null_origin_api_still_blocked", st_nullapi == 403, evidence={"status": st_nullapi})
-# Browser path: one-time ?pair= code -> HttpOnly SameSite=Strict cookie, then a 200 same-origin continue
-# (not 302: Chrome will not send a Strict cookie on a redirect hop that started cross-site, e.g. file://).
+# Pairing (scripts / tests only): one-time code -> POST /api/pair -> token + HttpOnly SameSite=Strict cookie.
+# There is no pairing page any more: humans use the 「合奏」 session tab (DSH owner session).
 st, pn = http("POST", f"{API}/pair/new", {})
 code2 = pn.get("code")
-_file_nav = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-User": "?1", "Origin": "null", "User-Agent": "Mozilla/5.0", "Accept": "text/html"}
 conn = _hc.HTTPConnection(BASE.split("//")[1])
-conn.request("GET", f"/dispatch-board/ui/teams?pair={code2}", headers=_file_nav); r = conn.getresponse(); pair_body = r.read()
-sc_hdr = r.getheader("set-cookie") or ""; loc = r.getheader("location"); pst = r.status
-pref = (r.getheader("referrer-policy") or "").lower()
+conn.request("POST", "/dispatch-board/api/pair", body=json.dumps({"code": code2}), headers={"content-type": "application/json"}); r = conn.getresponse(); pair_body = json.loads(r.read().decode() or "{}")
+sc_hdr = r.getheader("set-cookie") or ""; pst = r.status
 cookie_kv = sc_hdr.split(";")[0]
-# Reuse of the same ?pair= must not set a new cookie (code is one-time).
-conn.request("GET", f"/dispatch-board/ui/teams?pair={code2}"); r2 = conn.getresponse(); r2.read(); reuse_cookie = r2.getheader("set-cookie")
-rec("sec_pair_cookie_flow", pst == 200 and "text/html" in (r.getheader("content-type") or "") and b"location.replace" in pair_body and b"/dispatch-board/ui/teams" in pair_body and "HttpOnly" in sc_hdr and "SameSite=Strict" in sc_hdr and not loc and "no-referrer" in pref and r2.status == 200 and not reuse_cookie, evidence={"status": pst, "location": loc, "flags": [f for f in ("HttpOnly", "SameSite=Strict") if f in sc_hdr], "referrer_policy": pref, "reuse_sets_cookie": bool(reuse_cookie)})
+conn.request("POST", "/dispatch-board/api/pair", body=json.dumps({"code": code2}), headers={"content-type": "application/json"}); r2 = conn.getresponse(); r2.read()
+rec("sec_pair_cookie_flow", pst == 200 and bool(pair_body.get("token")) and "HttpOnly" in sc_hdr and "SameSite=Strict" in sc_hdr and r2.status == 403, evidence={"status": pst, "flags": [f for f in ("HttpOnly", "SameSite=Strict") if f in sc_hdr], "reuse_status": r2.status})
+_gone = [http("GET", f"{BASE}{pth}", token=None)[0] for pth in ("/dispatch-board/ui/teams", "/dispatch-board/ui/open-shell?token=abc")]
+_gone2 = [http("GET", f"{BASE}{pth}")[0] for pth in ("/dispatch-board/ui/teams", "/dispatch-board/ui/open-shell")]
+rec("sec_no_html_board_pages_left", _gone == [401, 401] and all(x == 404 for x in _gone2), evidence={"anon": _gone, "authed": _gone2})
 # Model Chrome's rule: after a cross-site start, a redirect hop would omit the Strict cookie.
 # That cookieless request must not look paired (API 401). The real next step is a new same-origin GET WITH the cookie.
 conn = _hc.HTTPConnection(BASE.split("//")[1])
@@ -1730,8 +1702,6 @@ c_post_noorigin = rd("POST", "/dispatch-board/api/permission-prefs", {"silent": 
 c_post_origin = rd("POST", "/dispatch-board/api/permission-prefs", {"silent": {}}, {"origin": BASE})
 c_post_evil = rd("POST", "/dispatch-board/api/permission-prefs", {"silent": {}}, {"origin": "http://evil.example"})
 rec("sec_cookie_writes_need_same_origin", c_get[0] == 200 and c_post_noorigin[0] == 403 and c_post_origin[0] == 200 and c_post_evil[0] == 403, evidence={"get": c_get[0], "no_origin": c_post_noorigin[0], "origin": c_post_origin[0], "evil": c_post_evil[0]})
-page_st = _hc.HTTPConnection(BASE.split("//")[1]); page_st.request("GET", "/dispatch-board/ui/teams"); pr = page_st.getresponse(); page_body = pr.read().decode()
-rec("sec_page_shell_has_no_token_or_data", pr.status == 200 and TOKEN not in page_body and cookie_kv.split("=", 1)[-1] not in page_body and "team-sec" not in page_body, evidence={"status": pr.status})
 # /api/test is off by default: second instance with default config
 NB, NL = _os.environ.get("NOTEST_BASE"), _os.environ.get("NOTEST_LOG")
 try: ncode = re.search(r"pair=([A-Za-z0-9_-]+)", open(NL).read()).group(1)
@@ -1908,8 +1878,6 @@ rec("scope_creation_unknown_dispatcher_rejected", bad.get("ok") is False and bad
 st, clash = dispatch("team_create", id="team-r5-clash", name="clash", project=r5_proj, members=m_r5, managedBy=R5B)
 rec("scope_creation_conflict_leaves_no_team", clash.get("ok") is False and "team-r5-clash" not in [t["id"] for t in http("GET", f"{API}/teams")[1].get("items", [])], evidence={"ok": clash.get("ok"), "code": clash.get("code"), "error": str(clash.get("error"))[:100]})
 st, opts = http("GET", f"{API}/options")
-rec("scope_creation_form_lists_dispatchers", len((opts.get("options") or {}).get("dispatchers") or []) >= 2 and all(d.get("id") for d in (opts.get("options") or {}).get("dispatchers") or []), evidence={"n": len((opts.get("options") or {}).get("dispatchers") or [])})
-rec("scope_creation_ui_has_manager_select_and_risk_card", "f-mgr" in page_html and "risky_task" in page_html and "高风险任务" in page_html, evidence={"f-mgr": "f-mgr" in page_html, "risky": "risky_task" in page_html})
 # tier 2 notices batch into one line: two genuine ad-hoc claims
 for k in (1, 2):
     p_ = str(WORKDIR / f"r5u{k}"); os.makedirs(p_, exist_ok=True)
@@ -2052,7 +2020,6 @@ rec("member_report_validates_status", "status must be one of" in bad_b, evidence
 st, _d, rep_b = wtool(w9, "member_report", {"status": "done", "summary": "把 a.py 的 x 改成 42", "filesChanged": [{"path": str(r9_proj / "a.py"), "why": "取值"}], "outOfScope": [{"desc": "顺手加了一个测试", "why": "想验证"}], "unfinished": "", "notes": "无"})
 rp9 = task9().get("report") or {}
 rec("member_report_stored_in_task_record", "recorded" in rep_b and "true" in rep_b and rp9.get("status") == "done" and [f["path"] for f in rp9.get("filesChanged", [])] == ["a.py"] and rp9.get("outOfScope") and task9().get("dispatcherId") == rp9.get("dispatcherId"), evidence={"report": rp9, "dispatcher": task9().get("dispatcherId")})
-rec("member_report_shown_on_task_card_ui", "reportHtml" in page_html and "成员未提交汇报" in page_html and "自报的越界改动" in page_html and "data-report" in page_html, evidence={"ui": "reportHtml" in page_html})
 nr9 = len(notices()["notices"])
 wake9 = wait_until("r9 completion wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t9id in n["text"]), None), timeout=40, interval=0.5)
 rec("member_report_in_completion_wake", bool(wake9) and "成员汇报[完成]" in wake9["text"] and "a.py" in wake9["text"] and len(wake9["text"].split("\n")[0]) < 600, evidence={"head": (wake9 or {}).get("head", "")[:300], "status": task9().get("status"), "summary": task9().get("lastSummary"), "notices": [n["text"][:90] for n in notices()["notices"] if n["sessionId"] == R9]})
@@ -2078,7 +2045,6 @@ t9cid = (t9c.get("task") or {}).get("id")
 wake9c = wait_until("r9c wake", lambda: next((n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and t9cid in n["text"]), None), timeout=40, interval=0.5)
 c9c = seg9(t9cid); l9c = c9c[-1] if c9c else {}
 rec("snapshot_no_report_falls_back_to_diff", bool(wake9c) and l9c.get("hasReport") is False and l9c.get("modified") == ["b.py"] and "无成员汇报" in wake9c["text"] and "b.py" in wake9c["text"], evidence={"row": {k: l9c.get(k) for k in ("modified", "hasReport", "line")}, "head": (wake9c or {}).get("head", "")[:300]})
-rec("snapshot_flags_shown_on_board_ui", all(x in page_html for x in ("汇报未提及", "汇报称改了但未发现改动", "无成员汇报", "文件快照", "汇报与实际不符")), evidence={})
 
 # 9c) cancel / reassign: stop first (no blocking wait); the snapshot taken at stop time is authoritative; never revert
 st, t10 = dispatch("create", actor=R9, team="team-r9", role="m1", goal="改代码", prompt="[mock-slow] echo r10", sourceSessionId=R9)
