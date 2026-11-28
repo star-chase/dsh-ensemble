@@ -317,6 +317,53 @@ def wait_until(desc, fn, timeout=40, interval=0.4):
     return last
 
 
+def mock_status():
+    return http("GET", f"{MOCK}/status", token=None)
+
+
+def mock_inflight(kind=None, substr=None):
+    st, data = mock_status()
+    items = list((data or {}).get("inflight") or []) if st == 200 else []
+    if kind:
+        items = [x for x in items if x.get("kind") == kind]
+    if substr:
+        items = [x for x in items if substr in (x.get("userText") or "")]
+    return items
+
+
+def session_turn_open(sid):
+    evs = (dispatch("session_view", sessionId=sid, since=0)[1].get("events") or [])
+    open_ = False
+    for e in evs:
+        typ = e.get("type")
+        if typ == "turn/start":
+            open_ = True
+        elif typ == "turn/end":
+            open_ = False
+    return open_
+
+
+def wait_session_idle(sid, desc="session idle", timeout=40):
+    return bool(wait_until(desc, lambda: True if not session_turn_open(sid) else None, timeout=timeout, interval=0.2))
+
+
+def wait_mock_slow_inflight(substr, timeout=20, session_id=None):
+    """Poll the mock until a [mock-slow] request matching substr is in its delay window."""
+    got = wait_until(
+        f"mock-slow in flight ({substr[:32]})",
+        lambda: mock_inflight(kind="slow", substr=substr) or None,
+        timeout=timeout,
+        interval=0.1,
+    )
+    if not got:
+        evs = []
+        if session_id:
+            evs = [(e.get("seq"), e.get("type"), (e.get("text") or "")[:40]) for e in (dispatch("session_view", sessionId=session_id, since=0)[1].get("events") or [])][-12:]
+        st, data = mock_status()
+        print(f"[wait-timeout] mock-slow not in flight within {timeout}s substr={substr!r} status={st} body={data} events={evs}", flush=True)
+    return got
+
+
 # --- pair: exchange the one-time code for the user token (in memory only) ---
 _code = _os.environ.pop("PAIR_CODE", "")
 st, paired = http("POST", f"{BASE}/dispatch-board/api/pair", {"code": _code}, token=None)
@@ -330,6 +377,16 @@ st, health = http("GET", f"{BASE}/dispatch-board/api/health")
 rec("health", st == 200 and health.get("ok"), evidence=health)
 st, mhealth = http("GET", f"{MOCK}/health")
 rec("mock_health", st == 200 and mhealth.get("ok"), evidence=mhealth)
+st, mstat = mock_status()
+rec("mock_status_endpoint", st == 200 and mstat.get("ok") and "inflight" in mstat, evidence={"status": st, "counts": mstat.get("counts")})
+
+# Focused loop for the three interrupt-timing tests: DISPATCH_FOCUS=interrupt-flakes
+if _os.environ.get("DISPATCH_FOCUS") == "interrupt-flakes":
+    exec(open(SKETCH_DIR + "/scripts/test-interrupt-flakes.py", encoding="utf-8").read())
+    _failed = [r["name"] for r in results if not r["ok"]]
+    pathlib.Path(RESULTS).write_text(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "focus": "interrupt-flakes", "results": results, "passed": len(results) - len(_failed), "failed": len(_failed), "required_failed": _failed}, ensure_ascii=False, indent=2))
+    print(f"\nINTERRUPT_FLAKES: passed={len(results) - len(_failed)} failed={len(_failed)} {_failed}")
+    sys.exit(1 if _failed else 0)
 
 # --- create dispatcher session ---
 st, front = dispatch("create_front", cwd=str(WORKDIR / "front"))
@@ -1913,10 +1970,12 @@ fast_txt = next((n["text"] for n in notices()["notices"] if ft3id in n["text"] a
 rec("userfirst_chat_cancel_notice_leads_with_user_words", fast_txt.startswith("【用户最新指令") and f"/cancel {ft3id}" in fast_txt and "插件已执行" in fast_txt, evidence=fast_txt[:240])
 st, ft5 = dispatch("create", actor=F2, team="team-chat", role="fx", goal="interrupt target", prompt="echo", sourceSessionId=F2)
 ft5id = (ft5.get("task") or {}).get("id")
-time.sleep(10)  # let the wake turn drain so the next prompt really starts a long turn
+idle_f2 = wait_session_idle(F2, "F2 wake drained before interrupt", timeout=40)
 ni0 = len(notices()["notices"])
 dispatch("prompt", sessionId=F2, text="[mock-slow] 先聊一会儿，别派任务")
-time.sleep(0.9)
+slow_f2 = wait_mock_slow_inflight("先聊一会儿，别派任务", timeout=20, session_id=F2)
+if not (idle_f2 and slow_f2):
+    print(f"[wait-timeout] userfirst interrupt preconditions idle={idle_f2} slow_inflight={bool(slow_f2)}", flush=True)
 dispatch("prompt", sessionId=F2, text=f"取消任务 {ft5id}")
 cx5 = wait_until("interrupt cancel", lambda: next((t for t in (dispatch("list", actor=F2)[1].get("items") or []) if t.get("id") == ft5id and t.get("status") == "cancelled"), None), timeout=30, interval=0.3)
 ints = [n for n in notices()["notices"][ni0:] if n["sessionId"] == F2 and n.get("interrupted")]
@@ -2035,9 +2094,11 @@ rec("reassign_report_cancelled_member_edits_are_blocked", not (r9_proj / "after-
 tr_sup = http("GET", f"{BASE}/dispatch-board/api/test/trace?hook=milestone:suppressed")[1].get("items") or []
 bogus = [n for n in notices()["notices"] if n["sessionId"] == R9 and "dispatch-milestone" in n["text"] and "失败" in n["text"] and t10id in n["text"]]
 rec("stale_closing_event_of_plugin_ended_member_is_not_a_failure", not bogus and any(x.get("hook") == "milestone:suppressed-plugin-ended" for x in tr_sup), evidence={"bogus_failure_wakes": len(bogus), "suppressed_traces": len(tr_sup)})
-time.sleep(8)  # let R9's wake turns drain so the next prompt starts a long turn
+idle_r9 = wait_session_idle(R9, "R9 wake drained before stale-reply interrupt", timeout=40)
 dispatch("prompt", sessionId=R9, text="[mock-slow] 先聊一会儿，别派任务")
-time.sleep(0.9)
+slow_r9 = wait_mock_slow_inflight("先聊一会儿，别派任务", timeout=20, session_id=R9)
+if not (idle_r9 and slow_r9):
+    print(f"[wait-timeout] stale_reply preconditions idle={idle_r9} slow_inflight={bool(slow_r9)}", flush=True)
 dispatch("prompt", sessionId=R9, text="你好，换个话题聊聊")
 def _r9_events():
     return dispatch("session_view", sessionId=R9, since=0)[1].get("events") or []

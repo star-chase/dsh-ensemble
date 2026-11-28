@@ -2,6 +2,7 @@
 /**
  * Loopback OpenAI-compatible mock for dispatch-agent e2e tests.
  * No paid / real model calls. Scripted tool use only.
+ * GET /status lists in-flight [mock-slow] / [mock-hang] requests (for interrupt tests).
  *
  * - dispatch-front-cheap + user "修复 X 的 bug" → dispatch_create_task
  * - dispatch-front-cheap + 插话 / 改派 / 取消 / 审批 → corresponding tools
@@ -341,10 +342,31 @@ async function readJson(req) {
   return raw ? JSON.parse(raw) : {}
 }
 
+const inflight = new Map()
+let inflightSeq = 0
+
+function inflightSnapshot() {
+  return [...inflight.values()].map((x) => ({ ...x }))
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`)
   if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/v1/health')) {
     send(res, 200, { ok: true, mock: true })
+    return
+  }
+  if (req.method === 'GET' && (url.pathname === '/status' || url.pathname === '/v1/status')) {
+    const items = inflightSnapshot()
+    send(res, 200, {
+      ok: true,
+      mock: true,
+      inflight: items,
+      counts: {
+        all: items.length,
+        slow: items.filter((x) => x.kind === 'slow').length,
+        hang: items.filter((x) => x.kind === 'hang').length,
+      },
+    })
     return
   }
   if (req.method === 'GET' && (url.pathname === '/v1/models' || url.pathname === '/models')) {
@@ -359,16 +381,31 @@ const server = createServer(async (req, res) => {
     return
   }
   if (req.method === 'POST' && /chat\/completions$/.test(url.pathname)) {
+    let ticket = null
     try {
       const body = await readJson(req)
       const msgs = Array.isArray(body.messages) ? body.messages : []
       log(`POST ${url.pathname} model=${body.model} stream=${!!body.stream} tools=${(body.tools||[]).length} msgs=${msgs.length}`)
       if (process.env.MOCK_DEBUG) log('  user=' + JSON.stringify(lastUserText(msgs)).slice(0, 160) + ' roles=' + msgs.map((m) => m.role).join(',') + ' users=' + JSON.stringify(msgs.filter((m) => m.role === 'user').map((m) => textOf(m).slice(0, 70))))
       const userText = lastUserText(msgs)
-      if (/\[mock-slow\]/.test(userText)) await new Promise((r) => setTimeout(r, 3500))
-      // [mock-hang:N] in a worker's task: every model call of that turn hangs N seconds (max 120) -> a stuck member for the monitor
+      // [mock-slow] / [mock-hang:N]: mark in-flight *before* the delay so tests can
+      // poll GET /status and interrupt only after the slow turn has actually started.
       const hang = userText.match(/\[mock-hang:(\d+)\]/)
-      if (hang) await new Promise((r) => setTimeout(r, Math.min(120, Number(hang[1])) * 1000))
+      const isSlow = /\[mock-slow\]/.test(userText)
+      if (isSlow || hang) {
+        ticket = {
+          id: `inflight-${++inflightSeq}`,
+          kind: hang ? 'hang' : 'slow',
+          startedAt: Date.now(),
+          model: body.model || '',
+          stream: !!body.stream,
+          userText: String(userText || '').slice(0, 200),
+        }
+        inflight.set(ticket.id, ticket)
+        const delayMs = hang ? Math.min(120, Number(hang[1])) * 1000 : 3500
+        log(`  inflight ${ticket.id} ${ticket.kind} ${delayMs}ms`)
+        await new Promise((r) => setTimeout(r, delayMs))
+      }
       const streamMidMs = /\[mock-stream\]/.test(userText) ? 2500 : 0
       // [mock-malformed-once:ID] / [mock-malformed-twice:ID] anywhere in the user messages: the first N fresh turns (last message is a
       // user message, not a tool result) fail like DeepSeek's MALFORMED_RESPONSE (400, so the SDK does not retry on its own).
@@ -394,6 +431,8 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       log(`error ${error}`)
       send(res, 500, { error: { message: String(error) } })
+    } finally {
+      if (ticket) inflight.delete(ticket.id)
     }
     return
   }
