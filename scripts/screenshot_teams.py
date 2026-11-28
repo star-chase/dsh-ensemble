@@ -14,14 +14,15 @@ base, outdir, team_id = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
 role = sys.argv[4] if len(sys.argv) > 4 else None
 assert base.startswith("http://127.0.0.1:") and not base.endswith(":3083"), base
 outdir.mkdir(parents=True, exist_ok=True)
-root = base + "/dispatch-board/ui/teams"
+session = os.environ.get("BOARD_SESSION", "")  # the page is per session: ?session=<dispatcher or member session id>
+root = base + "/dispatch-board/ui/teams" + ("?session=" + session if session else "")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     page = browser.new_page(viewport={"width": 1180, "height": 860}, device_scale_factor=1)
     pair = os.environ.get("BOARD_PAIR_CODE")  # one-time code from POST /api/pair/new; the cookie it sets is the user identity
     if pair:
-        page.goto(root + "?pair=" + pair)
+        page.goto(base + "/dispatch-board/ui/teams?pair=" + pair)
         page.wait_for_timeout(500)
 
     def shot(hash_, name, ready, full=True, before=None):

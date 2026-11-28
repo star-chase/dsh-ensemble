@@ -768,8 +768,12 @@ in_queue = any(off_id and off_id == i.get("sessionId") for i in off_queue)
 # official never should settle without our queue; stdout may appear if never skips ask
 rec("official_approval_out_of_scope", (not in_queue) and st in (200, 500) and off_id, evidence={"status": st, "queued": in_queue, "data": off_tool})
 
+# the all-dispatchers overview is retired: no route, and the per-session context replaces it
 st, ov = http("GET", f"{BASE}/dispatch-board/api/overview")
-rec("panel_overview", st == 200 and isinstance((ov or {}).get("dispatchers"), list), evidence={"dispatchers": len((ov or {}).get("dispatchers") or [])})
+rec("overview_retired", st == 404, evidence={"status": st})
+st, sc_front = http("GET", f"{BASE}/dispatch-board/api/session-context?sessionId={A}")
+st2, sc_none = http("GET", f"{BASE}/dispatch-board/api/session-context?sessionId=session-no-such")
+rec("session_context", st == 200 and (sc_front or {}).get("kind") == "dispatcher" and (sc_front or {}).get("actor") == A and (sc_none or {}).get("kind") == "none", evidence={"front": sc_front, "none": sc_none})
 
 # ---------- session-only workers (ephemeral + resident) ----------
 hy_dir = str((WORKDIR / "proj-hybrid").resolve()); os.makedirs(hy_dir, exist_ok=True)
