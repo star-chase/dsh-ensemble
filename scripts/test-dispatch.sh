@@ -1402,7 +1402,7 @@ UI = f"{BASE}/dispatch-board"
 req = urllib.request.Request(f"{UI}/ui/teams")
 with urllib.request.urlopen(req, timeout=15) as resp:
     page_html = resp.read().decode(); page_status = resp.status; page_ct = resp.headers.get("content-type", "")
-rec("ui_page_served", page_status == 200 and "text/html" in page_ct and "智能体小队" in page_html and "添加成员" in page_html and "自动生成简介" in page_html and "sk-" not in page_html, evidence={"status": page_status, "bytes": len(page_html)})
+rec("ui_page_served", page_status == 200 and "text/html" in page_ct and "合奏" in page_html and "添加成员" in page_html and "自动生成简介" in page_html and "sk-" not in page_html, evidence={"status": page_status, "bytes": len(page_html)})
 st, opts = http("GET", f"{UI}/api/options")
 ws_paths = [w["path"] for w in (opts.get("options") or {}).get("workspaces") or []]
 rec("ui_options_workspaces_presets", st == 200 and any(x.endswith("/workspaces") for x in ws_paths) and "dispatch-worker" in (opts.get("options") or {}).get("presets", []), evidence={"workspaces": ws_paths[:3], "presets": (opts.get("options") or {}).get("presets")})
