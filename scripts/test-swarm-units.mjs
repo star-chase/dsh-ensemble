@@ -5,7 +5,7 @@
  * Prints one JSON line per check: {"name": ..., "ok": ..., "evidence": ...}; exit code 1 if any failed.
  * Usage: node scripts/test-swarm-units.mjs [--json]
  */
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,7 @@ const verify = await lib('verify.js')
 const monitor = await lib('monitor.js')
 const graph = await lib('graph.js')
 const report = await lib('report.js')
+const avatars = await lib('avatars.js')
 
 const results = []
 const rec = (name, ok, evidence) => { results.push({ name, ok: !!ok, evidence }) }
@@ -238,6 +239,35 @@ safe('graph_unit_unknown_kind_and_node', () => {
   const r = graph.normalizeRow({ from: 'x', to: 'm:-/-', kind: 'weird' })
   const n = graph.nodeOf('m:-/-')
   rec('graph_unit_unknown_kind_and_node', r.kind === 'other' && n.role === 'worker' && n.teamId === null, { r, n })
+})
+
+// ---------------- avatars ----------------
+safe('avatar_unit_ids_and_defaults', () => {
+  const ids = avatars.AVATAR_IDS
+  const members = [{ role: 'a' }, { role: 'b' }, { role: 'c', kind: 'verifier' }, { role: 'd' }]
+  const got = {
+    ids: ids.slice(),
+    cycle: members.filter((m) => m.kind !== 'verifier').map((m) => avatars.defaultAvatarFor(m, members)),
+    verifier: avatars.defaultAvatarFor(members[2], members),
+    stored: avatars.defaultAvatarFor({ role: 'a', avatar: 'piano' }, members),
+    bad: avatars.normalizeAvatar('../piano'),
+    nodeD: avatars.avatarForNode('dispatcher'),
+    nodeM: avatars.avatarForNode('monitor'),
+  }
+  rec('avatar_unit_ids_and_defaults', JSON.stringify(ids) === JSON.stringify(['baton', 'violin', 'cello', 'flute', 'trumpet', 'piano', 'tuning-fork', 'metronome']) && JSON.stringify(got.cycle) === JSON.stringify(['violin', 'cello', 'flute']) && got.verifier === 'tuning-fork' && got.stored === 'piano' && got.bad === undefined && got.nodeD === 'baton' && got.nodeM === 'metronome' && avatars.avatarSvg('baton').includes('<svg') && !avatars.avatarSvg('baton').includes('`'), got)
+})
+safe('avatar_unit_set_resolution_and_traversal', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'avset-'))
+  try {
+    writeFileSync(join(dir, 'piano.png'), Buffer.from('89504e470d0a1a0a', 'hex'))
+    writeFileSync(join(dir, 'violin.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    const set = avatars.resolveAvatarDir(dir)
+    const piano = avatars.avatarFile(set.dir, 'piano')
+    const violin = avatars.avatarFile(set.dir, 'violin')
+    const missing = avatars.readAvatar(set.dir, 'flute') // falls back to builtin
+    const trav = avatars.avatarFile(set.dir, '../piano')
+    rec('avatar_unit_set_resolution_and_traversal', set.builtin === false && piano?.type === 'image/png' && violin?.type === 'image/svg+xml' && missing?.type === 'image/svg+xml' && missing.body.length > 50 && trav === null && avatars.resolveAvatarDir('builtin').builtin === true, { piano: piano && piano.type, violin: violin && violin.type, missingType: missing && missing.type, trav, builtin: avatars.resolveAvatarDir('builtin') })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
 const failed = results.filter((r) => !r.ok)

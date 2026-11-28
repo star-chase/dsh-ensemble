@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isolated dispatch-agent e2e for dsh-dispatch-board (DSH 0.2.1-rc.3).
+# Isolated dispatch-agent e2e for dsh-ensemble (DSH 0.2.1-rc.3).
 # Independent DSH_HOME + profile + port 3085. Never touches 127.0.0.1:3083
 # or /workspace/dsh-sandbox/dsh-home. No real / paid model keys.
 # Starts a loopback mock OpenAI server; stops only the processes it starts.
@@ -166,7 +166,7 @@ echo "test-dispatch: mock up pid=$MOCK_PID"
 
 OVERLAY="$LOG_DIR/dispatch-agent.overlay.yml"
 cat >"$OVERLAY" <<YAML
-- id: dsh-dispatch-board
+- id: dsh-ensemble
   config:
     holdRiskTools: true
     riskTools: [bash]

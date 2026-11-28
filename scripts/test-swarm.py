@@ -544,7 +544,7 @@ def run_swarm():
                 page = resp.read().decode()
         except Exception as e:
             page = ""
-        rec("graph_ui_page_has_graph_view", all(x in page for x in ("#/graph", "viewGraph", "g-slider", "pointerdown", "EventSource", "dsh-graph-pos:", "data-verify", "m-verifier", "f-vp")), evidence={"bytes": len(page)})
+        rec("graph_ui_page_has_graph_view", all(x in page for x in ("#/graph", "viewGraph", "g-slider", "pointerdown", "EventSource", "dsh-graph-pos:", "data-verify", "m-verifier", "m-avatar", "f-vp", "/ui/avatars/")), evidence={"bytes": len(page)})
         from playwright.sync_api import sync_playwright
         shots = _pl.Path("/workspace/swarm-work")
         shots.mkdir(parents=True, exist_ok=True)
@@ -567,7 +567,10 @@ def run_swarm():
             has_ver = pg.locator('svg#gsvg g.node[data-node="m:team-sv/checker"]').count()
             heavy = pg.evaluate("() => Math.max(...[...document.querySelectorAll('svg#gsvg g.edge')].map(e => +e.dataset.weight))")
             rec("graph_ui_renders_nodes_and_weighted_edges", n_nodes >= 5 and n_edges >= 6 and has_ver == 1 and heavy >= 3, evidence={"nodes": n_nodes, "edges": n_edges, "checker": has_ver, "maxWeight": heavy})
+            g_avs = pg.locator("#gsvg image[data-avatar]").evaluate_all("els => els.map(e => e.getAttribute('data-avatar'))")
+            rec("graph_ui_nodes_have_avatars", "baton" in g_avs and "tuning-fork" in g_avs, evidence=g_avs)
             pg.screenshot(path=str(shots / "graph-live.png"))
+            pg.screenshot(path=str(shots / "graph-avatars.png"))
             # replay: move the slider back to step 3 -> only 3 events, one highlighted edge
             pg.evaluate("() => { const s = document.getElementById('g-slider'); s.value = '3'; s.dispatchEvent(new Event('input', {bubbles: true})) }")
             pg.wait_for_timeout(200)
@@ -634,6 +637,9 @@ def run_swarm():
                 "verifyButton": pg.locator("[data-verify]").count(),
             }
             rec("graph_ui_team_page_swarm_chips", chips["verifierMember"] >= 2 and chips["policy"] == 1 and chips["verification"] >= 3 and chips["verifyTask"] >= 2 and chips["briefFlag"] >= 1 and chips["brief"] >= 1, evidence=chips)
+            avs = pg.locator(".mrow img[data-avatar]").evaluate_all("els => els.map(e => e.getAttribute('data-avatar'))")
+            rec("graph_ui_team_page_member_avatars", len(avs) >= 4 and "tuning-fork" in avs and any(x in avs for x in ("violin", "cello", "flute", "trumpet", "piano")), evidence=avs)
+            pg.screenshot(path=str(shots / "team-avatars.png"))
             pg.screenshot(path=str(shots / "team-page.png"), full_page=True)
             if chips["verifyButton"]:
                 tid = pg.locator("[data-verify]").first.get_attribute("data-verify")
@@ -648,6 +654,7 @@ def run_swarm():
             pg.check("#m-verifier")
             locked = pg.evaluate("() => [...document.querySelectorAll('#m-mode button')].map(b => (b.classList.contains('on') ? '*' : '') + (b.disabled ? '-' : '') + b.dataset.v)")
             rec("graph_ui_member_form_verifier_forces_readonly", locked == ["*readonly", "-write", "-auto"], evidence=locked)
+            rec("graph_ui_member_form_has_avatar_picker", pg.locator("#m-avatar button[data-av]").count() == 8 and pg.locator("#m-avatar img[data-avatar=\"tuning-fork\"]").count() == 1, evidence=pg.locator("#m-avatar button[data-av]").evaluate_all("els => els.map(e => e.getAttribute('data-av'))"))
             pg.evaluate("() => { location.hash = '#/team/team-sv/edit' }")
             pg.wait_for_selector("#f-vp", timeout=10000)
             rec("graph_ui_team_form_has_verify_policy", pg.locator("#f-vp button").count() == 3 and pg.locator("#f-vrounds option").count() == 3, evidence=pg.locator("#f-vp button.on").inner_text())

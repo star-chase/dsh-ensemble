@@ -2,8 +2,8 @@
 # live dispatch-dev instance (e.g. :3083) is unchanged if this file reloads.
 # Dispatcher tools are only composed into dispatch-front (agent-scoped).
 - insert:
-    - id: dsh-dispatch-board
-      name: dsh-dispatch-board
+    - id: dsh-ensemble
+      name: dsh-ensemble
       config:
         riskTools: [bash]
         riskPatterns: ['dsh-risk']
@@ -61,7 +61,7 @@
                 - [dispatch-monitor] 是插件的卡住提醒，不是用户的消息：先用 dispatch_task_status 看一眼，再决定催一下（dispatch_send_note）、改派还是取消；拿不准就用一句话告诉用户。不要因此重复派单。
                 当前模型：{{model}}。
           - id: dispatcher-tools
-            name: dsh-dispatch-board/dispatcher-tools
+            name: dsh-ensemble/dispatcher-tools
     - id: preset-dispatch-worker
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -89,7 +89,7 @@
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: worker-tools
-            name: dsh-dispatch-board/worker-tools
+            name: dsh-ensemble/worker-tools
           - id: tool-subagent
             name: '@deepseek-ai/dsh-tool-subagent'
             disabled: true

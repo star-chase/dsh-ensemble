@@ -1,7 +1,8 @@
 {
   "meta": {
-    "title": "Dispatch Board",
-    "description": "Session wall, approval queue, and usage (isolation-loadable sketch)."
+    "title": "Ensemble",
+    "description": "Dispatcher agent task list, team board, and interaction graph."
   },
-  "panel": "Dispatch Board"
+  "panel": "Ensemble",
+  "teams": "Ensemble · Teams"
 }

@@ -1,8 +1,8 @@
 {
-  "name": "dsh-dispatch-board",
+  "name": "dsh-ensemble",
   "version": "0.0.1",
-  "private": true,
-  "description": "DSH dispatch front-agent with a minimal task/approval board (0.2.1-rc.3 plugin).",
+  "private": false,
+  "description": "Ensemble for DeepSeek Harness: a dispatcher agent, team board, verifiers, and an interaction graph. Pinned to @deepseek-ai/dsh@0.2.1-rc.3. Research prototype.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -11,7 +11,8 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./dispatcher-tools": "./lib/dispatcher-tools.js",
-    "./worker-tools": "./lib/worker-tools.js"
+    "./worker-tools": "./lib/worker-tools.js",
+    "./avatars": "./lib/avatars.js"
   },
   "files": [
     "lib",
@@ -19,7 +20,9 @@
     "cordis.patch.yml",
     "locale",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "avatars"
   ],
   "dsh": {
     "bundle": {
@@ -58,5 +61,14 @@
   "dependencies": {
     "@deepseek-ai/dsh-tools": "0.2.1-rc.3",
     "@deepseek-ai/schemastery": "3.18.5"
-  }
+  },
+  "author": "star-chase (star-chase)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/star-chase/dsh-ensemble.git"
+  },
+  "bugs": {
+    "url": "https://github.com/star-chase/dsh-ensemble/issues"
+  },
+  "homepage": "https://github.com/star-chase/dsh-ensemble#readme"
 }

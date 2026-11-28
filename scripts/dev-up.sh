@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Bring up an isolated DSH web profile (dispatch-dev) with dsh-dispatch-board.
+# Bring up an isolated DSH web profile (dispatch-dev) with dsh-ensemble.
 # No real model API keys. Binds 127.0.0.1 only. Does not modify remotes.
 set -euo pipefail
 
 SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SANDBOX="${DSH_SANDBOX:-/workspace/dsh-sandbox}"
+SANDBOX="${DSH_SANDBOX:-$SKETCH_DIR/.sandbox}"
 export DSH_HOME="${DSH_HOME:-$SANDBOX/dsh-home}"
 HOST="${DSH_HOST:-127.0.0.1}"
-PORT="${DSH_PORT:-3083}"
+PORT="${DSH_PORT:-3085}"
 PROFILE="${DSH_PROFILE:-dispatch-dev}"
 LOG_DIR="$DSH_HOME/logs"
 PID_FILE="$DSH_HOME/dispatch-dev.pid"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isolated approval-hold tests for dsh-dispatch-board.
+# Isolated approval-hold tests for dsh-ensemble.
 # Uses a separate DSH_HOME + profile + port. Never touches 127.0.0.1:3083
 # or /workspace/dsh-sandbox/dsh-home (the screenshot instance).
 # No real model API keys, no paid model calls. Stops only the processes it starts.
@@ -84,7 +84,7 @@ fi
 # Overlay: enable hold in this profile only (does not change the sketch's default patch).
 OVERLAY="$LOG_DIR/approval-hold.overlay.yml"
 cat >"$OVERLAY" <<'YAML'
-- id: dsh-dispatch-board
+- id: dsh-ensemble
   config:
     holdRiskTools: true
     riskTools: [bash]

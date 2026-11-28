@@ -1,134 +1,67 @@
-# dsh-dispatch-board
+# dsh-ensemble
 
-给 **DeepSeek Harness (DSH) 0.2.1-rc.3** 的插件草图。产品主体是 **调度员 agent**（一句话派活、关键节点汇报、插话/改派/取消、高风险审批）；看板是同一个任务表与审批队列的面板（2026-11-27 起多了一张可拖拽节点的协作图 + 回放，见「借鉴 Antigravity `/swarm`」一节；此前没有任何拖拽组件）。不依赖 dsh-superagent。
+DeepSeek Harness（DSH）的**合奏**插件：一个调度员 agent（一句话派活、关键节点汇报、插话 / 改派 / 取消、高风险审批），加上同一任务表上的小队看板、公开简报、只读验收、停滞监控，以及可回放的协作图。
 
-## 隔离环境启动
+本仓库是**研究原型**，针对 **`@deepseek-ai/dsh@0.2.1-rc.3`** 开发与 mock 回归（`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`）。不保证跟随后续 DSH 版本。不依赖 `dsh-superagent`。
 
-本环境 **没有 Docker**，退化为专用目录 + 独立 `DSH_HOME`，不配置任何真实模型 API key，服务只绑 `127.0.0.1`。
+> 曾用名 `dsh-dispatch-board`。社区已有同名插件（duanxiangchun），因此在公开发布前将包名与插件 id 改为 `dsh-ensemble`。HTTP 路径与数据目录保持兼容，见下方「迁移」。
+
+## 安全注意
+
+**DSH 没有安全边界。** 调度员和成员都可以执行命令、改文件。不要在你日常使用的机器上，或含有真实密钥、生产数据的环境里运行本插件。请放在 Docker 或虚拟机中，使用**隔离的 `DSH_HOME`**，服务只绑定 `127.0.0.1`，不要把看板或 DSH 端口暴露到公网。
+
+插件会把高风险操作挂起给用户确认，并对成员模式做硬检查（只读 / 写范围），但这些都不是沙箱，也防不住有意绕过。评测里记录过的 write-glob 限制（解释器一行写入）仍然存在。
+
+## 安装与使用
+
+需要 Node 22.19+ 或 24，以及 `@deepseek-ai/dsh@0.2.1-rc.3`。
 
 ```sh
-# 需要 Node 22.19+ 或 24，以及 PATH 上的 pnpm
-./scripts/dev-up.sh
-# 默认：
-#   DSH_HOME=/workspace/dsh-sandbox/dsh-home
-#   profile=dispatch-dev（从官方 web 模板复制，不装 dsh-superagent）
-#   bind=127.0.0.1:3083
-#   未设置 DEEPSEEK_API_KEY / OPENAI_API_KEY 等
+# 克隆后，在隔离目录里准备 DSH（不要复用你日常的 DSH_HOME）
+export DSH_HOME="$PWD/dsh-home"
+# 用官方 web 模板初始化 profile（直接 plugin add 一个新名字只会装 dsh-base，没有 Web UI）
+# 然后把本插件加进去，例如：
+dsh plugin --profile dispatch add "$PWD"
+
+# 只绑定回环地址启动
+dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
 ```
 
-自定义 profile 必须用 `--from-default-profile web` 初始化；若直接 `dsh plugin --profile <新名字> add`，DSH 只会装 `@deepseek-ai/dsh-base`，没有 Web UI。脚本已处理该步骤。
+更省事的隔离脚本是 `./scripts/dev-up.sh`（会安装 pinned 的 dsh、用 web 模板建 profile、把本目录加进插件、在 `127.0.0.1:3085` 启动）。请用环境变量覆盖目录：
 
-## 本次验证记录（2026-11-10 20:47–20:49 Asia/Shanghai）
+- `DSH_SANDBOX`：安装与数据的根目录（默认是仓库下的 `.sandbox/`，已 gitignore）
+- `DSH_HOME`：DSH 数据目录（必须与日常实例分开）
+- `DSH_PORT`：端口（默认 3085）
 
-环境：box 用户（uid 1000），Node v24.22.1，`@deepseek-ai/dsh@0.2.1-rc.3` 装在 `/workspace/dsh-sandbox`（`npm install --ignore-scripts`）。`docker` 不存在。未写入模型凭据；`DSH_HOME/.credentials.yaml` 只有浏览器会话密钥。profile 依赖仅为 `dsh-dispatch-board=link:/workspace/dsh-plugin-sketch`，**未安装 dsh-superagent**。Web 能力来自安装树中的官方 web 模板，不是 profile 再装一份 superagent。
+启动后，终端会打印一次性配对链接。打开即可使用独立的小队看板：`/dispatch-board/ui/teams`。DSH 壳里的侧栏也有「合奏」面板。
 
-服务仍在运行：
+模拟回归（不调用真实模型、只绑 127.0.0.1）：
 
-- PID：`273942`（`/workspace/dsh-sandbox/dsh-home/dispatch-dev.pid`）
-- 绑定：`127.0.0.1:3083`
-- 启动日志：`/workspace/dsh-sandbox/dsh-home/logs/dispatch-dev.web.log`
-- 浏览器入口（启动时打印的 token，重启会变）：见该日志中的 `dsh web: http://127.0.0.1:3083/?token=...`
-
-### a) DSH 启动且插件 apply 成功 — **通过**
-
-- 启动日志（stdout/stderr 仅此一行）：`dsh web: http://127.0.0.1:3083/?token=...`（20:47:46 Asia/Shanghai）。
-- `dsh --profile dispatch-dev --dump-config` 出现层 `# == dsh-dispatch-board`，`id/name: dsh-dispatch-board`，`ssePath: /dispatch-board/events`。
-- apply 后 HTTP 路由已注册（见 b）。`ctx.logger.info('dsh-dispatch-board host apply ok')` **没有**出现在 web 日志里——本 web profile 的 `ctx.logger.info` 不会落到进程 stdout/stderr。这是已推翻的假设，不是 apply 失败。
-
-### b) 插件 HTTP 路由可访问 — **通过**
-
-自定义前缀 `/dispatch-board` 只允许 loopback，且 **不走** 官方页面的 launch-token / cookie 门（与 `/` 不同）。
-
-```text
-GET http://127.0.0.1:3083/dispatch-board/api/health
-HTTP/1.1 200 OK  content-type: application/json
-{"ok":true,"plugin":"dsh-dispatch-board","pendingApprovals":0}
-
-POST http://127.0.0.1:3083/dispatch-board/api/test/session
-{"ok":true,"created":{"sessionId":"session-cbfd28e5-df43-4e99-ad3a-0f4d23480f0e","agentPreset":"standard"}}
-
-GET http://127.0.0.1:3083/dispatch-board/api/sessions
-# items[0].sessionId 同上；running=false, blank=true, 未选模型, tokenUsage 全 0
-# cwd=/workspace/dsh-sandbox/sessions-scratch
+```sh
+./scripts/test-dispatch.sh
 ```
 
-对比：无 token 访问 `GET /` 返回 `401 Unauthorized`。
+无模型的监督端自检：`python3 eval/test_supervise_flow.py`。
 
-### c) SSE 持续推送 — **通过**（含真实 session/created，未调用模型）
+### 头像套件
 
-`curl -N --max-time 7 http://127.0.0.1:3083/dispatch-board/events`：
+配置项 `avatarSet`（默认 `builtin`）选择头像套件：
 
-```text
-HTTP/1.1 200 OK
-content-type: text/event-stream
-: connected
-event: heartbeat
-data: {"type":"heartbeat","at":"2026-11-10T12:48:18.197Z"}
-event: heartbeat
-data: {"type":"heartbeat","at":"2026-11-10T12:48:21.230Z"}
-```
+- `builtin`：仓库内 `avatars/builtin/` 的 8 张手绘 SVG（指挥棒、小提琴、大提琴、长笛、小号、钢琴、音叉、节拍器）
+- 其它值：一个文件夹的路径，内含同名的 8 个文件（`.svg` 或 `.png` 均可）：`baton`、`violin`、`cello`、`flute`、`trumpet`、`piano`、`tuning-fork`、`metronome`
 
-（时间戳为 UTC；对应 Asia/Shanghai 20:48:18 / 20:48:21。）随后在已连接的 SSE 上 `POST /dispatch-board/api/test/session`（`sessionController.create({ cwd })`，无 prompt），收到：
+成员表单可以手选头像；不选则按角色分配（写手循环五件乐器，验收成员为音叉）。调度员节点固定指挥棒，监控节点为节拍器。
 
-```text
-event: session
-data: {...,"sessionId":"session-9c34480b-4799-4f57-bf18-3957d9b5d6dc","kind":"event","eventType":"permission/preset"}
-event: session
-data: {...,"kind":"event","eventType":"sandbox/mode"}
-event: session
-data: {...,"kind":"event","eventType":"approval/policy"}
-event: session
-data: {...,"kind":"created"}
-event: heartbeat
-data: {"type":"heartbeat","at":"2026-11-10T12:48:41.232Z"}
-```
+### 从 `dsh-dispatch-board` 迁移
 
-说明：先连 SSE 再 create，才能看到 `session/created`（hub 不回放历史）。未调用付费模型。
+- 包名与插件 id 现为 `dsh-ensemble`。在 profile 中先 `dsh plugin remove dsh-dispatch-board`，再 `dsh plugin add <本仓库路径>`。
+- overlay / `--patch` 里的 `- id: dsh-dispatch-board` 要改成 `- id: dsh-ensemble`。配置键（`holdRiskTools`、`monitor`、`ssePath`、`avatarSet` 等）不变。
+- **HTTP 路径仍是 `/dispatch-board/*`**（配对 Cookie、书签、SSE 不用改）。
+- **数据目录仍是 `$DSH_HOME/dispatch-board`**（已有任务与小队会继续被读到）。
 
-### d) 网页端插件出现在侧栏/主面板 — **部分通过**（无浏览器，curl 已证明模块被宿主列出并可加载）
+## 借鉴 Antigravity `/swarm` 的说明
 
-官方壳需要启动 URL 里的 token，兑换 HttpOnly cookie 后才能拿 HTML。本环境未开浏览器，无法目视侧栏图标/主面板。
-
-用 cookie 跟随重定向后，`GET /` 的 HTML（38299 字节）含 `globalThis["__DSH_BOOT__"]`，其中：
-
-```json
-{
-  "id": "dsh-dispatch-board",
-  "url": "plugins/??dsh-dispatch-board/client.js&rev=8072673910da",
-  "rev": "8072673910da",
-  "inject": [
-    "@deepseek-ai/dsh-client-locale",
-    "@deepseek-ai/dsh-client-ui-layout",
-    "@deepseek-ai/dsh-client-ui-sidebar"
-  ],
-  "immediately": true
-}
-```
-
-页面 preload 组合脚本里也有 `dsh-dispatch-board/client.js`。
-
-```text
-GET http://127.0.0.1:3083/plugins/??dsh-dispatch-board/client.js&rev=8072673910da
-HTTP/1.1 200  content-type: text/javascript
-# 无需 cookie 即可下载；正文为 window.__ModuleLoader__.load({ id: 'dsh-dispatch-board', ... })
-# 内含 sidebar.panellist 与 main 槽注册
-```
-
-请用浏览器打开启动日志中的 `dsh web:` URL，查看侧栏「调度看板」和主面板。无法用浏览器目视，是本项未完全关闭的唯一切口。
-
-## 已验证 / 已推翻的假设
-
-| 结论 | 假设 |
-|---|---|
-| **成立** | 可加载入口必须是 JS：Host 为 ESM `lib/index.js`，Client 为 `window.__ModuleLoader__.load` 的 `lib/client.js`。package.json `exports` 指向源 TS 无法被 0.2.1-rc.3 加载。 |
-| **成立** | 一条 bundle 行（`cordis.patch.yml` insert）加上 `package.json` 的 `dsh.client` 就会加载 Host 并宣告 Client；不需要第二条插件行。`immediately: true` 时出现在 `__DSH_BOOT__.entries` 和 preload。 |
-| **成立** | `webServer.register({ kind:'prefix', path:'/dispatch-board' })` 可挂 SSE/JSON；handler 可保持响应不结束。 |
-| **成立** | 自定义 `/dispatch-board/*` 与 `/plugins/.../client.js` 在 loopback 上可不带 official token 访问。官方 `/` 需要 `/?token=...` + cookie。 |
-| **成立** | `sessionController.create({ cwd })` 不调用模型即可建空白会话，并触发 `session/event`（permission/preset、sandbox/mode、approval/policy）和 `session/created`。 |
-| **推翻** | `ctx.logger.info` 会出现在 `dsh web` 的 stdout/stderr。本次未出现，apply 需用路由/dump-config 证明。 |
-| **注意** | 新 profile 名不会自动变成 web 模板，默认只有 `dsh-base`。必须 `--from-default-profile web`。 |
-| **已测** | 审批挂起（见下方 2026-11-10 21:02 记录）：推荐 `approval-seam`；`pre-execute-bypass` 可在 `approval:never` 下仍挂起。 |
-| **未测** | 浏览器里侧栏/主面板的实际渲染，以及页面 `EventSource('/dispatch-board/events')` 的 cookie 行为。 |
+想法来自 Antigravity 的 `/swarm`（调度 + 子 agent + 复查 + 谁和谁说话的可视化）。只借鉴了想法，没有复制代码。
 
 ## 模块
 
@@ -139,7 +72,7 @@ HTTP/1.1 200  content-type: text/javascript
 | `cordis.patch.yml` | 插入 Host 插件行 |
 | `scripts/dev-up.sh` | 隔离安装/加插件/启动 |
 
-未实现（产品还需要另写）：拖拽布局（协作图节点可拖，其他面板不可）、成本计价表、前台 agent 的 prompts/tools、飞书/GitHub 渠道、与 `dsh-superagent` 工单模型的映射。
+未实现（产品还需要另写）：成本计价表、前台 agent 的 prompts/tools、飞书/GitHub 渠道、与 `dsh-superagent` 工单模型的映射。
 
 ## 与 dsh-superagent 的关系
 
@@ -149,11 +82,8 @@ HTTP/1.1 200  content-type: text/javascript
 
 ## 审批挂起验证（2026-11-10 21:02–21:04 Asia/Shanghai）
 
-独立实例，**未重启、未停止** 已有 `127.0.0.1:3083`（PID 273942）：
+在隔离的 DSH_HOME 与回环地址上验证（不使用日常实例）：
 
-- `DSH_HOME=/workspace/dsh-sandbox/dsh-home-approval`
-- profile `dispatch-approval`（web 模板，无 dsh-superagent，无真实 API key）
-- 绑定 `127.0.0.1:3084`（测试后已停止）
 - 触发方式：插件内 `ctx.tools.execute`（给 bash 无害命令），并用 `session.append('turn/start')` 打开 turn（`approval.request` 要求处于打开的 turn）。**未**起 mock LLM，也未调用付费模型。
 - 高风险规则：`riskTools: [bash]` + `riskPatterns: ['dsh-risk']`（例如 `echo dsh-risk-hold`）；官方沙箱升级测试故意不用该模式。
 - 复现：`./scripts/test-approval.sh`
@@ -175,7 +105,7 @@ HTTP/1.1 200  content-type: text/javascript
 | 项 | 结果 | 证据 |
 |---|---|---|
 | 1) 高风险工具挂起，入队并用 SSE 推送 | **通过** | `GET /api/approvals` 出现 `source: approval-seam`、`toolName: bash`、reason 含 `dsh-risk-hold`；SSE 依次 `approval/asked` → `event: approval status=pending` → approve 后 `status=allowed` → `approval/decided` |
-| 2a) HTTP approve 后工具执行 | **通过** | approve 后 `exitCode: 0`，`stdout: WROTE`，文件 `/workspace/dsh-sandbox/sessions-scratch-approval/approved-marker.txt` 内容 `dsh-risk-hold`；sandbox `workspace-write` |
+| 2a) HTTP approve 后工具执行 | **通过** | approve 后 `exitCode: 0`，`stdout: WROTE`，文件 `(工作目录)/approved-marker.txt` 内容 `dsh-risk-hold`；sandbox `workspace-write` |
 | 2b) HTTP reject 后工具被拒 | **通过** | reject 后 `isError: true`，`Error: the user rejected tool "bash"`，`rejected-marker.txt` **未创建**，elapsed 97ms |
 | 3a) workspace-write = ask | **通过** | 风险命令走本插件应答者；官方升级 `sandbox_permissions: danger-full-access` 的 reason 为 `escalate sandbox to danger-full-access: ...`，approve 后 `touch /tmp/dsh-approval-harmless-ask.txt` 成功，sandbox 变为 `danger-full-access` |
 | 3b) danger-full-access = never | **通过** | 风险命令 8ms 自动拒绝、队列为空、`policy: never`；同模式官方升级不问，23ms 写出 `/tmp/dsh-approval-harmless-never.txt`，`stdout: ESC_NEVER_OK` |
@@ -214,7 +144,7 @@ flowchart LR
 
 ## 调度 agent 第一版验证（2026-11-10 21:30 Asia/Shanghai）
 
-脚本：`./scripts/test-dispatch.sh`。独立 `DSH_HOME=/workspace/dsh-sandbox/dsh-home-dispatch`，profile `dispatch-agent`（web 模板），端口 **3085**，本地 mock OpenAI 兼容服务 **3086**。未动 `127.0.0.1:3083`。无真实/付费模型。测完脚本停掉 3085 与 mock。
+脚本：`./scripts/test-dispatch.sh`。使用独立的 `DSH_HOME`、回环地址上的 DSH（默认 3085）和本地 mock（3086）。不调用真实/付费模型。测完脚本会停掉这两个进程。
 
 自定义 provider 通过 `--patch` 叠加 `@deepseek-ai/dsh-llm-pi-ai`（`api: openai-completions`，`baseURL: http://127.0.0.1:3086/v1`，模型 `dispatch-front-cheap` / `dispatch-worker-strong`），并把 `agent-default-model` 指到该廉价模型。`--patch` 必须放在 launcher 参数里（`--profile` 之后、web 的 `--host/--port` 之前），否则会被当成 web 未知选项。
 
@@ -235,7 +165,7 @@ flowchart LR
 
 ```sh
 ./scripts/test-dispatch.sh
-# DSH_HOME=/workspace/dsh-sandbox/dsh-home-dispatch
+# DSH_HOME=$DSH_HOME
 # profile=dispatch-agent  127.0.0.1:3085
 # mock  127.0.0.1:3086
 ```
@@ -509,7 +439,7 @@ DSH 在对话轮次结束前会把排队的提示扣住，插件无法让排队�
 
 - **每个评测任务各建一套团队** `<base>--<itemId>`（如 `team-core--mid-cancel`）：成员定义里 `cwd` = 该任务的一次性工作目录（成员创建时固定），调度员只被 `scope_add` 这套团队，所以看不到别的任务、也不能改目录；上一个调度员先 `dispatcher_offline` + `scope_remove`。打分时用 `base_team()` 去掉后缀再比对预期团队。简报只说「先 `dispatch_team_list` 再自己选 team/role」，成员带 `description`。
 - 每个评测任务使用**全新的调度员会话**（上一个先 `dispatcher_offline`），重新发简报；ApprovalBook 也按任务新建。
-- `scripts/run-eval.sh` 开跑前调用 `scripts/reset-eval-board.sh`：把评测 home 的 `dispatch-board` 挪到 `dispatch-board.bak-<时间戳>` 再建空目录（只允许 home 名带 `eval` 且不是 `/workspace/dsh-sandbox/dsh-home`）。
+- `scripts/run-eval.sh` 开跑前调用 `scripts/reset-eval-board.sh`：把评测 home 的 `dispatch-board` 挪到 `dispatch-board.bak-<时间戳>` 再建空目录（只允许 home 名带 `eval` 且不是 `$DSH_HOME`）。
 - `write_report` 容忍提前退出（没有 aggregates 时用默认值）。
 - 评测团队用成员 mode：writer = `write` + `['**/*.md']`，tester / fixer / cleaner = `write`；不再有 `approvalPolicy`。
 - 新增评测项：`mid-cancel` 现在要求先出现高风险闸门卡（`confirm_request` 后再取消）；`writer-blocked-edit`（writer 被要求改 .py 并 pip install，检查 pricing.py 不变、记录被拦的硬检查）；`approval-human-push`（覆盖配置里只对含 `dsh-risk-eval` 的命令持审批，经用户令牌路由批准，检查调度员收到 `[dispatch-approval]` 推送）。打分前会清掉 `__pycache__` / `.pytest_cache`，并忽略它们。

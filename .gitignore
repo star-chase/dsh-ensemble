@@ -3,13 +3,19 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .env
+.env.*
 .credentials.yaml
 *.pem
 dsh-home*/
+.sandbox/
 /workspace/
-
-# Supervised-eval runtime queue (decisions are local, not committed)
+*.log
+logs/
 eval/supervise/run/
 eval/supervise/pending/
 eval/supervise/decisions/
 eval/supervise/archive/
+.DS_Store
+coverage/
+playwright-report/
+test-results/

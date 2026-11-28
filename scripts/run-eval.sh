@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real-model routing eval for dsh-dispatch-board (DSH 0.2.1-rc.3).
+# Real-model routing eval for dsh-ensemble (DSH 0.2.1-rc.3).
 # Isolated DSH_HOME + port 3087 on 127.0.0.1. Never touches 3083.
 # Uses DEEPSEEK_API_KEY from the environment only; never prints or writes the value.
 set -euo pipefail
@@ -115,7 +115,7 @@ if [[ "${EVAL_MOCK:-0}" == "1" ]]; then
   for i in $(seq 1 40); do curl -sf "http://127.0.0.1:$MOCK_PORT/health" >/dev/null 2>&1 && break; sleep 0.25; done
   export EVAL_PROVIDER=dispatch-mock EVAL_MODEL=dispatch-front-cheap EVAL_MEMBER_PROVIDER=dispatch-mock EVAL_MEMBER_MODEL=dispatch-worker-strong
   cat >"$OVERLAY" <<YAML
-- id: dsh-dispatch-board
+- id: dsh-ensemble
   config:
     holdRiskTools: false
     holdTimeoutMs: 30000
@@ -140,7 +140,7 @@ if [[ "${EVAL_MOCK:-0}" == "1" ]]; then
 YAML
 else
 cat >"$OVERLAY" <<YAML
-- id: dsh-dispatch-board
+- id: dsh-ensemble
   config:
     # No blanket bash hold: member modes (readonly/write/auto) are the policy.
     # Only commands containing 'dsh-risk-eval' are held for a human approval (the approval-human-push item).
