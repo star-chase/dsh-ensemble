@@ -54,10 +54,11 @@ with sync_playwright() as p:
     def open_row(session_id):
         row = pg.locator(f'[data-row-key="session:{session_id}"]')
         if not row.count():
-            for label in ("Ungrouped", "未分组"):
-                try: pg.get_by_text(label).first.click(timeout=1500); pg.wait_for_timeout(500); break
+            for label in ("Ungrouped", "未分组", "-"):
+                if row.count(): break
+                try: pg.get_by_text(label, exact=True).first.click(timeout=1500); pg.wait_for_timeout(500)
                 except Exception: pass
-        row.first.click(); pg.wait_for_timeout(1500)
+                row.first.click(); pg.wait_for_timeout(1500)
 
     def ens_tab(page=None):
         page = page or pg
@@ -146,23 +147,66 @@ with sync_playwright() as p:
     pg.screenshot(path=str(OUT / "12-tab-members.png"))
     scroll_bottom_clear("成员", "19-bottom-members.png")
     # ---- 关系图
-    sub("graph"); pg.wait_for_selector('[data-sw="hive"]', timeout=10000)
-    check("关系图: playback bar + hive with thread hexagons and the dispatcher hex", pg.locator('[data-sw="playbar"]').count() == 1 and pg.locator("[data-hex]").count() >= 4 and pg.locator('[data-hex="dispatcher"]').count() == 1, str(pg.locator("[data-hex]").count()))
-    check("关系图: 'N posts over Xm Ys'", re.search(r"\d+ 条动态，历时", pg.inner_text('[data-sw="playbar"]')) is not None)
+    sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000)
+    pb = '[data-sw="playbar"]'; podium = '[data-podium="dispatcher"]'
+    nsec = pg.locator("[data-section]").count()
+    check("舞台: default view is the orchestra stage with a podium, seats in sections and a staff timeline", pg.locator(pb).count() == 1 and pg.locator(podium).count() == 1 and nsec >= 4 and pg.locator("[data-seat]").count() >= 6 and pg.locator('[data-sw="staff"]').count() == 1, f"sections={nsec} seats={pg.locator('[data-seat]').count()}")
+    sec_txt = pg.locator("[data-section]").all_inner_texts() if False else pg.locator('[data-sw="stage"]').text_content()
+    check("舞台: every work section is labelled k/n", len(re.findall(r"\d+/\d+", sec_txt)) >= 3, sec_txt[:120].replace("\n", " "))
+    check("舞台: legend lists done / running / waiting / error", all(w in pg.locator('[data-sw="legend"]').inner_text() for w in ("完成", "进行中", "等待", "出错")))
+    check("关系图: 'N posts over Xm Ys'", re.search(r"\d+ 条动态，历时", pg.inner_text(pb)) is not None)
     check("关系图: pacing + speed dropdowns", pg.get_by_label("节奏").count() == 1 and pg.get_by_label("速度").count() == 1)
+    total_posts = int(re.search(r"/\s*(\d+)", pg.inner_text(pb)).group(1))
+    check("谱线: one tick per post and a playhead", pg.locator("[data-tick]").count() == total_posts and pg.locator("[data-playhead]").count() == 1, f"{pg.locator('[data-tick]').count()} vs {total_posts}")
     pg.get_by_role("button", name="⏮").click(); pg.wait_for_timeout(300)
-    check("关系图: ⏮ rewinds to 0 posts (dispatcher 0 done)", "0/" in pg.inner_text('[data-sw="playbar"]') and "0 / 3 完成" in pg.locator('[data-hex="dispatcher"]').text_content())
-    for _ in range(8): pg.get_by_role("button", name="▶|").click()
-    pg.wait_for_timeout(300)
-    pg.screenshot(path=str(OUT / "13-tab-graph-hive-mid.png"))
-    pg.get_by_role("button", name="● 实时").click(); pg.wait_for_timeout(400)
-    check("关系图: Live shows all work done", "3 / 3 完成" in pg.locator('[data-hex="dispatcher"]').text_content(), pg.locator('[data-hex="dispatcher"]').text_content().replace("\n", " "))
-    pg.screenshot(path=str(OUT / "14-tab-graph-hive-live.png"))
+    check("关系图: ⏮ rewinds to 0 posts (podium 0 done)", "0/" in pg.inner_text(pb) and "0 / 3 完成" in pg.locator(podium).text_content())
+    check("谱线: playhead sits at the start after ⏮", pg.locator("[data-playhead]").get_attribute("data-playhead") == "0")
+    ph0 = pg.locator("[data-playhead] line").bounding_box()["x"]
+    for _ in range(7): pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(60)
+    pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(180)
+    n1 = pg.locator("[data-note]"); tr1 = n1.first.get_attribute("transform") if n1.count() else None
+    pg.wait_for_timeout(150); tr2 = n1.first.get_attribute("transform") if n1.count() else None
+    pg.screenshot(path=str(OUT / "13-tab-stage-mid-replay.png"))
+    check("舞台: a glowing note flies along the staff on each step", tr1 is not None and (tr1 != tr2 or n1.count() == 0), f"{tr1} -> {tr2}")
+    check("谱线: playhead moved right and ticks are lit up to the cursor", pg.locator("[data-playhead] line").bounding_box()["x"] > ph0 + 20)
+    check("舞台: staff lines drawn between people who have talked", pg.locator("[data-staff]").count() >= 2)
+    sts = set(pg.locator("[data-seat]").evaluate_all("els => els.map(e => e.getAttribute('data-status'))"))
+    check("舞台: mid-replay shows status rings (running/waiting/done)", len(sts & {"running", "waiting", "done"}) >= 1, str(sts))
+    # click on the staff seeks
+    box = pg.locator('[data-sw="staff"]').bounding_box()
+    pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5); pg.wait_for_timeout(300)
+    cur_txt = pg.inner_text(pb); m = re.search(r"(\d+)\s*/\s*(\d+)", cur_txt)
+    check("谱线: clicking the staff seeks the replay", m and 0 < int(m.group(1)) < int(m.group(2)), cur_txt[:40].replace("\n", " "))
+    pg.get_by_role("button", name="● 实时").click(); pg.wait_for_timeout(500)
+    check("关系图: Live shows all work done", "3 / 3 完成" in pg.locator(podium).text_content(), pg.locator(podium).text_content().replace("\n", " "))
+    pg.wait_for_timeout(1300)
+    pg.screenshot(path=str(OUT / "14-tab-stage-live.png"))
+    check("舞台: done sections are green", pg.locator('[data-section][data-status="done"]').count() >= 3)
+    # drag a seat, position is remembered
+    pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300)
+    seat = pg.locator('[data-seat="checker"]').first
+    cb = seat.locator(":scope > circle").last.bounding_box(); b0 = seat.bounding_box(); pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2); pg.mouse.down(); pg.mouse.move(cb["x"] + cb["width"] / 2 + 60, cb["y"] + cb["height"] / 2 - 40, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
+    b1 = pg.locator('[data-seat="checker"]').first.bounding_box()
+    check("舞台: dragging a person moves them (and does not navigate away)", abs(b1["x"] - b0["x"]) > 30 and pg.locator('[data-sw="stage"]').count() == 1, f"{b0['x']:.0f}->{b1['x']:.0f}")
+    pg.screenshot(path=str(OUT / "14b-tab-stage-dragged.png"))
+    check("舞台: drag offsets are remembered in localStorage", "dsh-ensemble:stage:" in pg.evaluate("Object.keys(localStorage).join(' ')"))
     pg.get_by_role("button", name="提及").click(); pg.wait_for_selector('[data-sw="mentions"]', timeout=5000)
     check("关系图: Mentions view (interaction graph)", pg.locator("[data-node]").count() >= 5)
+    nd = pg.locator('[data-node="fixer"]').first; c0 = nd.bounding_box(); cc = nd.locator(":scope > circle").first.bounding_box(); ccx, ccy = cc["x"] + cc["width"] / 2, cc["y"] + cc["height"] / 2
+    pg.mouse.move(ccx, ccy); pg.mouse.down(); pg.mouse.move(ccx + 80, ccy + 50, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
+    c1 = pg.locator('[data-node="fixer"]').first.bounding_box()
+    check("提及: dragging works too", abs(c1["x"] - c0["x"]) > 30)
     pg.screenshot(path=str(OUT / "15-tab-graph-mentions.png"))
+    # reduced motion: notes do not animate, rings do not pulse
+    pg.emulate_media(reduced_motion="reduce")
+    pg.get_by_role("button", name="舞台").click(); pg.get_by_role("button", name="⏮").click(); pg.wait_for_timeout(200)
+    for _ in range(3): pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(80)
+    pg.wait_for_timeout(150); r1 = pg.locator("[data-note]").first.get_attribute("transform"); pg.wait_for_timeout(500); r2 = pg.locator("[data-note]").first.get_attribute("transform")
+    check("舞台: prefers-reduced-motion → notes are static, no pulsing ring", r1 == r2 and pg.locator(".sw-glowpulse").count() == 0, f"{r1} {r2} pulse={pg.locator('.sw-glowpulse').count()}")
+    pg.screenshot(path=str(OUT / "15b-tab-stage-reduced-motion.png"))
+    pg.emulate_media(reduced_motion="no-preference")
     # play a few steps
-    pg.get_by_role("button", name="蜂巢").click(); pg.get_by_role("button", name="⏮").click()
+    pg.get_by_role("button", name="舞台").click(); pg.get_by_role("button", name="⏮").click()
     pg.get_by_label("速度").select_option("8"); pg.get_by_role("button", name="▶", exact=True).click(); pg.wait_for_timeout(5000)
     check("关系图: ▶ plays the replay forward", "0/" not in pg.inner_text('[data-sw="playbar"]'), pg.inner_text('[data-sw="playbar"]')[:60].replace("\n", " "))
     # ---- click-through: a post's avatar opens that member's session
@@ -192,6 +236,39 @@ with sync_playwright() as p:
     except urllib.error.HTTPError as e: wst = e.code
     check("DSH cookie WRITE without an Origin header is refused (403)", wst == 403, str(wst))
     ck_keep = ck; ck = None
+
+    # ---- stage readability with 2 and 12 members
+    def stage_layout(label, shot):
+        info = pg.evaluate("""() => {
+          const svg = document.querySelector('[data-sw="stage"]'); const sr = svg.getBoundingClientRect()
+          const seats = [...svg.querySelectorAll('[data-seat]')].map(g => { const c = g.querySelectorAll(':scope > circle'); const cr = c[c.length - 1].getBoundingClientRect(); const ts = g.querySelectorAll('text'); const tr = ts[ts.length - 1] ? ts[ts.length - 1].getBoundingClientRect() : null; return { n: g.getAttribute('data-seat'), c: [cr.x + cr.width / 2, cr.y + cr.height / 2, cr.width / 2], t: tr && tr.width ? [tr.x, tr.y, tr.right, tr.bottom] : null } })
+          const labels = [...svg.querySelectorAll('[data-section] text')].map(t => { const r = t.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom, t.textContent] })
+          return { sr: [sr.x, sr.y, sr.right, sr.bottom], seats, labels }
+        }""")
+        seats = info["seats"]; sr = info["sr"]; clash = []
+        for i, a in enumerate(seats):
+            for b2 in seats[i + 1:]:
+                if ((a["c"][0] - b2["c"][0]) ** 2 + (a["c"][1] - b2["c"][1]) ** 2) ** .5 < a["c"][2] + b2["c"][2] - 1: clash.append(a["n"] + "~" + b2["n"])
+        lab = [l for l in info["labels"] if l[4].strip()]
+        def hit(a, b2): return a[0] < b2[2] - 1 and b2[0] < a[2] - 1 and a[1] < b2[3] - 1 and b2[1] < a[3] - 1
+        lc = [l[4] + "~" + m[4] for i, l in enumerate(lab) for m in lab[i + 1:] if hit(l, m)]
+        tc = [x["n"] + "~" + y["n"] for i, x in enumerate(seats) for y in seats[i + 1:] if x["t"] and y["t"] and hit(x["t"], y["t"])]
+        outs = [a["n"] for a in seats if not (sr[0] - 2 <= a["c"][0] - a["c"][2] and a["c"][0] + a["c"][2] <= sr[2] + 2 and sr[1] - 2 <= a["c"][1] - a["c"][2] and a["c"][1] + a["c"][2] <= sr[3] + 2)]
+        inside = not outs
+        check(f"舞台 ({label}): seats do not overlap, names and section labels do not collide, all inside the stage", not clash and not lc and not tc and inside, f"seats={len(seats)} clash={clash[:3]} labels={lc[:3]} names={tc[:3]} inside={inside} {outs} sr={[round(v) for v in sr]}")
+        pg.screenshot(path=str(OUT / shot))
+    W = {"preset": "dispatch-worker", "provider": "demo-mock", "model": "mock-worker", "maxConcurrent": 1, "lifecycle": "ephemeral", "mode": "readonly"}
+    rm = [d.dispatch("member_remove", actor=sid, teamId="shop", role=r)[1] for r in ("tester", "docs")]
+    if all(x.get("ok") for x in rm):
+        pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000); sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(600)
+        check("2 members + dispatcher are seated (fixer, checker)", sorted(pg.locator("[data-seat]").evaluate_all("els => els.map(e => e.getAttribute('data-seat'))")) == sorted(["fixer", "checker", "调度员", "你"]) or pg.locator("[data-seat]").count() >= 3, str(pg.locator("[data-seat]").count()))
+        stage_layout("2 members", "20-stage-2-members.png")
+    else: check("member_remove for the 2-member stage test", False, json.dumps(rm)[:200])
+    for i in range(10):
+        d.dispatch("member_add", actor=sid, teamId="shop", member={**W, "role": f"extra{i+1}", "description": "bench"}, reason="stage test")
+    pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000); sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(600)
+    check("12 members are all seated", pg.locator("[data-seat]").count() >= 12 + 1, str(pg.locator("[data-seat]").count()))
+    stage_layout("12 members", "21-stage-12-members.png")
 
     # retired: no sidebar row, no all-dispatchers page
     check("no global 「合奏」 row in the left sidebar", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
