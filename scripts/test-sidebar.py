@@ -179,6 +179,11 @@ with sync_playwright() as p:
     check("舞台: staff lines drawn between people who have talked", pg.locator("[data-staff]").count() >= 2)
     sts = set(pg.locator("[data-seat]").evaluate_all("els => els.map(e => e.getAttribute('data-status'))"))
     check("舞台: mid-replay shows status rings (running/waiting/done)", len(sts & {"running", "waiting", "done"}) >= 1, str(sts))
+    ring = pg.evaluate("""() => { const q = (st) => [...document.querySelectorAll('[data-sw="stage"] [data-seat][data-status="' + st + '"]')].map(g => { const c = g.querySelector('circle.sw-prog'); return { off: Number(c.getAttribute('stroke-dashoffset')), dash: c.getAttribute('stroke-dasharray'), cls: c.getAttribute('class') } }); return { running: q('running'), done: q('done'), waiting: q('waiting'), idle: q('idle') } }""")
+    run_beams = pg.evaluate("[...document.querySelectorAll('[data-sw=\"stage\"] [data-beam]')].map(g => [g.getAttribute('data-beam'), Number(g.style.opacity)])")
+    check("舞台: status rings are shaped by state (running: open ring + breathing class, done: closed, waiting: dashed, idle: empty)", all(r["off"] > 0 and "sw-ring-run" in r["cls"] for r in ring["running"]) and all(r["off"] == 0 for r in ring["done"]) and all(" " in (r["dash"] or "") for r in ring["waiting"]) and all(r["off"] > 100 for r in ring["idle"]), json.dumps({k: len(v) for k, v in ring.items()}))
+    check("舞台: a light beam burns over running seats (and dust drifts in the beams)", (not ring["running"] or any(o == 1 for _, o in run_beams)) and pg.locator(".sw-dust").count() >= 14, f"beams={sum(1 for _, o in run_beams if o > 0)} dust={pg.locator('.sw-dust').count()}")
+    check("谱线: bar lines and measure numbers every 5 posts, a glowing playhead", pg.locator("[data-bar]").count() == (total_posts - 1) // 5 and pg.locator("[data-playhead] rect").count() == 1, f"{pg.locator('[data-bar]').count()} bars for {total_posts} posts")
     # click on the staff seeks
     box = pg.locator('[data-sw="staff"]').bounding_box()
     pg.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5); pg.wait_for_timeout(300)
@@ -190,10 +195,23 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1300)
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / "14-tab-stage-live.png"))
     check("舞台: done sections are green", pg.locator('[data-section][data-status="done"]').count() >= 3)
+    ring = pg.evaluate("[...document.querySelectorAll('[data-sw=\"stage\"] [data-seat][data-status=\"done\"] circle.sw-prog')].map(c => Number(c.getAttribute('stroke-dashoffset')))")
+    check("舞台: all done -> rings closed, no beam left on (only the podium key light)", len(ring) >= 3 and all(o == 0 for o in ring) and pg.evaluate("[...document.querySelectorAll('[data-sw=\"stage\"] [data-beam]')].every(g => Number(g.style.opacity) === 0)"), str(len(ring)))
+    # hover: card + related staves stay lit, the rest dims; parallax follows the pointer
+    pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300)
+    hs = pg.locator('[data-seat="checker"] [data-seat-body]').first.bounding_box()
+    pg.mouse.move(hs["x"] + hs["width"] / 2 - 40, hs["y"] + hs["height"] / 2 + 30); pg.mouse.move(hs["x"] + hs["width"] / 2, hs["y"] + hs["height"] / 2, steps=5); pg.wait_for_timeout(500)
+    tip = pg.locator('[data-sw="tip"]')
+    ops = pg.evaluate("[...document.querySelectorAll('[data-sw=\"stage\"] [data-staff]')].map(g => [g.getAttribute('data-staff'), Number(g.getAttribute('opacity'))])")
+    check("舞台: hovering a seat shows a card (name, status, latest post) and keeps its staves lit while the others dim", tip.count() == 1 and "@checker" in tip.inner_text() and any(("m:" in k and "checker" in k) and o == 1 for k, o in ops) and any(o <= 0.1 for _, o in ops), (tip.inner_text()[:80].replace("\n", " ") if tip.count() else "no card"))
+    check("舞台: pointer parallax shifts the layers", abs(float(pg.evaluate("document.querySelector('[data-sw=\"stage\"]').style.getPropertyValue('--px') || '0'"))) > 0.01)
+    pg.screenshot(path=str(OUT / "14c-tab-stage-hover.png"))
+    pg.mouse.move(5, 5); pg.wait_for_timeout(500)
+    check("舞台: moving away hides the card", pg.locator('[data-sw="tip"]').count() == 0)
     # drag a seat, position is remembered
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300)
     seat = pg.locator('[data-seat="checker"]').first
-    cb = seat.locator(":scope > circle").last.bounding_box(); b0 = seat.bounding_box(); pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2); pg.mouse.down(); pg.mouse.move(cb["x"] + cb["width"] / 2 + 60, cb["y"] + cb["height"] / 2 - 40, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
+    cb = seat.locator("[data-seat-body]").bounding_box(); b0 = seat.bounding_box(); pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2); pg.mouse.down(); pg.mouse.move(cb["x"] + cb["width"] / 2 + 60, cb["y"] + cb["height"] / 2 - 40, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
     b1 = pg.locator('[data-seat="checker"]').first.bounding_box()
     check("舞台: dragging a person moves them (and does not navigate away)", abs(b1["x"] - b0["x"]) > 30 and pg.locator('[data-sw="stage"]').count() == 1, f"{b0['x']:.0f}->{b1['x']:.0f}")
     pg.screenshot(path=str(OUT / "14b-tab-stage-dragged.png"))
@@ -212,7 +230,7 @@ with sync_playwright() as p:
     bar()
     for _ in range(3): pg.get_by_role("button", name="▶|").dispatch_event("click"); pg.wait_for_timeout(80)
     pg.wait_for_timeout(150); r1 = pg.locator("[data-note]").first.get_attribute("transform"); pg.wait_for_timeout(500); r2 = pg.locator("[data-note]").first.get_attribute("transform")
-    check("舞台: prefers-reduced-motion → notes are static, no pulsing ring", r1 == r2 and pg.locator(".sw-glowpulse").count() == 0, f"{r1} {r2} pulse={pg.locator('.sw-glowpulse').count()}")
+    check("舞台: prefers-reduced-motion → notes are static, no pulsing ring", r1 == r2 and pg.locator('[class*="sw-ring-"], .sw-dust, .sw-flash, .sw-spark').count() == 0 and pg.locator("[data-note-group] circle").count() == 0, f"{r1} {r2} anim={pg.locator('[class*=sw-ring-], .sw-dust').count()}")
     pg.screenshot(path=str(OUT / "15b-tab-stage-reduced-motion.png"))
     pg.emulate_media(reduced_motion="no-preference")
     # play a few steps
@@ -253,7 +271,7 @@ with sync_playwright() as p:
     def stage_layout(label, shot):
         info = pg.evaluate("""() => {
           const svg = document.querySelector('[data-sw="stage"]'); const sr = svg.getBoundingClientRect()
-          const seats = [...svg.querySelectorAll('[data-seat]')].map(g => { const c = g.querySelectorAll(':scope > circle'); const cr = c[c.length - 1].getBoundingClientRect(); const ts = g.querySelectorAll('text'); const tr = ts[ts.length - 1] ? ts[ts.length - 1].getBoundingClientRect() : null; return { n: g.getAttribute('data-seat'), c: [cr.x + cr.width / 2, cr.y + cr.height / 2, cr.width / 2], t: tr && tr.width ? [tr.x, tr.y, tr.right, tr.bottom] : null } })
+          const seats = [...svg.querySelectorAll('[data-seat]')].map(g => { const cr = g.querySelector('[data-seat-body]').getBoundingClientRect(); const ts = g.querySelectorAll('text'); const tr = ts[ts.length - 1] ? ts[ts.length - 1].getBoundingClientRect() : null; return { n: g.getAttribute('data-seat'), c: [cr.x + cr.width / 2, cr.y + cr.height / 2, cr.width / 2], t: tr && tr.width ? [tr.x, tr.y, tr.right, tr.bottom] : null } })
           const labels = [...svg.querySelectorAll('[data-section] text')].map(t => { const r = t.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom, t.textContent] })
           return { sr: [sr.x, sr.y, sr.right, sr.bottom], seats, labels }
         }""")

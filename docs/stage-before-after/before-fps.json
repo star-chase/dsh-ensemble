@@ -1,0 +1,11 @@
+{
+ "frames": 315,
+ "seconds": 5.233070000000001,
+ "avgFps": 60.003019260204795,
+ "p50ms": 16.69999999999891,
+ "p95ms": 16.700000000000728,
+ "maxms": 16.80000000000109,
+ "nodes": 260,
+ "seats": 14,
+ "note": "headless Chrome, software rendering; relative numbers only"
+}
