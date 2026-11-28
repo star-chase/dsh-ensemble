@@ -45,12 +45,15 @@ dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
 
 ### 头像套件
 
-配置项 `avatarSet`（默认 `builtin`）选择头像套件：
+配置项 `avatarSet`（默认 `neon`）选择头像套件：
 
-- `builtin`：仓库内 `avatars/builtin/` 的 8 张手绘 SVG（指挥棒、小提琴、大提琴、长笛、小号、钢琴、音叉、节拍器）
-- 其它值：一个文件夹的路径，内含同名的 8 个文件（`.svg` 或 `.png` 均可）：`baton`、`violin`、`cello`、`flute`、`trumpet`、`piano`、`tuning-fork`、`metronome`
+- `neon`（默认）：仓库内 `avatars/neon/` 的 8 张霓虹头像（指挥棒、小提琴、大提琴、长笛、小号、钢琴、音叉、节拍器）。静态展示 256px PNG；成员忙碌（任务运行中）或鼠标悬停时播放动画 WebP，不支持 WebP 时回退到 GIF，再不行则保持静态图。若系统开启「减少动态效果」（`prefers-reduced-motion`），始终使用静态 PNG。
+- `builtin`：仓库内 `avatars/builtin/` 的 8 张手绘线稿 SVG（同一组名字）。这套没有动画文件，始终静态。
+- 其它值：一个文件夹的路径，内含同名的 8 个文件（`.svg` 或 `.png` 均可）：`baton`、`violin`、`cello`、`flute`、`trumpet`、`piano`、`tuning-fork`、`metronome`。若同目录还有对应的 `.webp` / `.gif`，看板会按上面的规则播放。
 
 成员表单可以手选头像；不选则按角色分配（写手循环五件乐器，验收成员为音叉）。调度员节点固定指挥棒，监控节点为节拍器。
+
+![neon 头像套件一览](docs/avatars-neon-overview.png)
 
 ### 从 `dsh-dispatch-board` 迁移
 

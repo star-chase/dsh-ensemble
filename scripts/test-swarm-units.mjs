@@ -269,6 +269,49 @@ safe('avatar_unit_set_resolution_and_traversal', () => {
     rec('avatar_unit_set_resolution_and_traversal', set.builtin === false && piano?.type === 'image/png' && violin?.type === 'image/svg+xml' && missing?.type === 'image/svg+xml' && missing.body.length > 50 && trav === null && avatars.resolveAvatarDir('builtin').builtin === true, { piano: piano && piano.type, violin: violin && violin.type, missingType: missing && missing.type, trav, builtin: avatars.resolveAvatarDir('builtin') })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+safe('avatar_unit_default_is_neon_builtin_still_works', () => {
+  const def = avatars.resolveAvatarDir()
+  const empty = avatars.resolveAvatarDir('')
+  const nil = avatars.resolveAvatarDir(null)
+  const neon = avatars.resolveAvatarDir('neon')
+  const builtin = avatars.resolveAvatarDir('builtin')
+  const descN = avatars.describeAvatarSet('neon')
+  const descB = avatars.describeAvatarSet('builtin')
+  const blob = JSON.stringify(descN) + JSON.stringify(descB)
+  const noPath = !blob.includes('/workspace') && !blob.includes(avatars.PLUGIN_ROOT) && !('dir' in descN) && !('dir' in descB)
+  rec('avatar_unit_default_is_neon_builtin_still_works', avatars.DEFAULT_AVATAR_SET === 'neon' && def.id === 'neon' && def.bundled && empty.id === 'neon' && nil.id === 'neon' && neon.id === 'neon' && neon.bundled && neon.builtin === false && builtin.id === 'builtin' && builtin.bundled && builtin.builtin === true && descN.id === 'neon' && descN.animated === true && descB.id === 'builtin' && descB.animated === false && noPath, { def: def.id, empty: empty.id, builtin: builtin.id, descN: { id: descN.id, animated: descN.animated }, descB: { id: descB.id, animated: descB.animated }, noPath })
+})
+safe('avatar_unit_variants_and_traversal', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'avvar-'))
+  try {
+    writeFileSync(join(dir, 'piano.png'), Buffer.from('89504e470d0a1a0a', 'hex'))
+    writeFileSync(join(dir, 'piano.webp'), Buffer.from('RIFF....WEBP', 'utf8'))
+    writeFileSync(join(dir, 'piano.gif'), Buffer.from('GIF89a', 'utf8'))
+    const webp = avatars.avatarFile(dir, 'piano', { variant: 'webp' })
+    const gif = avatars.avatarFile(dir, 'piano', { variant: 'gif' })
+    const st = avatars.avatarFile(dir, 'piano', { variant: 'static' })
+    const travW = avatars.avatarFile(dir, '../piano', { variant: 'webp' })
+    const travG = avatars.avatarFile(dir, '../piano', { variant: 'gif' })
+    const noAnim = avatars.readAvatar(dir, 'violin', { variant: 'webp', builtinFallback: true })
+    const v = avatars.avatarVariants(dir, 'piano')
+    const desc = avatars.describeAvatarSet(dir)
+    rec('avatar_unit_variants_and_traversal', webp?.type === 'image/webp' && gif?.type === 'image/gif' && st?.type === 'image/png' && travW === null && travG === null && noAnim === null && v.webp && v.gif && v.staticExt === 'png' && desc.id === 'custom' && desc.animated === true && !JSON.stringify(desc).includes(dir), { webp: webp && webp.type, gif: gif && gif.type, travW, travG, noAnim, v, descId: desc.id })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+safe('avatar_unit_neon_bundle_files', () => {
+  const set = avatars.resolveAvatarDir('neon')
+  const missing = []
+  const sizes = {}
+  for (const id of avatars.AVATAR_IDS) {
+    const v = avatars.avatarVariants(set.dir, id)
+    const png = avatars.readAvatar(set.dir, id, { variant: 'static', builtinFallback: false })
+    const webp = avatars.readAvatar(set.dir, id, { variant: 'webp' })
+    const gif = avatars.readAvatar(set.dir, id, { variant: 'gif' })
+    sizes[id] = { png: png && png.body.length, webp: webp && webp.body.length, gif: gif && gif.body.length, ext: png && png.ext, types: [png && png.type, webp && webp.type, gif && gif.type] }
+    if (!v || !v.static || v.staticExt !== 'png' || !v.webp || !v.gif || !png || png.type !== 'image/png' || !webp || webp.type !== 'image/webp' || !gif || gif.type !== 'image/gif') missing.push(id)
+  }
+  rec('avatar_unit_neon_bundle_files', missing.length === 0 && set.id === 'neon', { missing, sizes })
+})
 
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))

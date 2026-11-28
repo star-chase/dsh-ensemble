@@ -1467,6 +1467,20 @@ rec("ui_page_served", page_status == 200 and "text/html" in page_ct and "合奏"
 st, opts = http("GET", f"{UI}/api/options")
 ws_paths = [w["path"] for w in (opts.get("options") or {}).get("workspaces") or []]
 rec("ui_options_workspaces_presets", st == 200 and any(x.endswith("/workspaces") for x in ws_paths) and "dispatch-worker" in (opts.get("options") or {}).get("presets", []), evidence={"workspaces": ws_paths[:3], "presets": (opts.get("options") or {}).get("presets")})
+avs = (opts.get("options") or {}).get("avatars") or {}
+avs_blob = json.dumps(avs)
+rec("ui_options_avatars_default_neon", st == 200 and avs.get("id") == "neon" and avs.get("animated") is True and (avs.get("variants") or {}).get("baton", {}).get("webp") is True and (avs.get("variants") or {}).get("baton", {}).get("staticExt") == "png" and "dir" not in avs and "/workspace" not in avs_blob and "avatars/neon" not in avs_blob, evidence={"id": avs.get("id"), "animated": avs.get("animated"), "baton": (avs.get("variants") or {}).get("baton")})
+def _avget(path):
+    req = urllib.request.Request(f"{UI}{path}")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = resp.read()
+            return resp.status, (resp.headers.get("content-type") or "").split(";")[0].strip(), resp.headers.get("x-avatar-set"), len(body)
+    except urllib.error.HTTPError as e:
+        ctype = (e.headers.get("content-type") if e.headers else "") or ""
+        return e.code, ctype.split(";")[0].strip(), (e.headers.get("x-avatar-set") if e.headers else None), 0
+s0, s_png, s_webp, s_gif, s_svg, s_miss = _avget("/ui/avatars/baton"), _avget("/ui/avatars/baton.png"), _avget("/ui/avatars/baton.webp"), _avget("/ui/avatars/baton.gif"), _avget("/ui/avatars/baton.svg"), _avget("/ui/avatars/nope.webp")
+rec("ui_avatars_serve_neon_variants", s0[0] == 200 and s0[1] == "image/png" and s0[2] == "neon" and s0[3] > 100 and s_png[0] == 200 and s_png[1] == "image/png" and s_webp[0] == 200 and s_webp[1] == "image/webp" and s_webp[3] > 1000 and s_gif[0] == 200 and s_gif[1] == "image/gif" and s_svg[0] == 404 and s_miss[0] == 404, evidence={"static": s0, "png": s_png, "webp": s_webp, "gif": s_gif, "svg": s_svg[0], "miss": s_miss[0]})
 ui_dir = str((WORKDIR / "proj-ui").resolve()); os.makedirs(ui_dir, exist_ok=True)
 st, uc = http("POST", f"{UI}/api/teams", {"id": "team-ui", "name": "界面小队", "description": "从看板新建的小队", "project": ui_dir, "members": []})
 rec("ui_team_create_with_intro", st == 200 and uc.get("ok") and (uc.get("team") or {}).get("description") == "从看板新建的小队" and (uc.get("team") or {}).get("project") == ui_dir, evidence={k: (uc.get("team") or {}).get(k) for k in ("name", "description", "project")})

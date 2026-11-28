@@ -571,6 +571,32 @@ def run_swarm():
             rec("graph_ui_nodes_have_avatars", "baton" in g_avs and "tuning-fork" in g_avs, evidence=g_avs)
             pg.screenshot(path=str(shots / "graph-live.png"))
             pg.screenshot(path=str(shots / "graph-avatars.png"))
+            def _av_info(sel):
+                return pg.locator(sel).first.evaluate("""e => {
+                    const href = e.tagName.toLowerCase() === 'image' || e.tagName === 'image';
+                    const src = href ? (e.getAttribute('href') || '') : (e.getAttribute('src') || e.src || '');
+                    return { src, stat: e.getAttribute('data-static'), webp: e.getAttribute('data-webp'), gif: e.getAttribute('data-gif'), live: e.getAttribute('data-live'), busy: e.classList.contains('is-busy') || !!(e.closest && e.closest('g.node') && e.closest('g.node').classList.contains('is-busy')) };
+                }""")
+            idle_graph = "svg#gsvg g.node:not(.is-busy) image[data-avatar]"
+            rec("graph_ui_avatars_static_by_default", pg.locator(idle_graph).count() >= 1 and (lambda baton: bool(baton["src"]) and baton["src"] == baton["stat"] and "/ui/avatars/" in baton["src"] and not (baton["src"] or "").endswith(".webp") and not (baton["src"] or "").endswith(".gif") and (baton["webp"] or "").endswith(".webp") and (baton["gif"] or "").endswith(".gif") and not baton["live"] and not baton["busy"])(_av_info(idle_graph)), evidence=_av_info(idle_graph) if pg.locator(idle_graph).count() else {"missing": True})
+            idle_node = "svg#gsvg g.node:not(.is-busy)"
+            pg.locator(idle_node).first.hover()
+            pg.wait_for_timeout(250)
+            hovered = _av_info(idle_graph)
+            rec("graph_ui_avatars_hover_plays_webp", (hovered["src"] or "").endswith(".webp") and hovered["live"] == "1", evidence=hovered)
+            pg.locator("#g-pos").hover()
+            pg.wait_for_timeout(250)
+            left = _av_info(idle_graph)
+            rec("graph_ui_avatars_hover_out_restores_static", left["src"] == left["stat"] and not left["live"] and not left["busy"], evidence=left)
+            pg.emulate_media(reduced_motion="reduce")
+            pg.locator(idle_node).first.hover()
+            pg.wait_for_timeout(250)
+            reduced = _av_info(idle_graph)
+            rec("graph_ui_avatars_reduced_motion_stays_static", reduced["src"] == reduced["stat"] and not reduced["live"], evidence=reduced)
+            pg.emulate_media(reduced_motion="no-preference")
+            pg.mouse.move(8, 8)
+            pg.wait_for_timeout(150)
+            pg.screenshot(path=str(shots / "neon-graph.png"))
             # replay: move the slider back to step 3 -> only 3 events, one highlighted edge
             pg.evaluate("() => { const s = document.getElementById('g-slider'); s.value = '3'; s.dispatchEvent(new Event('input', {bubbles: true})) }")
             pg.wait_for_timeout(200)
@@ -641,6 +667,41 @@ def run_swarm():
             rec("graph_ui_team_page_member_avatars", len(avs) >= 4 and "tuning-fork" in avs and any(x in avs for x in ("violin", "cello", "flute", "trumpet", "piano")), evidence=avs)
             pg.screenshot(path=str(shots / "team-avatars.png"))
             pg.screenshot(path=str(shots / "team-page.png"), full_page=True)
+            idle_sel = ".mrow img[data-avatar]:not(.is-busy)"
+            rec("graph_ui_team_avatars_static_by_default", pg.locator(idle_sel).count() >= 1 and (lambda team0: "/ui/avatars/" in (team0["src"] or "") and not (team0["src"] or "").endswith(".webp") and not (team0["src"] or "").endswith(".gif") and (team0["webp"] or "").endswith(".webp") and not team0.get("busy") and not team0.get("live"))(_av_info(idle_sel)), evidence=_av_info(idle_sel) if pg.locator(idle_sel).count() else {"missing": True})
+            pg.locator(idle_sel).first.hover()
+            pg.wait_for_timeout(250)
+            team_h = _av_info(idle_sel)
+            rec("graph_ui_team_avatars_hover_plays_webp", (team_h["src"] or "").endswith(".webp"), evidence=team_h)
+            pg.mouse.move(8, 8)
+            pg.wait_for_timeout(150)
+            busy_tid = None
+            st_b, created = dispatch("create", actor=SV, team="team-sv", role="fixer", goal="头像忙碌探针", prompt="[mock-hang:25] echo avatar-busy", sourceSessionId=SV)
+            busy_tid = ((created or {}).get("task") or created or {}).get("id") if isinstance(created, dict) else None
+            running = sw_wait_task(SV, busy_tid, lambda x: x.get("status") == "running", timeout=25) if busy_tid else None
+            pg.evaluate("() => { location.hash = '#/' }")
+            pg.wait_for_timeout(200)
+            pg.evaluate("() => { location.hash = '#/team/team-sv' }")
+            try:
+                pg.wait_for_selector(".mrow img.is-busy", timeout=15000)
+            except Exception:
+                pass
+            busy_n = pg.locator(".mrow img.is-busy").count()
+            busy_info = _av_info(".mrow img.is-busy") if busy_n else {"src": "", "missing": True, "running": bool(running), "tid": busy_tid, "create": {k: (created or {}).get(k) for k in ("ok", "error", "code")} if isinstance(created, dict) else created}
+            rec("graph_ui_team_avatars_busy_plays_animated", busy_n >= 1 and ((busy_info.get("src") or "").endswith(".webp") or (busy_info.get("src") or "").endswith(".gif")), evidence=busy_info)
+            pg.screenshot(path=str(shots / "neon-team.png"), full_page=True)
+            pg.route("**/dispatch-board/ui/avatars/*.webp", lambda route: route.fulfill(status=404, content_type="text/plain", body="not found"))
+            free = pg.locator(".mrow img[data-avatar]:not(.is-busy)")
+            if free.count() == 0:
+                free = pg.locator(".mrow img[data-avatar]").nth(1)
+            free.first.hover()
+            pg.wait_for_timeout(500)
+            fb = free.first.evaluate("e => e.getAttribute('src') || e.src || ''")
+            rec("graph_ui_avatars_webp_fallback_to_gif", str(fb).endswith(".gif"), evidence=fb)
+            pg.unroute("**/dispatch-board/ui/avatars/*.webp")
+            if busy_tid:
+                dispatch("cancel", actor=SV, taskId=busy_tid, reason="头像探针结束")
+            errs[:] = [e for e in errs if not (isinstance(e, str) and "http 404" in e and ".webp" in e)]
             if chips["verifyButton"]:
                 tid = pg.locator("[data-verify]").first.get_attribute("data-verify")
                 pg.locator("[data-verify]").first.click()
