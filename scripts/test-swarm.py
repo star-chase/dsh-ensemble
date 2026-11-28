@@ -335,6 +335,7 @@ def run_swarm():
         c = writer("改 d.py [mock-write:d.py] [mock-verdict:pass]", team="team-svd", role="coder")
         Ld = (c.get("task") or {}).get("id")
         fin = sw_wait_task(SV, Ld, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error", "unavailable"), timeout=60)
+        wait_until("milestone note delivered", lambda: sw_notes(SV, Ld, "dispatch-milestone"), timeout=10)  # delivery trails the verdict slightly
         mil = sw_notes(SV, Ld, "dispatch-milestone")
         notes = sw_notes(SV, Ld)
         rec("verify_default_auto_routes_without_dispatcher", sw_ver(fin).get("status") == "passed", evidence=sw_ver(fin or {}))
