@@ -339,6 +339,10 @@ def run_swarm():
         notes = sw_notes(SV, Ld)
         rec("verify_default_auto_routes_without_dispatcher", sw_ver(fin).get("status") == "passed", evidence=sw_ver(fin or {}))
         rec("verify_default_auto_no_interim_wake", bool(fin) and len(mil) == 1 and "通过验收" in mil[0].get("text", "") and not any("【待验收】" in (n.get("text") or "") or "已改完，正在验收" in (n.get("text") or "") for n in notes), evidence={"milestones": [n.get("text", "")[:160] for n in mil], "n_notes": len(notes)})
+        st, d, blob, out = sw_tool(SV, "dispatch_create_task", {"team": "team-svd", "role": "coder", "goal": "默认自动不可跳过 [mock-write:d.py] [mock-verdict:pass]", "prompt": "默认自动不可跳过 [mock-write:d.py] [mock-verdict:pass]", "verify": False})
+        Ls = next((t.get("id") for t in sw_tasks(SV) if t.get("goal", "").startswith("默认自动不可跳过")), None)
+        fins = sw_wait_task(SV, Ls, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error", "unavailable", "skipped"), timeout=40) if Ls else None
+        rec("verify_dispatcher_cannot_skip_default_auto_policy", sw_ver(fins).get("status") == "passed", evidence={"tid": Ls, "ver": sw_ver(fins or {}).get("status"), "saved": (dispatch("team_status", actor=SV, teamId="team-svd")[1].get("verifyPolicy") or {})})
     sw_guard("verify_default", verify_default_policy)
 
     def verify_auto_policy():
