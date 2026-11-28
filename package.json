@@ -62,7 +62,7 @@
     "@deepseek-ai/dsh-tools": "0.2.1-rc.3",
     "@deepseek-ai/schemastery": "3.18.5"
   },
-  "author": "dsh-ensemble contributors",
+  "author": "star-chase",
   "repository": {
     "type": "git",
     "url": "https://github.com/star-chase/dsh-ensemble.git"
