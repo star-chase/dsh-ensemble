@@ -387,6 +387,15 @@ safe('auth_unit_shell_open_html_validates_token', () => {
   rec('auth_unit_shell_open_html_validates_token', typeof ok === 'string' && ok.includes('location.replace') && ok.includes('/?token=abcDEF0123_-') && ok.includes('no-referrer') && bad === null && empty === null, { ok: typeof ok, bad, empty })
 })
 
+safe('auth_unit_pair_single_pending_code_and_stale_hint', () => {
+  const auth = authMod.createAuth({ print: () => {} })
+  const a = auth.issuePairing({ silent: true })
+  const b = auth.issuePairing({ silent: true }) // replaces a
+  const oldRejected = auth.consumePairing(a) === false
+  const newOk = auth.consumePairing(b) === true
+  const reuse = auth.consumePairing(b) === false
+  rec('auth_unit_pair_single_pending_code_and_stale_hint', oldRejected && newOk && reuse && uiPages.TEAMS_PAGE_JS.includes('配对码，但它无效'), { oldRejected, newOk, reuse })
+})
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)
