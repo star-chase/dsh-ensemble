@@ -320,7 +320,25 @@ with sync_playwright() as p:
     stage_layout("16 members", "23-stage-16-members.png")
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / "23b-stage-16-members-top.png"))
 
-    # ---- i18n: Chinese by the browser's language, English by the manual switch (remembered), English by an en-US browser
+    # ---- i18n: the views follow DSH's language only (no switch of their own): browser language fallback, then DSH's own setting, live. Was: an en-US browser
+    def set_dsh_lang(page, target):
+        """change DSH's own language (Settings > Language), the only way to choose the language of the views"""
+        page.get_by_role("button", name=re.compile("^(账号菜单|Account menu)$")).click(); page.wait_for_timeout(500)
+        page.get_by_text(re.compile("^(设置|Settings)$"), exact=False).first.click(); page.wait_for_timeout(900)
+        cur = "中文" if target == "en" else "English"
+        page.get_by_role("dialog").get_by_role("button", name=cur, exact=True).first.click(); page.wait_for_timeout(500)
+        page.get_by_text("English" if target == "en" else "中文", exact=True).first.click(); page.wait_for_timeout(1200)
+        page.get_by_role("button", name=re.compile("^(关闭|Close)$")).first.click(); page.wait_for_timeout(600)
+    # an English browser, DSH language not set explicitly -> DSH falls back to the browser language -> English
+    ectx = b.new_context(viewport={"width": 1440, "height": 900}, locale="en-US"); pe = ectx.new_page()
+    pe.goto(d.shell_url("/")); pe.wait_for_timeout(4000)
+    try: pe.get_by_role("button", name=re.compile("^(Continue|继续)$")).click(timeout=1500); pe.wait_for_timeout(500)
+    except Exception: pass
+    open_row(sid, pe); pe.get_by_role("tab", name=re.compile("^(合奏|Ensemble)")).first.click(); pe.wait_for_selector('[data-ensemble-view]', timeout=20000)
+    tabs_en = " ".join(pe.get_by_role("tab").all_inner_texts())
+    check("i18n: en-US browser -> English by default, tab labelled '合奏 Ensemble'", "Overview" in pe.locator(".sw-top").inner_text() and "合奏 Ensemble" in tabs_en, tabs_en[:80])
+    pe.screenshot(path=str(OUT / "35-i18n-en-default-browser.png"))
+    ectx.close()
     FAKE_APPROVAL = {"items": [{"id": "ap-i18n", "toolName": "bash", "reason": "rm -rf build"}]}
     FAKE_DRAFT = {"items": [{"id": "rq-i18n", "team": {"name": "docs-team", "description": "writes the docs", "members": [{"role": "scribe", "mode": "write", "clamped": True}]}}]}
     def fake_queue(page):
@@ -339,15 +357,14 @@ with sync_playwright() as p:
         def search(t): return re.search(r"[\u4e00-\u9fff]", t.replace("中文", ""))
     CJK = _Cjk()
     fake_queue(pg)
-    pg.evaluate("localStorage.removeItem('dsh-ensemble:lang')")
     pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000); sub("overview"); pg.wait_for_selector('[data-sw="approvals"]', timeout=10000)
     zh = chrome_text(pg)
-    check("i18n: zh-CN browser -> Chinese by default, switch shows 自动 selected", "总览" in zh and "动态" in zh and "成员" in zh and "关系图" in zh and pg.locator('[data-sw="lang"] [data-lang="auto"]').get_attribute("aria-pressed") == "true", zh[:80].replace("\n", " "))
+    check("i18n: zh-CN browser -> Chinese by default; the view has no language switch of its own", "总览" in zh and "动态" in zh and "成员" in zh and "关系图" in zh and pg.locator('[data-sw="lang"]').count() == 0 and pg.evaluate("localStorage.getItem('dsh-ensemble:lang')") is None, zh[:80].replace("\n", " "))
     check("i18n zh: approval queue copy (待审批 / 批准 / 拒绝)", all(w in pg.locator('[data-sw="approvals"]').text_content() for w in ("待审批 1", "批准", "拒绝")))
     dz = pg.locator('[data-sw="drafts"]').text_content()
     check("i18n zh: pending request copy (新建小队 / 可写 / 已收紧 / 确认创建 / 放弃)", all(w in dz for w in ("待你确认的请求 1", "新建小队：docs-team", "scribe (可写，已收紧)", "确认创建", "放弃")), dz[:120].replace("\n", " "))
-    pg.locator('[data-sw="lang"] [data-lang="en"]').click(); pg.wait_for_timeout(400)
-    check("i18n: manual switch to EN is remembered in localStorage", pg.evaluate("localStorage.getItem('dsh-ensemble:lang')") == "en")
+    set_dsh_lang(pg, "en")
+    check("i18n: changing DSH's language to English switches the open view live (no reload), nothing stored by the plugin", "Overview" in pg.locator(".sw-top").inner_text() and pg.evaluate("localStorage.getItem('dsh-ensemble:lang')") is None)
     en = chrome_text(pg)
     check("i18n en: tab bar / goal row are English, no Chinese in the chrome", all(w in en for w in ("Overview", "Board", "Members", "Graph", "tasks done")) and not CJK.search(en), en[:160].replace("\n", " "))
     ap = pg.locator('[data-sw="approvals"]').text_content()
@@ -355,7 +372,7 @@ with sync_playwright() as p:
     de = pg.locator('[data-sw="drafts"]').text_content()
     check("i18n en: pending request copy (New team / Writable, tightened / Confirm / Discard)", all(w in de for w in ("Requests awaiting your confirmation 1", "New team: docs-team", "scribe (Writable, tightened)", "Confirm", "Discard")) and not CJK.search(de), de[:140].replace("\n", " "))
     pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000)
-    check("i18n: the choice survives a reload (still English, switch shows EN selected)", "Overview" in pg.locator(".sw-top").inner_text() and pg.locator('[data-sw="lang"] [data-lang="en"]').get_attribute("aria-pressed") == "true")
+    check("i18n: DSH's language survives a reload (still English)", "Overview" in pg.locator(".sw-top").inner_text())
     pg.screenshot(path=str(OUT / "30-i18n-en-overview.png"))
     sub("board"); pg.wait_for_selector("[data-post]", timeout=10000)
     bt = pg.locator('[data-ensemble-view]').inner_text()
@@ -379,52 +396,106 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="Mentions").click(); pg.wait_for_selector('[data-sw="mentions"]', timeout=5000)
     check("i18n en: mention graph labels (@Dispatcher, You)", "@Dispatcher" in pg.locator('[data-sw="mentions"]').text_content() and pg.locator('[data-node="dispatcher"]').count() == 1)
     pg.get_by_role("button", name="Stage").click()
-    pg.locator('[data-sw="lang"] [data-lang="auto"]').click(); pg.wait_for_timeout(400)
-    check("i18n: Auto clears the choice and follows the browser again (Chinese)", pg.evaluate("localStorage.getItem('dsh-ensemble:lang')") is None and "关系图" in pg.locator(".sw-top").inner_text() and "@调度员" in pg.locator('[data-sw="stage"]').text_content())
+    set_dsh_lang(pg, "zh")
+    check("i18n: changing DSH's language back to Chinese switches the open view live", "关系图" in pg.locator(".sw-top").inner_text() and "@调度员" in pg.locator('[data-sw="stage"]').text_content())
     pg.screenshot(path=str(OUT / "34-i18n-zh-stage.png"))
     pg.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/requests\?.*"))
-    # an English browser (no manual choice) opens in English
-    ectx = b.new_context(viewport={"width": 1440, "height": 900}, locale="en-US"); pe = ectx.new_page()
-    pe.goto(d.shell_url("/")); pe.wait_for_timeout(4000)
-    try: pe.get_by_role("button", name=re.compile("^(Continue|继续)$")).click(timeout=1500); pe.wait_for_timeout(500)
-    except Exception: pass
-    open_row(sid, pe); pe.get_by_role("tab", name=re.compile("^(合奏|Ensemble)")).first.click(); pe.wait_for_selector('[data-ensemble-view]', timeout=20000)
-    tabs_en = " ".join(pe.get_by_role("tab").all_inner_texts())
-    check("i18n: en-US browser -> English by default, tab labelled '合奏 Ensemble'", "Overview" in pe.locator(".sw-top").inner_text() and "合奏 Ensemble" in tabs_en, tabs_en[:80])
-    pe.screenshot(path=str(OUT / "35-i18n-en-default-browser.png"))
-    ectx.close()
 
-    # right-Sidebar page (public sidebar.right.pane.tab seat + ctx.sidebarRightTabs): compact member status of THIS session
-    def open_side(page, guide_re):
+    # right-Sidebar page = the SAME Ensemble component in a narrower layout (public sidebarRightTabs + sidebar.right.pane.tab seat)
+    GUIDE_RE = re.compile("这个会话的完整合奏视图|The full Ensemble view of this session")
+    def open_side(page):
         if not page.locator('[data-ensemble-view="sidebar"]').count():
             try: page.get_by_role("button", name=re.compile("^(打开右侧边栏|Open right sidebar)$")).first.click(timeout=2500); page.wait_for_timeout(800)
             except Exception: pass
             if not page.locator('[data-ensemble-view="sidebar"]').count():
-                page.get_by_text(guide_re).first.click(timeout=8000)
-        page.wait_for_selector('[data-ensemble-view="sidebar"] [data-sw="side-members"]', timeout=15000); page.wait_for_timeout(500)
-    fake_queue(pg)
-    pg.evaluate("localStorage.removeItem('dsh-ensemble:lang')")
-    pg.reload(); pg.wait_for_timeout(2500); open_row(sid)
-    open_side(pg, re.compile("这个会话的成员状态和待审批"))
-    side = pg.locator('[data-ensemble-view="sidebar"]'); stx = side.inner_text()
-    mem_names = side.locator("[data-member]").evaluate_all("els => els.map(e => e.getAttribute('data-member'))")
-    check("sidebar page (zh): title, status chips, pending approvals + requests = 2", "合奏" in stx and "待审批 2" in stx and "完成" in stx, stx[:90].replace("\n", " "))
-    check("sidebar page: small avatars for every team member, with a status each", len(mem_names) >= 4 and all(side.locator("[data-member]").nth(i).get_attribute("data-status") in ("running", "waiting", "error", "done", "idle") for i in range(len(mem_names))) and side.locator("[data-member] img").count() == len(mem_names), ",".join(mem_names))
-    check("sidebar page: says where the full view is (the tab), no extra left-sidebar row", "页签" in stx and pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
-    pg.screenshot(path=str(OUT / "40-sidebar-page-zh.png"))
-    hdr = lambda: pg.evaluate("(document.querySelector('[data-row-key][aria-current],[data-row-key][data-selected=true],[data-row-key].selected')||{}).innerText || ''")
-    before = pg.evaluate("document.body.innerText.slice(0,400)")
-    side.locator("[data-member]").first.click(); pg.wait_for_timeout(2000)
-    after = pg.evaluate("document.body.innerText.slice(0,400)")
-    check("sidebar page: clicking an avatar opens that member's session", before != after or pg.url != "", "page changed" if before != after else "no change")
-    pg.evaluate("localStorage.setItem('dsh-ensemble:lang','en')")
-    pg.reload(); pg.wait_for_timeout(2500); open_row(sid)
-    open_side(pg, re.compile("Member status and approvals of this session"))
-    stx = pg.locator('[data-ensemble-view="sidebar"]').inner_text()
-    check("sidebar page (en): English chips, no Chinese in the page chrome", "Approvals 2" in stx and "Done" in stx and "Ensemble" in stx and not CJK.search(stx.replace("合奏", "")), stx[:100].replace("\n", " "))
-    pg.screenshot(path=str(OUT / "41-sidebar-page-en.png"))
-    pg.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/requests\?.*"))
-    pg.evaluate("localStorage.removeItem('dsh-ensemble:lang')")
+                page.get_by_text(GUIDE_RE).first.click(timeout=8000)
+        page.wait_for_selector('[data-ensemble-view="sidebar"] .sw-tabs', timeout=15000); page.wait_for_timeout(600)
+    SUB_CHECK = {"overview": '[data-sw="done-row"]', "board": "[data-post]", "members": "[data-member]", "graph": '[data-sw="stage"]'}
+    state = {"items": [{"id": "ap-sync", "toolName": "bash", "reason": "rm -rf build"}]}
+    posted = []
+    def serve_approvals(route):
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"items": list(state["items"])}))
+    def serve_approve(route):
+        posted.append(route.request.url.split("?")[0].rsplit("/", 2)[-2:]); state["items"] = []
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+    ctx_ = pg.context
+    ctx_.route(re.compile(r".*/dispatch-board/api/approvals\?.*"), serve_approvals)
+    ctx_.route(re.compile(r".*/dispatch-board/api/approvals/ap-sync/approve.*"), serve_approve)
+    for lang, tab_name, guide_prefix in (("zh", "合奏", ""), ("en", "Ensemble", "")):
+        state["items"] = [{"id": "ap-sync", "toolName": "bash", "reason": "rm -rf build"}]; posted.clear()
+        pg.set_viewport_size({"width": 1440, "height": 900})
+        if (lang == "en") != bool(pg.get_by_role("button", name="Account menu").count()): set_dsh_lang(pg, lang)
+        pg.reload(); pg.wait_for_timeout(2500); open_row(sid)
+        ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view="session"] .sw-tabs', timeout=20000)
+        open_side(pg)
+        tabv = pg.locator('[data-ensemble-view="session"]'); side = pg.locator('[data-ensemble-view="sidebar"]')
+        check(f"sidebar page ({lang}): tab and sidebar show the same session at the same time", tabv.count() == 1 and side.count() == 1)
+        sw_w = int(side.get_attribute("data-width") or 0)
+        check(f"sidebar page ({lang}): sized from its own container (compact layout, width {sw_w}px < 720)", 0 < sw_w < 720 and "sw-compact" in side.get_attribute("class") and "sw-compact" not in tabv.get_attribute("class"))
+        # all four sub-tabs render the real thing
+        labels = side.locator(".sw-tab").all_inner_texts()
+        want = ("总览", "动态", "成员", "关系图") if lang == "zh" else ("Overview", "Board", "Members", "Graph")
+        check(f"sidebar page ({lang}): four sub-tabs with {lang} labels", all(any(w in l for l in labels) for w in want), " | ".join(labels)[:80])
+        for sub_id, sel in SUB_CHECK.items():
+            side.locator(f'[data-sw-tab="{sub_id}"]').click(); pg.wait_for_timeout(700)
+            ok = side.locator(sel).count() >= 1
+            if sub_id == "graph": ok = ok and side.locator('[data-sw="staff"]').count() == 1 and side.locator("[data-seat]").count() >= 3
+            check(f"sidebar page ({lang}): sub-tab {sub_id} renders ({sel})", ok)
+        side.locator('[data-sw-tab="graph"]').click(); pg.wait_for_timeout(500)
+        side.get_by_role("button", name=re.compile("Mentions|提及")).click(); pg.wait_for_selector('[data-ensemble-view="sidebar"] [data-sw="mentions"]', timeout=5000)
+        check(f"sidebar page ({lang}): mentions graph renders", side.locator('[data-node="dispatcher"]').count() == 1)
+        side.get_by_role("button", name=re.compile("^(Stage|舞台)$")).click()
+        # sub-tab selection is per view: the tab is still on its own sub-tab
+        check(f"sidebar page ({lang}): sub-tab choice is independent (tab stays on overview)", tabv.locator('.sw-tab[aria-selected="true"]').get_attribute("data-sw-tab") == "overview")
+        # approvals: act in the SIDEBAR, both views update at once (shared store; the poll interval is 4 s)
+        side.locator('[data-sw-tab="overview"]').click(); pg.wait_for_selector('[data-ensemble-view="sidebar"] [data-sw="approvals"]', timeout=8000)
+        pg.wait_for_selector('[data-ensemble-view="session"] [data-sw="approvals"]', timeout=8000)
+        pg.screenshot(path=str(OUT / f"42-tab-and-sidebar-{lang}.png"))
+        side.locator('[data-sw="approvals"]').get_by_role("button", name=re.compile("^(批准|Approve)$")).click()
+        t0 = __import__("time").time()
+        gone_side = gone_tab = None
+        while __import__("time").time() - t0 < 2.5:
+            if gone_side is None and side.locator('[data-sw="approvals"]').count() == 0: gone_side = __import__("time").time() - t0
+            if gone_tab is None and tabv.locator('[data-sw="approvals"]').count() == 0: gone_tab = __import__("time").time() - t0
+            if gone_side is not None and gone_tab is not None: break
+            pg.wait_for_timeout(50)
+        check(f"sidebar page ({lang}): approving in the sidebar clears the card in the sidebar AND the tab within 2.5 s", gone_side is not None and gone_tab is not None and len(posted) == 1, f"side {gone_side}, tab {gone_tab}, posts {posted}")
+        # and the other way round
+        state["items"] = [{"id": "ap-sync", "toolName": "bash", "reason": "rm -rf build"}]
+        pg.wait_for_selector('[data-ensemble-view="session"] [data-sw="approvals"]', timeout=7000); pg.wait_for_selector('[data-ensemble-view="sidebar"] [data-sw="approvals"]', timeout=7000)
+        tabv.locator('[data-sw="approvals"]').get_by_role("button", name=re.compile("^(批准|Approve)$")).click()
+        t0 = __import__("time").time(); ok2 = False
+        while __import__("time").time() - t0 < 2.5:
+            if side.locator('[data-sw="approvals"]').count() == 0 and tabv.locator('[data-sw="approvals"]').count() == 0: ok2 = True; break
+            pg.wait_for_timeout(50)
+        check(f"sidebar page ({lang}): approving in the tab clears the sidebar too", ok2)
+        # narrow container (~400 px): single column, no horizontal overflow, graph scaled down, timeline draggable
+        pg.set_viewport_size({"width": 900, "height": 1100}); pg.wait_for_timeout(1200)
+        side = pg.locator('[data-ensemble-view="sidebar"]')
+        nw = int(side.get_attribute("data-width") or 0)
+        check(f"sidebar page ({lang}): narrow container -> sw-narrow at {nw}px", 300 <= nw < 520 and "sw-narrow" in side.get_attribute("class"))
+        for sub_id in ("overview", "board", "members", "graph"):
+            side.locator(f'[data-sw-tab="{sub_id}"]').click(); pg.wait_for_timeout(700)
+            m = pg.evaluate("""() => { const r = document.querySelector('.sw-side-scroll'); const e = document.querySelector('[data-ensemble-view=sidebar]'); const over = [...e.querySelectorAll('*')].filter(n => { const b = n.getBoundingClientRect(); return b.width > 0 && b.right > r.getBoundingClientRect().right + 1 && !n.closest('.sw-tabs') && !n.closest('svg') }).length; return { sw: r.scrollWidth, cw: r.clientWidth, over } }""")
+            check(f"sidebar page ({lang}) narrow {nw}px: no horizontal overflow on {sub_id}", m["sw"] <= m["cw"] + 1 and m["over"] == 0, json.dumps(m))
+        side.locator('[data-sw-tab="graph"]').click(); pg.wait_for_timeout(700)
+        vb = side.locator('[data-sw="stage"]').get_attribute("viewBox")
+        check(f"sidebar page ({lang}) narrow: stage uses the compact geometry (viewBox {vb})", vb.startswith("0 0 480"))
+        labels_n = side.locator('[data-sw="stage"] text').count()
+        before = side.locator('[data-sw="playbar"]').inner_text()
+        box = side.locator('[data-sw="staff"]').bounding_box()
+        pg.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + box["height"] / 2); pg.mouse.down(); pg.mouse.move(box["x"] + box["width"] * 0.35, box["y"] + box["height"] / 2, steps=6); pg.mouse.up(); pg.wait_for_timeout(500)
+        after = side.locator('[data-sw="playbar"]').inner_text()
+        check(f"sidebar page ({lang}) narrow: timeline drag moves the playhead", before != after, before[:30].replace("\n", " ") + " -> " + after[:30].replace("\n", " "))
+        pg.screenshot(path=str(OUT / f"43-sidebar-narrow-graph-{lang}.png"))
+        side.get_by_role("button", name=re.compile("Mentions|提及")).click(); pg.wait_for_selector('[data-ensemble-view="sidebar"] [data-sw="mentions"]', timeout=5000)
+        mvb = side.locator('[data-sw="mentions"]').get_attribute("viewBox")
+        check(f"sidebar page ({lang}) narrow: mentions graph adapts (viewBox {mvb})", mvb.startswith("0 0 480"))
+        check(f"sidebar page ({lang}): no left-sidebar row was added", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
+        pg.set_viewport_size({"width": 1440, "height": 900})
+    ctx_.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); ctx_.unroute(re.compile(r".*/dispatch-board/api/approvals/ap-sync/approve.*"))
+    # leave the isolated DSH in Chinese
+    if pg.get_by_role("button", name="Account menu").count(): set_dsh_lang(pg, "zh")
 
     # retired: no sidebar row, no all-dispatchers page
     check("no global 「合奏」 row in the left sidebar", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)

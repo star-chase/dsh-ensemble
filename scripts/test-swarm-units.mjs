@@ -471,11 +471,13 @@ safe('swarm_view_unit_member_add_remove_are_posts', () => {
 
 // ---------------- client i18n (lib/client.js, evaluated without a browser) ----------------
 const clientSrc = readFileSync(join(here, '..', 'lib', 'client.js'), 'utf8')
-const i18nSrc = clientSrc.slice(clientSrc.indexOf('const LANG_KEY'), clientSrc.indexOf('const VST = new Proxy'))
-const makeI18n = ({ stored = null, nav = 'en-US', dsh = null } = {}) => {
-  const ls = { v: stored, getItem() { return this.v }, setItem(k, v) { this.v = v }, removeItem() { this.v = null } }
+const i18nSrc = clientSrc.slice(clientSrc.indexOf('const DICT'), clientSrc.indexOf('const VST = new Proxy'))
+const makeI18n = ({ nav = 'en-US', dsh = null } = {}) => {
+  const ls = { v: null, getItem() { return this.v }, setItem(k, v) { this.v = v }, removeItem() { this.v = null } }
   const hooks = { useState: (x) => [x, () => {}], useEffect: () => {} }
-  return new Function('localStorage', 'navigator', 'useState', 'useEffect', i18nSrc + '\nreturn { DICT, T, TAG_EN, srvText, tagLabel, curLang, pickLang, langStore, SRV_EN }')(ls, { language: nav, languages: [nav] }, hooks.useState, hooks.useEffect)
+  const i = new Function('localStorage', 'navigator', 'useState', 'useEffect', i18nSrc + '\nreturn { DICT, T, TAG_EN, srvText, tagLabel, curLang, langStore, SRV_EN }')(ls, { language: nav, languages: [nav] }, hooks.useState, hooks.useEffect)
+  if (dsh) i.langStore.dsh = { active: dsh }
+  return i
 }
 safe('i18n_unit_dictionaries_have_the_same_keys_and_placeholders', () => {
   const { DICT } = makeI18n()
@@ -488,27 +490,28 @@ safe('i18n_unit_every_T_key_used_in_the_client_exists', () => {
   const { DICT } = makeI18n()
   const used = [...clientSrc.matchAll(/\bT\('([\w.\-]+)'/g)].map((m) => m[1])
   const missing = [...new Set(used)].filter((k) => !k.endsWith('.')).filter((k) => DICT.zh[k] == null || DICT.en[k] == null)
-  const dyn = ['lang.auto', 'lang.zh', 'lang.en', 'st.running', 'st.queued', 'st.succeeded', 'st.failed', 'st.cancelled', 'st.needs-takeover', 'vst.suggested', 'vst.passed', 'vst.unavailable', 'mode.readonly', 'mode.write', 'mode.auto'].filter((k) => DICT.zh[k] == null || DICT.en[k] == null)
+  const dyn = ['st.running', 'st.queued', 'st.succeeded', 'st.failed', 'st.cancelled', 'st.needs-takeover', 'vst.suggested', 'vst.passed', 'vst.unavailable', 'mode.readonly', 'mode.write', 'mode.auto'].filter((k) => DICT.zh[k] == null || DICT.en[k] == null)
   rec('i18n_unit_every_T_key_used_in_the_client_exists', used.length > 80 && !missing.length && !dyn.length, { used: used.length, missing, dyn })
 })
-safe('i18n_unit_language_resolution_manual_then_dsh_then_browser', () => {
-  rec('i18n_unit_language_resolution_manual_then_dsh_then_browser',
+safe('i18n_unit_language_follows_dsh_then_browser_and_reacts_live', () => {
+  const i = makeI18n({ nav: 'en-US' })
+  const live = (() => { i.langStore.dsh = { active: 'zh' }; const a = i.curLang(); i.langStore.dsh = { active: 'en' }; const b = i.curLang(); i.langStore.dsh = { active: 'zh-CN' }; return a === 'zh' && b === 'en' && i.curLang() === 'zh' })()
+  rec('i18n_unit_language_follows_dsh_then_browser_and_reacts_live',
     makeI18n({ nav: 'zh-CN' }).curLang() === 'zh' && makeI18n({ nav: 'zh-TW' }).curLang() === 'zh' && makeI18n({ nav: 'en-GB' }).curLang() === 'en' && makeI18n({ nav: 'fr-FR' }).curLang() === 'en'
-    && makeI18n({ stored: 'en', nav: 'zh-CN' }).curLang() === 'en' && makeI18n({ stored: 'zh', nav: 'en-US' }).curLang() === 'zh' && makeI18n({ stored: 'bogus', nav: 'zh-CN' }).curLang() === 'zh'
-    && (() => { const i = makeI18n({ nav: 'en-US' }); i.langStore.dsh = { active: 'zh' }; const a = i.curLang(); i.langStore.dsh = { active: 'en' }; return a === 'zh' && i.curLang() === 'en' })()
-    && (() => { const i = makeI18n({ nav: 'en-US' }); i.langStore.dsh = { active: 'en' }; i.pickLang('zh'); const a = i.curLang(); i.pickLang('auto'); return a === 'zh' && i.curLang() === 'en' })(), 'ok')
+    && makeI18n({ dsh: 'en', nav: 'zh-CN' }).curLang() === 'en' && makeI18n({ dsh: 'zh', nav: 'en-US' }).curLang() === 'zh' && live
+    && !/dsh-ensemble:lang|pickLang|LANG_KEY|langSwitch/.test(clientSrc), 'ok')
 })
 safe('i18n_unit_T_interpolation_and_fallback', () => {
-  const zh = makeI18n({ stored: 'zh' }), en = makeI18n({ stored: 'en' })
+  const zh = makeI18n({ dsh: 'zh' }), en = makeI18n({ dsh: 'en' })
   rec('i18n_unit_T_interpolation_and_fallback', zh.T('ov.tasksdone', { a: 2, b: 3 }) === '2 / 3 个任务完成' && en.T('ov.tasksdone', { a: 2, b: 3 }) === '2 / 3 tasks done' && en.T('no.such.key') === 'no.such.key' && en.T('verify.title', { role: 'checker', n: 2 }) === 'Verify · checker round 2', 'ok')
 })
 safe('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', () => {
-  const { TAG_EN, tagLabel, srvText } = makeI18n({ stored: 'en' })
+  const { TAG_EN, tagLabel, srvText } = makeI18n({ dsh: 'en' })
   const src = readFileSync(join(here, '..', 'lib', 'swarm-view.js'), 'utf8')
   const tags = [...new Set([...src.matchAll(/'([\u4e00-\u9fff]{2,5})'/g)].map((m) => m[1]))].filter((t) => /^(派单|插话|取消|改派|交验收|复验|验收问题|完成|失败|监控|请求审批|审批决定|新成员|移除成员|受阻|部分完成|通过|未通过|无结论|汇报|验收)$/.test(t))
   const missing = tags.filter((t) => !TAG_EN[t])
   const body = srvText('负责：`a.py`、`b.py`\n不要碰：`c.py`\n完成标准：pytest\n改了：\n- x\n没做完：y\n测试：`pytest`')
-  rec('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', tags.length >= 15 && !missing.length && tagLabel('派单') === 'Dispatch' && makeI18n({ stored: 'zh' }).tagLabel('派单') === '派单' && body.includes('Owns: `a.py`, `b.py`') && body.includes('Must not touch:') && body.includes('Done when: pytest') && body.includes('Changed:') && body.includes('Tests: `pytest`'), { tags: tags.length, missing, body })
+  rec('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', tags.length >= 15 && !missing.length && tagLabel('派单') === 'Dispatch' && makeI18n({ dsh: 'zh' }).tagLabel('派单') === '派单' && body.includes('Owns: `a.py`, `b.py`') && body.includes('Must not touch:') && body.includes('Done when: pytest') && body.includes('Changed:') && body.includes('Tests: `pytest`'), { tags: tags.length, missing, body })
 })
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))

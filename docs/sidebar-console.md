@@ -29,29 +29,18 @@ owner 会话的写请求必须带同源 `Origin`。
 - `lib/swarm-view.js`：把事件 + 交互日志整形成帖子流（纯函数，有单测）。
 - 头像：`/dispatch-board/ui/avatars/:id[.webp|.gif]`（neon 乐器头像，我们自己的素材）。
 
-## 侧边栏入口：rc.3 能做什么、不能做什么（t108u 调研）
+## 右侧边栏页面（已实现）：同一个视图，两种打开方式
 
-目标：在 DSH 左侧栏放一个紧凑的「合奏」入口，显示当前会话的成员状态（小头像 + 运行 / 等待 / 出错数）和待审批数，点击切到该会话的「合奏」页签。
-读了 rc.3 的契约（`dsh-client-ui-sidebar` / `dsh-client-ui-workspace` / `dsh-client-ui-conversation` 的 `.d.ts` 与 client bundle）：
+「合奏」既是会话页签（`conversation.view`），也是右侧边栏里的一个页面。两处渲染的是**同一个组件**（`SwarmView`，`host` 参数只区分 `tab` / `sidebar`），不维护两份；排版按容器自身宽度（`ResizeObserver`）切换：
+`< 720 px` 用紧凑舞台 / 时间轴 / 提及图几何（viewBox 480 宽），`< 520 px` 再加单列样式（子页签横向滚动、卡片堆叠）。宽容器和页签一致。
 
-- 真实存在的 root 作用域槽：`sidebar.panellist`（面板图标）、`sidebar.panellist.actions`、`sidebar.footer.action`（owner 只带列宽状态）、
-  `sidebar.session.row.leading` / `sidebar.session.row.hover`（只带行的 Session 身份）、`sidebar.workspaces.session.menu.item` / `row.action`、`sidebar.right.pane.tab`、`rightbar.session`。
-  会话作用域的槽有 `conversation.session.header.actions` / `utilities` / `corner`（owner props 为空 `{}`）。
-- 缺的两样东西：1）root 槽拿不到「当前会话是谁」（`uiWorkspace` 的 selection store 是 private）；2）没有任何公开服务能从外部切换某个会话的视图 / 子页签
-  （`selectView` 只注入给会话头自己；`uiWorkspace` 只公开 `openSession(id)`，`uiConversation` 只有 views / events 注册表）。
-- 结论：用真实契约只能做出「状态展示」（例如按行 `sidebar.session.row.hover` 显示该行会话所属小队的状态），做不出「当前会话 + 点击切到合奏页签」。
-  为此去操作 DSH 的 DOM 或写它的私有存储属于绕过契约，没有做。需要 DSH 提供：公开的当前会话读取，以及 `openView(sessionId, viewId)` 一类接口。
+- 注册：`ctx.sidebarRightTabs.register({ id, kind, title, guide })`（`guide` 让它出现在右侧边栏起始页上），页面内容通过会话作用域的槽位
+  `sidebar.right.pane.tab`（`ctx.slots.register({ name, key: id, inject: (sessionId) => … }, Body)`）提供，`sessionId` 就是所在会话。
+- 同步：同一个会话只有一份数据订阅（模块级的按会话 store：一个轮询、一个事件流，引用计数）。在任一处批准 / 确认，`refresh()` 会通知所有订阅者，
+  页签和侧栏同时更新。子页签、回放位置各自独立。
+- 语言：只跟随 DSH 的语言设置（`ctx.locale`，实时），没有自己的语言开关，也不存任何语言选择。
 
-Sidebar entry (English summary): on rc.3 there are real sidebar slots, but none gives a registrant the current session id, and no public service can switch a session's view tab from outside the conversation header; only `uiWorkspace.openSession(id)` is public. A "current session + click to open the Ensemble tab" entry therefore cannot be built on the contract, and no DOM or private-storage workaround was added.
+**不做左侧栏入口**：合奏是会话级的，而左侧栏的槽位（`sidebar.footer.action`、`sidebar.panellist`、`sidebar.session.row.*`）拿不到当前会话是谁，
+也没有公开接口能从会话头之外切换会话的页签（只有 `uiWorkspace.openSession`）。因为合奏本来就是会话级的，所以不计划做左侧栏。
 
-## 更新：右侧边栏页面（已实现）
-
-上面的结论只覆盖「左侧栏」。右侧边栏有一个真实的、会话作用域的槽位，可以拿到当前会话：
-
-- `ctx.sidebarRightTabs.register({ id, kind, title, guide })` 注册页面类型（`guide` 让它出现在右侧边栏起始页上）；
-- `ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id, inject: (sessionId) => ... }, Body)` 提供页面内容，`sessionId` 就是所在会话。
-
-据此做了「合奏」右侧栏页面：当前会话的成员小头像（带状态圈）、进行中 / 等待 / 出错 / 完成数量、待审批与待确认请求数量，点头像打开成员会话；中英文都有。
-仍然做不到的是「点一下切到主区的合奏页签」：没有公开接口能从会话头之外切换页签，所以页面里只写明完整视图在页签里。左侧栏的入口同样做不了（槽位拿不到当前会话）。
-
-English summary: a right-Sidebar page is registered through `ctx.sidebarRightTabs` and the session-scoped `sidebar.right.pane.tab` slot (public rc.3 contract). It shows the current session's member avatars with status rings, running / waiting / error / done counts and pending approvals; clicking an avatar opens that member's session. Switching the main view to the Ensemble tab from there is still impossible (no public API), and a left-sidebar entry is still impossible (no current-session identity).
+English summary: Ensemble is both a session tab (`conversation.view`) and a right-Sidebar page (`ctx.sidebarRightTabs` + the session-scoped `sidebar.right.pane.tab` slot); both render the same `SwarmView` component, laid out from the width of its own container (ResizeObserver; compact stage / timeline / mentions below 720 px, single column below 520 px). One shared per-session data store keeps them in sync (an approval in either shows in both at once); sub-tab choice is per view. The language follows DSH's own setting live, with no switch of its own. No left-sidebar entry is planned: Ensemble is session-scoped, and left-sidebar slots know nothing about the current session.

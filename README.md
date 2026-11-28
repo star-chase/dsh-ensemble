@@ -24,7 +24,7 @@ The plugin holds high-risk operations for your confirmation and hard-checks memb
 
 ### Interface language (English / Chinese)
 
-The whole tab ships Chinese and English copy. The language is chosen in this order: **the manual switch at the top right of the tab** (Auto / 中文 / EN, remembered in the browser's localStorage under `dsh-ensemble:lang`) → DSH's own language setting → the browser language (`zh*` is Chinese, anything else English). The tab label reads "合奏" in Chinese and "合奏 Ensemble" in English and follows DSH's language setting. User data (members, tasks, goals) is shown as written; the fixed tags the plugin stores in Chinese (派单, 完成, ...) are displayed as Dispatch, Done, ... in the English UI.
+The whole UI (tab and right-sidebar page) ships Chinese and English copy and **follows DSH's own language setting** (Settings > Language), live: change it in DSH and open views switch at once. There is no language switch of its own and nothing is stored by the plugin. If DSH reports no language, the browser language is used (`zh*` is Chinese, anything else English). The tab label reads "合奏" in Chinese and "合奏 Ensemble" in English. User data (members, tasks, goals) is shown as written; the fixed tags the plugin stores in Chinese (派单, 完成, ...) are displayed as Dispatch, Done, ... in the English UI.
 
 ### The "Ensemble" session tab
 
@@ -44,11 +44,13 @@ Open the dispatcher session (or any member session of it) in DSH and there is an
 
 The design record for the stage (teardown, palette, light, motion, performance and fallbacks) is in [`docs/stage-design.md`](docs/stage-design.md); before/after screenshots and a 14-second recording are in [`docs/stage-before-after/`](docs/stage-before-after/).
 
-### Right-sidebar page (compact status)
+### Right-sidebar page (the same view, narrower)
 
-Besides the tab, the plugin registers a page type in DSH's **right sidebar** (open the right sidebar, pick "Ensemble" on its start page). It follows the session you are in: small instrument avatars for every team member (ring = running / waiting / error / done), counts for running / waiting / error / done, the number of pending approvals and requests, and a click on an avatar opens that member's session. It uses only the public rc.3 contract (`ctx.sidebarRightTabs` + the `sidebar.right.pane.tab` slot), in Chinese and English; no DSH DOM is touched. The full view stays in the "Ensemble" tab.
+Besides the tab, the plugin registers a page type in DSH's **right sidebar** (open the right sidebar, pick "Ensemble" on its start page). It is **the same component as the tab** (overview / board / members / graph, sub-tabs, approval actions), laid out from the width of its own container: at about 360-480 px it becomes a single column with scrolling sub-tabs, stacked cards and a compact stage (fewer labels, smaller avatars, the timeline still draggable) and a compact mentions graph; wide containers behave like the tab. Both ways of opening it share one data subscription per session, so approving in the sidebar updates the tab at once and the other way round; each keeps its own sub-tab choice. It uses only the public rc.3 contract (`ctx.sidebarRightTabs` + the `sidebar.right.pane.tab` slot) and touches no DSH DOM.
 
-![Right-sidebar page (English UI)](docs/screenshots/sidebar-page-en.png)
+![Right-sidebar page at about 400 px (Chinese UI)](docs/screenshots/sidebar-400-graph-zh.png)
+
+![Tab and sidebar side by side](docs/screenshots/tab-and-sidebar-zh.png)
 
 ### Dispatcher and team
 
@@ -181,12 +183,10 @@ python3 eval/test_supervise_flow.py         # model-free self-check of the evalu
 These are plans and are **not implemented**:
 
 - Follow later DSH versions (currently pinned to rc.3) and relax `engines.dsh` once a stable release exists.
-- Cost accounting and a budget board (today only the hard budget cap inside the evaluation harness).
 - Channel integrations (Feishu / GitHub, ...).
 - Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
 - Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
 - Show / hide the tab per session, bigger avatar pools and stage layouts for larger teams.
-- A compact entry in DSH's **left** sidebar and a one-click jump from the sidebar page to the "Ensemble" tab: rc.3 offers no slot that knows the current session there and no public way to switch a session's view tab from outside it (only `openSession`), so this waits for DSH to offer such an interface; see [`docs/sidebar-console.md`](docs/sidebar-console.md).
 
 ## Acknowledgements
 
