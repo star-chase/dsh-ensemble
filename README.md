@@ -99,6 +99,49 @@ The easier isolated route is `./scripts/dev-up.sh`: it installs the pinned dsh, 
 
 After startup open a dispatcher session in DSH and click the "Ensemble" tab. The terminal prints a one-time pairing code, for scripts / tests only (`POST /dispatch-board/api/pair`).
 
+### How to use
+
+**Start a dispatcher session.** There are no slash commands in this plugin (DSH 0.2.1-rc.3 lets a plugin register `/` commands through `ctx.commands.register`, but this plugin does not yet): you start by opening a session with the dispatcher agent.
+
+1. In the DSH web UI click **New Session**, pick a workspace, and open the mode drop-down in the composer (it says "Standard mode"). The plugin adds two entries: **调度员** (the dispatcher, preset `dispatch-front`) and **执行工人** (the members' preset `dispatch-worker`; members are created by the dispatcher, you never start one yourself). Choose **调度员**. You can also make it the default for new sessions in Settings (agent presets).
+2. The workspace you pick is the dispatcher's working directory. It matters in `approvalMode: dispatcher` (see below), where it is the boundary of what the dispatcher may let through.
+3. Type the task in plain language. The dispatcher uses whatever model the session is configured with in DSH.
+
+![New session: mode drop-down with the dispatcher (English UI)](docs/screenshots/how-new-session-mode-en.png)
+
+**Say it in one sentence.** The dispatcher writes no code itself; it turns what you say into tool calls. Typical sentences (any wording that makes the intent clear works; Chinese or English):
+
+| You want | Example | What the dispatcher does |
+|---|---|---|
+| Form a team | "Set up a 3-person repo-maintenance team: a fixer who may edit code, a tester who only reads, a writer who may only touch `*.md`" | drafts the team; the draft appears as a **confirm card** in the Ensemble tab's Overview ("Requests awaiting your confirmation" → **Confirm**). Nothing is created until you confirm. |
+| Dispatch a task | "Have fixer fix the discount order in add_tax and run the tests" | `dispatch_create_task` to the named member (or the best fit) |
+| Interject | "Tell fixer not to touch README, only add a test" | `dispatch_send_note` to the running task |
+| Reassign | "Reassign that task to writer" | `dispatch_reassign` |
+| Cancel | "Cancel the tester task" | `dispatch_cancel` |
+| Approve / reject | "Approve" / "Reject" (answering a pending approval, see below) | `dispatch_decide_approval`, only after your explicit answer |
+| Switch approval mode | "Turn on full auto" / "Let the dispatcher supervise approvals" / "Restore approvals" | `dispatch_set_approval_mode`; refused unless your latest message asks for it |
+
+![A team draft waiting for confirmation in the Overview (Chinese UI)](docs/screenshots/how-confirm-team-zh.png)
+
+**Approving a dangerous command.** With `holdRiskTools` on, when a member is about to run a risky command (a delete, for example) the dispatcher tells you in the chat which member wants to run what, with what effect, and asks you to answer "approve" or "reject". Answer in the chat, or click the approval card in the Ensemble tab or sidebar; the first answer wins.
+
+![A pending approval card (Chinese UI)](docs/screenshots/how-approval-card-zh.png)
+
+**Where the board is.**
+
+- **Ensemble tab**: open the dispatcher session (or any member session of it); the tab named **合奏 Ensemble** (just **合奏** in the Chinese UI) sits next to Chat / Trajectory and replaces the main view with the board (Overview, Board, Members, Graph).
+- **Right sidebar**: open the right sidebar (the "Open right sidebar" button at the top right of the session) and, on its start page, choose the **合奏 Ensemble** entry ("The full Ensemble view of this session, sized for the sidebar"). It is the same view in a narrower layout, kept in sync with the tab.
+
+**The three approval modes** (`approvalMode`; default `ask`):
+
+| Mode | Behaviour | Configure |
+|---|---|---|
+| `ask` | a risky member command waits for you | default; nothing to set |
+| `dispatcher` | inside the dispatcher's own rights (its workspace, not on the escalate list) the plugin lets it through and logs "Dispatcher-approved"; beyond them it asks you | `approvalMode: dispatcher` in the `dsh-ensemble` entry of the profile's `cordis.patch.yml`; optional `dispatcherPaths` / `dispatcherEscalatePatterns` |
+| `auto` | everything is let through and logged "Auto-approved"; deleting a whole team skips its confirm | `approvalMode: auto` in the same place |
+
+Or switch one session while chatting: say "turn on full auto", "let the dispatcher supervise approvals" or "restore approvals" (the session switch is memory-only; a restart returns to the profile value). While `dispatcher` or `auto` is on, the tab and the sidebar show a badge next to the live indicator. Details and what stays enforced in every mode are under "Approval modes" above.
+
 ### Configuration
 
 Configuration lives in the `dsh-ensemble` entry of `cordis.patch.yml` (commented). The common keys:
