@@ -5,7 +5,8 @@
  * Prints one JSON line per check: {"name": ..., "ok": ..., "evidence": ...}; exit code 1 if any failed.
  * Usage: node scripts/test-swarm-units.mjs [--json]
  */
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+const readdirSyncSafe = (d) => { try { return readdirSync(d) } catch { return [] } }
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -513,6 +514,59 @@ safe('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', () 
   const body = srvText('负责：`a.py`、`b.py`\n不要碰：`c.py`\n完成标准：pytest\n改了：\n- x\n没做完：y\n测试：`pytest`')
   rec('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', tags.length >= 15 && !missing.length && tagLabel('派单') === 'Dispatch' && makeI18n({ dsh: 'zh' }).tagLabel('派单') === '派单' && body.includes('Owns: `a.py`, `b.py`') && body.includes('Must not touch:') && body.includes('Done when: pytest') && body.includes('Changed:') && body.includes('Tests: `pytest`'), { tags: tags.length, missing, body })
 })
+// ---------------- ownership ----------------
+const own = await lib('ownership.js')
+safe('ownership_unit_task_owner_is_dispatcher_else_source_session', () => {
+  const t1 = { id: 't1', dispatcherId: 'alice', sourceSessionId: 's-a' }
+  const t2 = { id: 't2', sourceSessionId: 's-b' }
+  const ok = own.checkOwner('alice', { task: t1 }) && own.checkOwner('s-b', { task: t2 })
+  const no = own.checkOwner('bob', { task: t1 }) || own.checkOwner('alice', { task: t2 }) || own.checkOwner('s-a', { task: t1 }) // dispatcherId wins over sourceSessionId
+  rec('ownership_unit_task_owner_is_dispatcher_else_source_session', ok && !no, { ok, no })
+})
+safe('ownership_unit_bound_sessions_count_as_the_identity', () => {
+  rec('ownership_unit_bound_sessions_count_as_the_identity', own.checkOwner('alice', { task: { dispatcherId: 's-old' } }, { boundSessions: ['s-old', 's-new'] }) && !own.checkOwner('alice', { task: { dispatcherId: 's-other' } }, { boundSessions: ['s-old'] }), null)
+})
+safe('ownership_unit_team_and_approval_follow_their_owner', () => {
+  const teams = { a: { id: 'a', ownerId: 'alice' }, free: { id: 'free' } }
+  const opts = { getTeam: (id) => teams[id] || null }
+  const task = { id: 't', teamId: 'a', dispatcherId: 'alice' }
+  const appr = own.subjectFromApproval({ id: 'ap1', sessionId: 'w1' }, task)
+  rec('ownership_unit_team_and_approval_follow_their_owner',
+    own.checkOwner('alice', { teamId: 'a' }, opts) && !own.checkOwner('bob', { teamId: 'a' }, opts)
+    && !own.checkOwner('alice', { teamId: 'free' }, opts) && !own.checkOwner('bob', { teamId: 'free' }, opts)
+    && own.checkOwner('alice', appr, opts) && !own.checkOwner('bob', appr, opts)
+    && !own.checkOwner('alice', { sessionId: 'external' }, opts) && !own.checkOwner('', { teamId: 'a' }, opts), null)
+})
+safe('ownership_unit_owned_by_any_and_deny_code', () => {
+  const d = own.denyOwner({ taskId: 'x' })
+  rec('ownership_unit_owned_by_any_and_deny_code', own.isOwnedByAny({ task: { dispatcherId: 'a' } }) && !own.isOwnedByAny({ sessionId: 'ext' }) && own.isOwnedByAny({ teamId: 'a' }, { getTeam: () => ({ ownerId: 'x' }) }) && d.code === 'not-owner' && d.ok === false && d.taskId === 'x', d)
+})
+safe('ownership_unit_paths_overlap_both_ways', () => {
+  rec('ownership_unit_paths_overlap_both_ways', own.pathsOverlap('/w/p', '/w/p') && own.pathsOverlap('/w/p', '/w/p/sub') && own.pathsOverlap('/w/p/sub', '/w/p/') && !own.pathsOverlap('/w/p', '/w/pq') && !own.pathsOverlap('', '/w'), null)
+})
+{
+  const { createStore } = await lib('store.js')
+  const dir = mkdtempSync(join(tmpdir(), 'own-unit-'))
+  try {
+    writeFileSync(join(dir, 'scopes.json'), JSON.stringify({ items: { 'sess-old': { teams: ['t'], projects: ['/x'], sessions: [] } } }))
+    writeFileSync(join(dir, 'dispatchers.json'), JSON.stringify({ items: { alice: { id: 'alice', sessionId: 's1', scope: { teams: ['t'] } } }, bindings: { s1: 'alice' } }))
+    const store = createStore(dir)
+    const gone = !readdirSyncSafe(dir).includes('scopes.json')
+    const noScope = !('scope' in (store.getDispatcher('alice') || {}))
+    const noImplicit = !store.getDispatcher('sess-old')
+    const team = store.upsertTeam({ id: 'tt', name: 'T', ownerId: 'alice', members: [] })
+    const kept = store.upsertTeam({ ...team, name: 'T2' }).ownerId === 'alice'
+    rec('ownership_unit_legacy_scope_state_dropped_on_read', gone && noScope && noImplicit && !('getScope' in store) && !('patchScope' in store), { gone, noScope, noImplicit })
+    rec('ownership_unit_team_owner_survives_updates', team.ownerId === 'alice' && kept, { owner: team.ownerId })
+    store.upsertTask({ id: 'k1', dispatcherId: 'old-sess', status: 'running' })
+    store.upsertTeam({ id: 'tk', name: 'K', ownerId: 'old-sess', members: [] })
+    store.ensureDispatcher('old-sess', { sessionId: 'old-sess' })
+    store.bindSession('old-sess', 'alice')
+    rec('ownership_unit_rebinding_moves_ownership_to_the_new_identity', store.getTask('k1').dispatcherId === 'alice' && store.getTeam('tk').ownerId === 'alice', { task: store.getTask('k1').dispatcherId, team: store.getTeam('tk').ownerId })
+  } catch (error) {
+    rec('ownership_unit_legacy_scope_state_dropped_on_read', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)

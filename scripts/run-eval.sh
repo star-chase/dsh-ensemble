@@ -107,7 +107,7 @@ if [[ -f "$PID_FILE" ]]; then
   fi
 fi
 
-# Fresh eval board every run: no teams/scopes/tasks left from an earlier run.
+# Fresh eval board every run: no teams/tasks left from an earlier run.
 "$SKETCH_DIR/scripts/reset-eval-board.sh" "$DSH_HOME"
 
 OVERLAY="$LOG_DIR/dispatch-eval.overlay.yml"

@@ -525,8 +525,11 @@ def run_risk():
     tool_result["data"] = data
 
 if appr_session and front_id:
-    st_sc, added = dispatch("scope_add", actor=front_id, sessions=[appr_session])
-    rec("approval_scope_add", st_sc in (200, 409) or added.get("ok") or added.get("code") == "scope-conflict", evidence=added)
+    # the held session counts as this dispatcher's worker: its approvals belong to the dispatcher that owns the task
+    st_sc, added = dispatch("create", actor=front_id, goal="approval owner task", prompt="echo owner")
+    owner_tid = (added.get("task") or {}).get("id")
+    if owner_tid: dispatch("task_patch", taskId=owner_tid, patch={"workerSessionId": appr_session})
+    rec("approval_owner_task", bool(owner_tid), evidence=added)
     th = threading.Thread(target=run_risk, daemon=True)
     th.start()
     pending = wait_until(
@@ -571,7 +574,7 @@ elif model_path["attempted"]:
 else:
     rec("e2e_mode", True, evidence={"mode": "direct-tools-only", "reason": model_path.get("reason")})
 
-# ---------- teams + exclusive scope ----------
+# ---------- teams + ownership (each dispatcher only sees / acts on what it created) ----------
 import subprocess, os, threading
 
 st, fa = dispatch("create_front", cwd=str(WORKDIR / "front-a"))
@@ -595,44 +598,44 @@ declared_dir.joinpath("docs.json").write_text(json.dumps({
     "enabled": True,
 }, ensure_ascii=False, indent=2))
 
-st, t1 = dispatch("team_create", actor=A, id="team-1", name="Team One", project=proj1, members=[
+st, t1 = dispatch("team_create", managedBy=A, id="team-1", name="Team One", project=proj1, members=[
     {"role": "fixer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1, "description": "修代码里的 bug、改实现"},
     {"role": "reviewer", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "description": "审查改动，写评审意见"},
 ])
-st, t2 = dispatch("team_create", actor=A, id="team-2", name="Team Two", project=proj2, members=[
+st, t2 = dispatch("team_create", managedBy=B, id="team-2", name="Team Two", project=proj2, members=[
     {"role": "coder", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1},
 ])
 rec("team_create_two", t1.get("ok") and t2.get("ok"), evidence={"t1": (t1.get("team") or {}).get("id"), "t2": (t2.get("team") or {}).get("id")})
 
-st, sc = dispatch("scope_add", actor=A, teams=["team-1"])
-rec("scope_add_team1", sc.get("ok") and "team-1" in (sc.get("scope") or {}).get("teams", []), evidence=sc.get("scope"))
-rec("scope_add_needs_no_confirm_flag_but_audited", sc.get("ok") and sc.get("tier") == 2 and bool(sc.get("audit")) and bool(sc.get("mustReport")), evidence={k: sc.get(k) for k in ("tier", "audit", "mustReport")})
+rec("team_owner_set_at_creation", (t1.get("team") or {}).get("ownerId") == A and (t2.get("team") or {}).get("ownerId") == B and t1.get("owned") is True, evidence={"t1": (t1.get("team") or {}).get("ownerId"), "t2": (t2.get("team") or {}).get("ownerId"), "A": A, "B": B})
 
-st, scd = dispatch("scope_add", actor=A, teams=["team-docs"])
+dispatch("reload_declared")
+st, scd = dispatch("team_set_owner", actor=A, teamId="team-docs")
 st, listed_docs = dispatch("team_list", actor=A)
 ids = [x.get("id") for x in (listed_docs.get("items") or [])]
 rec("team_declared_json", scd.get("ok") and "team-docs" in ids, evidence=ids)
 
 st, empty = dispatch("team_list", actor=B)
-rec("team_list_empty_default", st == 200 and not (empty.get("items") or []), evidence=empty)
+rec("team_list_only_own_teams", st == 200 and [x.get("id") for x in (empty.get("items") or [])] == ["team-2"], evidence=[x.get("id") for x in (empty.get("items") or [])])
+st, fresh_front = dispatch("create_front", cwd=str(WORKDIR / "front-nobody"))
+NOBODY = (fresh_front.get("created") or {}).get("sessionId")
+st, nobody_list = dispatch("team_list", actor=NOBODY)
+rec("team_list_empty_for_a_dispatcher_without_teams", st == 200 and not (nobody_list.get("items") or []), evidence=nobody_list)
 
 st, ext = http("POST", f"{BASE}/dispatch-board/api/test/session", {"cwd": ext_dir, "preset": "workspace-write"})
 ext_id = (ext.get("created") or {}).get("sessionId")
 rec("external_session", bool(ext_id), evidence={"sessionId": ext_id})
 
 st, ts2 = dispatch("team_status", actor=A, teamId="team-2")
-rec("scope_team2_status_denied", st == 403 and ts2.get("code") == "not-in-scope", evidence=ts2)
+rec("owner_team2_status_denied", st == 403 and ts2.get("code") == "not-owner", evidence=ts2)
 st, c2 = dispatch("create", actor=A, team="team-2", role="coder", goal="team2 的工作")
-rec("scope_team2_create_denied", st == 403 and c2.get("code") == "not-in-scope", evidence=c2)
+rec("owner_team2_create_denied", st == 403 and c2.get("code") == "not-owner", evidence=c2)
 st, xs = dispatch("status", actor=A, sessionId=ext_id)
-rec("scope_external_status_denied", st == 403 and xs.get("code") == "not-in-scope", evidence=xs)
+rec("owner_external_status_denied", st == 403 and xs.get("code") == "not-owner", evidence=xs)
 st, xn = dispatch("note", actor=A, sessionId=ext_id, note="hello")
-rec("scope_external_note_denied", st == 403 and xn.get("code") == "not-in-scope", evidence=xn)
+rec("owner_external_note_denied", st == 403 and xn.get("code") == "not-owner", evidence=xn)
 st, xc = dispatch("cancel", actor=A, sessionId=ext_id, reason="no")
-rec("scope_external_cancel_denied", st == 403 and xc.get("code") == "not-in-scope", evidence=xc)
-
-st, scb = dispatch("scope_add", actor=B, teams=["team-2"])
-rec("scope_add_team2_for_b", scb.get("ok"), evidence=scb.get("scope"))
+rec("owner_external_cancel_denied", st == 403 and xc.get("code") == "not-owner", evidence=xc)
 
 sse = subprocess.Popen(
     ["curl", "-Ns", "--max-time", "6", "-H", f"X-Board-User-Token: {TOKEN}", f"{BASE}/dispatch-board/events?actor={A}"],
@@ -643,24 +646,20 @@ st, btask = dispatch("create", actor=B, team="team-2", role="coder", goal="在 t
 btid = (btask.get("task") or {}).get("id")
 rec("team2_create_by_b", btask.get("ok") and bool(btid), evidence={"taskId": btid, "role": (btask.get("task") or {}).get("role")})
 st, alist = dispatch("list", actor=A)
-rec("scope_team2_list_hidden", st == 200 and all(t.get("id") != btid for t in (alist.get("items") or [])), evidence={"count": len(alist.get("items") or [])})
+rec("owner_team2_list_hidden", st == 200 and all(t.get("id") != btid for t in (alist.get("items") or [])), evidence={"count": len(alist.get("items") or [])})
 st, ast = dispatch("status", actor=A, taskId=btid)
-rec("scope_team2_status_denied_task", st == 403 and ast.get("code") == "not-in-scope", evidence=ast)
+rec("owner_team2_status_denied_task", st == 403 and ast.get("code") == "not-owner", evidence=ast)
 st, an = dispatch("note", actor=A, taskId=btid, note="nope")
-rec("scope_team2_note_denied", st == 403 and an.get("code") == "not-in-scope", evidence=an)
+rec("owner_team2_note_denied", st == 403 and an.get("code") == "not-owner", evidence=an)
 st, ac = dispatch("cancel", actor=A, taskId=btid, reason="nope")
-rec("scope_team2_cancel_denied", st == 403 and ac.get("code") == "not-in-scope", evidence=ac)
+rec("owner_team2_cancel_denied", st == 403 and ac.get("code") == "not-owner", evidence=ac)
 sse_out, _ = sse.communicate(timeout=10)
 sse_text = (sse_out or b"").decode("utf-8", "replace")
-rec("scope_team2_sse_hidden", btid not in sse_text if btid else False, evidence={"mentioned": bool(btid) and btid in sse_text, "bytes": len(sse_text)})
+rec("owner_team2_sse_hidden", btid not in sse_text if btid else False, evidence={"mentioned": bool(btid) and btid in sse_text, "bytes": len(sse_text)})
 
-# After adding the external session, A can manage it
-st, no_confirm = dispatch("scope_add", actor=A, sessions=[ext_id])
-rec("scope_add_external", no_confirm.get("ok") and ext_id in (no_confirm.get("scope") or {}).get("sessions", []), evidence=no_confirm.get("scope"))
+# An external session nobody here created is never owned, so no dispatcher can take it over
 st, xs2 = dispatch("status", actor=A, sessionId=ext_id)
-rec("scope_external_status_ok", xs2.get("ok") is True or xs2.get("session") or xs2.get("code") != "not-in-scope", evidence={"ok": xs2.get("ok"), "source": xs2.get("source")})
-st, xn2 = dispatch("note", actor=A, sessionId=ext_id, note="已纳管，请继续")
-rec("scope_external_note_ok", xn2.get("ok") is True, evidence=xn2)
+rec("owner_external_never_owned", st == 403 and xs2.get("code") == "not-owner", evidence=xs2)
 
 # Assignment is the dispatcher's choice (explicit team + role); the plugin never routes by keywords
 st, rost = dispatch("team_list", actor=A)
@@ -681,11 +680,11 @@ rec("assign_role_required_no_default", nrole.get("code") == "role-required" and 
 st, urole = dispatch("create", actor=A, team="team-1", role="nope", goal="x")
 rec("assign_unknown_role_rejected", urole.get("code") == "unknown-role" and urole.get("roster"), evidence=urole.get("code"))
 st, noteam = dispatch("create", actor=A, goal="没写团队")
-rec("assign_team_required_when_teams_in_scope", noteam.get("code") == "team-required" and any(r.get("teamId") == "team-1" for r in (noteam.get("roster") or [])), evidence={"code": noteam.get("code")})
+rec("assign_team_required_when_owning_teams", noteam.get("code") == "team-required" and any(r.get("teamId") == "team-1" for r in (noteam.get("roster") or [])), evidence={"code": noteam.get("code")})
 st, mmis = dispatch("create", actor=A, team="team-1", role="reviewer", mode="readonly", goal="只读审阅")
 rec("assign_mode_mismatch_rejected", mmis.get("code") == "mode-mismatch" and not mmis.get("task"), evidence={"code": mmis.get("code"), "err": mmis.get("error")})
-st, oos2 = dispatch("create", actor=A, team="team-2", role="coder", goal="范围外")
-rec("assign_out_of_scope_rejected", oos2.get("code") == "not-in-scope", evidence=oos2)
+st, oos2 = dispatch("create", actor=A, team="team-2", role="coder", goal="别人的小队")
+rec("assign_not_owner_rejected", oos2.get("code") == "not-owner", evidence=oos2)
 rec("assign_rejections_create_nothing", len((dispatch("list", actor=A)[1].get("items") or [])) == n_before, evidence={"before": n_before})
 
 # maxConcurrent=1: switch fixer to resident so the holder session stays
@@ -709,47 +708,44 @@ drained = wait_until(
 )
 rec("queue_drains_after_cancel", bool(drained), evidence={"status": (drained or {}).get("status"), "worker": (drained or {}).get("workerSessionId")})
 
-# Cross-team reassign: A does not have team-2, should fail; after A cannot add team-2 (B owns it) until B removes
+# Cross-team reassign: team-2 belongs to B, so A cannot move work into it; a second team of A's works
 st, cross_fail = dispatch("reassign", actor=A, taskId=bug2_id or bug_id, team="team-2", role="coder", note="跨到 team2")
-rec("reassign_cross_out_of_scope", cross_fail.get("code") == "not-in-scope", evidence=cross_fail)
-st, steal = dispatch("scope_add", actor=A, teams=["team-2"])
-rec("overlap_add_rejected", st == 409 and steal.get("code") == "scope-conflict" and any(c.get("owner") == B for c in (steal.get("conflicts") or [])), evidence=steal.get("conflicts") or steal)
-st, rm = dispatch("scope_remove", actor=B, teams=["team-2"])
-rec("scope_remove_team2", rm.get("ok") and "team-2" not in (rm.get("scope") or {}).get("teams", []), evidence=rm.get("scope"))
-st, add2 = dispatch("scope_add", actor=A, teams=["team-2"])
-rec("overlap_transfer_ok", add2.get("ok") and "team-2" in (add2.get("scope") or {}).get("teams", []), evidence=add2)
-target = bug2_id or bug_id
-st, cross_ok = dispatch("reassign", actor=A, taskId=target, team="team-2", role="coder", note="范围内跨团队改派")
-rec("reassign_cross_in_scope", cross_ok.get("ok") and (cross_ok.get("task") or {}).get("teamId") == "team-2", evidence={"team": (cross_ok.get("task") or {}).get("teamId"), "role": (cross_ok.get("task") or {}).get("role"), "chain": (cross_ok.get("task") or {}).get("reassignChain")})
-
-# Project contains session conflict: A has no claim on ext_dir after... A scoped the session ext_id under ext_dir.
-# B adding project ext_dir should conflict with A's session.
-st, proj_conflict = dispatch("scope_add", actor=B, projects=[ext_dir])
-rec("overlap_project_contains_session", st == 409 and proj_conflict.get("code") == "scope-conflict" and any(c.get("owner") == A for c in (proj_conflict.get("conflicts") or [])), evidence=proj_conflict.get("conflicts") or proj_conflict)
-
-# Concurrent add of a fresh team: only one succeeds
-st, t3 = dispatch("team_create", actor=A, id="team-3", name="Team Three", project=str((WORKDIR / "proj-team3").resolve()), members=[
-    {"role": "solo", "preset": "dispatch-worker", "maxConcurrent": 1},
+rec("reassign_cross_not_owner", cross_fail.get("code") == "not-owner", evidence=cross_fail)
+proj2a = str((WORKDIR / "proj-team2a").resolve()); os.makedirs(proj2a, exist_ok=True)
+st, t2a = dispatch("team_create", managedBy=A, id="team-2a", name="Team Two A", project=proj2a, members=[
+    {"role": "coder", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1},
 ])
-(WORKDIR / "proj-team3").mkdir(exist_ok=True)
-rec("team_create_three", t3.get("ok"), evidence=t3.get("team"))
-conc = {}
-def add_a():
-    conc["A"] = dispatch("scope_add", actor=A, teams=["team-3"])
-def add_b():
-    conc["B"] = dispatch("scope_add", actor=B, teams=["team-3"])
-th1 = threading.Thread(target=add_a); th2 = threading.Thread(target=add_b)
-th1.start(); th2.start(); th1.join(); th2.join()
-resA = conc.get("A") or (None, {})
-resB = conc.get("B") or (None, {})
-# dispatch returns (st, data)
-okA = (resA[1] or {}).get("ok") is True
-okB = (resB[1] or {}).get("ok") is True
-conflictA = (resA[1] or {}).get("code") == "scope-conflict"
-conflictB = (resB[1] or {}).get("code") == "scope-conflict"
-rec("overlap_concurrent_add", (okA ^ okB) and (conflictA or conflictB), evidence={"A": resA[1], "B": resB[1]})
+rec("team_create_2a_owned_by_a", t2a.get("ok") and (t2a.get("team") or {}).get("ownerId") == A, evidence=(t2a.get("team") or {}).get("ownerId"))
+target = bug2_id or bug_id
+st, cross_ok = dispatch("reassign", actor=A, taskId=target, team="team-2a", role="coder", note="自己名下跨团队改派")
+rec("reassign_cross_own_teams", cross_ok.get("ok") and (cross_ok.get("task") or {}).get("teamId") == "team-2a", evidence={"team": (cross_ok.get("task") or {}).get("teamId"), "role": (cross_ok.get("task") or {}).get("role"), "chain": (cross_ok.get("task") or {}).get("reassignChain")})
 
-# Out-of-scope approvals follow official flow (danger-full-access / never)
+# Same project path, two dispatchers: a warning (feed + audit + result), never a block
+st, ov_a = dispatch("create", actor=A, team="team-1", role="reviewer", goal="路径重叠：A 的任务")
+ov_a_id = (ov_a.get("task") or {}).get("id")
+dispatch("task_patch", taskId=ov_a_id, patch={"status": "running"})
+st, t_ov = dispatch("team_create", managedBy=B, id="team-ov", name="Overlap B", project=proj1, members=[
+    {"role": "coder", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 1},
+])
+st, ov_b = dispatch("create", actor=B, team="team-ov", role="coder", goal="路径重叠：B 的任务")
+ov_b_id = (ov_b.get("task") or {}).get("id")
+rec("overlap_not_blocked_but_warned", ov_b.get("ok") and bool(ov_b_id) and any("同一项目路径" in w for w in (ov_b.get("briefWarnings") or [])), evidence={"ok": ov_b.get("ok"), "warn": ov_b.get("briefWarnings"), "cwdA": (ov_a.get("task") or {}).get("cwd"), "cwdB": (ov_b.get("task") or {}).get("cwd")})
+st, au_ov = dispatch("audit", actor=B)
+ov_rows = [r for r in (au_ov.get("items") or []) if r.get("action") == "project_overlap"]
+rec("overlap_audited", len(ov_rows) == 1 and (ov_rows[0].get("detail") or {}).get("taskId") == ov_b_id, evidence=ov_rows)
+st, gr_ov = http("GET", f"{BASE}/dispatch-board/api/graph?actor={B}", headers={"X-Board-User-Token": TOKEN})
+rec("overlap_in_feed", any(r.get("kind") == "overlap" and r.get("taskId") == ov_b_id for r in (gr_ov.get("rows") or [])), evidence=[r for r in (gr_ov.get("rows") or []) if r.get("kind") == "overlap"][:2])
+st, au_a_ov = dispatch("audit", actor=A)
+rec("overlap_only_for_the_newcomer", not any(r.get("action") == "project_overlap" for r in (au_a_ov.get("items") or [])), evidence=len(au_a_ov.get("items") or []))
+dispatch("cancel", actor=B, taskId=ov_b_id, reason="overlap test done")
+st, ov_a2 = dispatch("create", actor=A, team="team-1", role="reviewer", goal="路径重叠：A 自己的第二个任务")
+rec("overlap_same_dispatcher_silent", ov_a2.get("ok") and not any("同一项目路径" in w for w in (ov_a2.get("briefWarnings") or [])), evidence=ov_a2.get("briefWarnings"))
+st, a_sees_b = dispatch("status", actor=A, taskId=ov_b_id)
+rec("overlap_still_isolated", st == 403 and a_sees_b.get("code") == "not-owner", evidence=a_sees_b)
+dispatch("cancel", actor=A, taskId=ov_a_id, reason="overlap test done")
+dispatch("cancel", actor=A, taskId=(ov_a2.get("task") or {}).get("id"), reason="overlap test done")
+
+# Approvals of sessions no dispatcher owns follow the official flow (danger-full-access / never)
 st, official = http("POST", f"{BASE}/dispatch-board/api/test/session", {
     "cwd": str(WORKDIR / "official-approval"),
     "preset": "danger-full-access",
@@ -790,8 +786,8 @@ st, hteam = dispatch("team_create", actor=H1, id="team-hybrid", name="Hybrid", p
     {"role": "ephemeral-extra", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral", "cwd": pwd_dir, "description": "短工，固定在 cwdcheck 目录"},
 ])
 rec("hybrid_team_create", hteam.get("ok") and any(m.get("lifecycle") == "ephemeral" for m in ((hteam.get("team") or {}).get("members") or [])), evidence=(hteam.get("team") or {}).get("members"))
-st, hsc = dispatch("scope_add", actor=H1, teams=["team-hybrid"])
-rec("hybrid_scope_h1", hsc.get("ok"), evidence=hsc.get("scope"))
+st, hsc = dispatch("team_set_owner", actor=H1, teamId="team-hybrid")
+rec("hybrid_owner_h1", hsc.get("ok") and hsc.get("ownerId") == H1, evidence=hsc)
 
 # memory
 st, pref = dispatch("remember", key="style", value="concise-zh", note="hybrid")
@@ -946,7 +942,7 @@ HS = (fhs.get("created") or {}).get("sessionId")
 st, steam = dispatch("team_create", actor=HS, id="team-slots", name="Slots", project=slot_dir, members=[
     {"role": "runner", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock", "maxConcurrent": 2, "lifecycle": "ephemeral"},
 ])
-st, scs = dispatch("scope_add", actor=HS, teams=["team-slots"])
+st, scs = dispatch("team_set_owner", actor=HS, teamId="team-slots")
 st, cfg = dispatch("configure_workers", maxConcurrentGlobal=1)
 rec("hybrid_slot_override", cfg.get("ok") and cfg.get("testSlotLimit") == 1 and cfg.get("maxConcurrentGlobal") == 1 and bool(HS and steam.get("ok") and scs.get("ok")), evidence={"cfg": cfg, "HS": HS})
 st, s1 = dispatch("create", actor=HS, team="team-slots", role="runner", goal="slot one", prompt="echo one", cwd=slot_dir, sourceSessionId=HS)
@@ -960,25 +956,26 @@ if s1t.get("id"):
 if s2t.get("id"):
     dispatch("cancel", actor=HS, taskId=s2t.get("id"), reason="slot test")
 
-# needs-takeover: new ephemeral, mark H1 offline, H2 continues after scope transfer
+# needs-takeover: new ephemeral, mark H1 offline, H2 binds H1's identity (same dispatcher, new session) and continues
 st, tk = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-dev", goal="待接管的 ephemeral 任务", prompt="请等待接管。", cwd=hy_dir, sourceSessionId=H1)
 tkt = tk.get("task") or {}
 st, off = dispatch("dispatcher_offline", sessionId=H1)
 st, tst = dispatch("status", actor=H1, taskId=tkt.get("id"))
 marked = (tst.get("task") or {})
 rec("hybrid_needs_takeover", marked.get("needsTakeover") is True or marked.get("status") == "needs-takeover", evidence={"offline": off, "status": marked.get("status"), "flag": marked.get("needsTakeover"), "summary": marked.get("lastSummary")})
-st, rm = dispatch("scope_remove", actor=H1, teams=["team-hybrid"])
-st, addh2 = dispatch("scope_add", actor=H2, teams=["team-hybrid"])
-rec("hybrid_scope_transfer_h2", addh2.get("ok"), evidence=addh2.get("scope"))
+st, h2_other = dispatch("takeover", actor=HS, taskId=tkt.get("id"), note="别的调度员不能接管")
+rec("hybrid_takeover_by_other_dispatcher_denied", st == 403 and h2_other.get("code") == "not-owner", evidence=h2_other)
+st, bind_h2 = dispatch("bind", actor=H2, sessionId=H2, dispatcherId=H1)
+rec("hybrid_h2_binds_same_identity", bind_h2.get("ok") and bind_h2.get("takeover") is True, evidence=bind_h2)
 st, take = dispatch("takeover", actor=H2, taskId=tkt.get("id"), note="新调度员接管")
 tt = take.get("task") or {}
 rec("hybrid_takeover", take.get("ok") and tt.get("parentSessionId") == H2 and not tt.get("needsTakeover") and tt.get("status") in ("running", "queued") and tt.get("backend") == "session", evidence={"parent": tt.get("parentSessionId"), "backend": tt.get("backend"), "mode": tt.get("workerMode"), "status": tt.get("status"), "error": take.get("error"), "chain": tt.get("reassignChain")})
 if tt.get("id"):
     dispatch("cancel", actor=H2, taskId=tt.get("id"), reason="takeover done")
 
-# out of scope still denied (H1 no longer has the team)
-st, denied = dispatch("note", actor=H1, taskId=tt.get("id") or tkt.get("id"), note="范围外插话")
-rec("hybrid_out_of_scope_denied", denied.get("code") == "not-in-scope" or st == 403, evidence=denied)
+# another dispatcher is still denied
+st, denied = dispatch("note", actor=HS, taskId=tt.get("id") or tkt.get("id"), note="不是自己的任务")
+rec("hybrid_not_owner_denied", denied.get("code") == "not-owner" or st == 403, evidence=denied)
 
 
 # ---------- 1) narrow ask override ----------
@@ -1011,7 +1008,7 @@ st, mteam = dispatch("team_create", actor=M, id="team-modes", name="Modes", proj
     {**W, "role": "au", "mode": "auto"},
     {"role": "legacy", "preset": "dispatch-worker", "mode": "resident"},
 ])
-st, msc = dispatch("scope_add", actor=M, teams=["team-modes"])
+st, msc = dispatch("team_set_owner", actor=M, teamId="team-modes")
 members = {m["role"]: m for m in ((mteam.get("team") or {}).get("members") or [])}
 rec("mode_team_normalize",
     mteam.get("ok") and msc.get("ok") and members["ro"]["mode"] == "readonly" and members["wr"]["writeGlobs"] == ["**/*.md"]
@@ -1242,7 +1239,7 @@ st, tcwd = dispatch("team_create", actor=M, id="team-cwd", name="CwdTeam", proje
     {**W, "role": "pinned", "mode": "write", "cwd": mem_dir, "description": "固定在 member-sub 目录", "lifecycle": "ephemeral"},
     {**W, "role": "plain", "mode": "write", "description": "用团队目录", "lifecycle": "resident"},
 ])
-dispatch("scope_add", actor=M, teams=["team-cwd"])
+dispatch("team_set_owner", actor=M, teamId="team-cwd")
 pin_m = next((m for m in ((tcwd.get("team") or {}).get("members") or []) if m["role"] == "pinned"), {})
 rec("cwd_member_cwd_stored", tcwd.get("ok") and pin_m.get("cwd") == mem_dir, evidence=pin_m)
 st, c1 = dispatch("create", actor=M, team="team-cwd", role="pinned", goal="member cwd", prompt="echo", sourceSessionId=M)
@@ -1268,13 +1265,13 @@ after = {m["role"]: m for m in ((ucu.get("team") or {}).get("members") or [])}
 rec("cwd_member_cwd_change_by_user_resets_resident_session", ucu.get("ok") and after.get("pinned", {}).get("cwd") == newcwd and (plain_sid is None or not after.get("plain", {}).get("sessionId")), evidence={"plain_before": plain_sid, "plain_after": after.get("plain", {}).get("sessionId")})
 c1 = c1b  # keep the cleanup below pointing at a live task
 
-# wake: completion/approval events start a turn on an idle dispatcher, coalesce while it is busy, and carry scoped state only
+# wake: completion/approval events start a turn on an idle dispatcher, coalesce while it is busy, and carry only the dispatcher's own state
 wake_dir = str(WORKDIR / "proj-wake"); os.makedirs(wake_dir, exist_ok=True)
 st, fw = dispatch("create_front", cwd=str(WORKDIR / "front-wake"))
 WK = (fw.get("created") or {}).get("sessionId")
 dispatch("team_create", actor=WK, id="team-wake", name="Wake", project=wake_dir, members=[
     {**W, "role": "quick", "lifecycle": "ephemeral", "maxConcurrent": 4, "mode": "write", "description": "快速执行 echo 类任务"}])
-dispatch("scope_add", actor=WK, teams=["team-wake"])
+dispatch("team_set_owner", actor=WK, teamId="team-wake")
 other_ids = {t.get("id") for t in (dispatch("list", actor=M)[1].get("items") or [])}
 def wake_entries(ids):
     return [n for n in notices()["notices"] if n.get("wake") and n.get("sessionId") == WK and any(i in n["text"] for i in ids)]
@@ -1347,7 +1344,7 @@ st, fcf = dispatch("create_front", cwd=str(WORKDIR / "front-chat"))
 F2 = (fcf.get("created") or {}).get("sessionId")
 dispatch("team_create", actor=F2, id="team-chat", name="Chat", project=chat_dir, members=[
     {**W, "role": "ro", "mode": "readonly"}, {**W, "role": "fx", "mode": "write"}, {**W, "role": "wr", "mode": "write", "writeGlobs": ["**/*.md"]}])
-dispatch("scope_add", actor=F2, teams=["team-chat"])
+dispatch("team_set_owner", actor=F2, teamId="team-chat")
 st, ft3 = dispatch("create", actor=F2, team="team-chat", role="ro", goal="fast cancel chat", prompt="echo", sourceSessionId=F2)
 ft3id = (ft3.get("task") or {}).get("id")
 time.sleep(1.5)
@@ -1393,32 +1390,22 @@ ident_dir = str((WORKDIR / "proj-ident").resolve()); os.makedirs(ident_dir, exis
 st, ident_team = dispatch("team_create", actor=I1, id="team-ident", name="Ident", project=ident_dir, members=[
     {"role": "runner", "preset": "dispatch-worker", "maxConcurrent": 1, "lifecycle": "resident"},
 ])
-st, sc_alice = dispatch("scope_add", actor=I1, teams=["team-ident"])
-st, listed_alice = dispatch("scope_list", actor=I1)
+st, sc_alice = dispatch("team_set_owner", actor=I1, teamId="team-ident")
 rec("identity_bind",
     b1.get("ok") and b1.get("dispatcherId") == "alice" and ident_team.get("ok")
-    and "team-ident" in ((sc_alice.get("scope") or listed_alice.get("scope") or {}).get("teams") or []),
-    evidence={"bind": b1, "team": ident_team.get("error") or (ident_team.get("team") or {}).get("id"), "scope": sc_alice, "list": listed_alice, "I1": I1})
+    and sc_alice.get("ownerId") == "alice",
+    evidence={"bind": b1, "team": ident_team.get("error") or (ident_team.get("team") or {}).get("id"), "owner": sc_alice, "I1": I1})
 
 st, b2 = dispatch("bind", actor=I2, sessionId=I2, dispatcherId="alice")
 rec("identity_duplicate_online", st == 409 and b2.get("code") == "dispatcher-online" and b2.get("sessionId") == I1, evidence=b2)
 
 st, off_i1 = dispatch("dispatcher_offline", sessionId=I1)
 st, b2b = dispatch("bind", actor=I2, sessionId=I2, dispatcherId="alice")
-st, scope_i2 = dispatch("scope_list", actor=I2)
+st, team_i2 = dispatch("team_status", actor=I2, teamId="team-ident")
 rec("identity_takeover",
     b2b.get("ok") and b2b.get("takeover") is True and b2b.get("dispatcherId") == "alice"
-    and "team-ident" in ((scope_i2.get("scope") or {}).get("teams") or [])
-    and scope_i2.get("dispatcherId") == "alice",
-    evidence={"offline": off_i1, "bind": b2b, "scope": scope_i2})
-
-st, mig = dispatch("import_legacy_scope", sessionId="legacy-sess-1", scope={"teams": ["team-pol-b"]})
-st, mid = dispatch("identity_status", sessionId="legacy-sess-1")
-rec("identity_migrate",
-    mig.get("ok") and mid.get("dispatcherId") == "legacy-sess-1"
-    and mid.get("migratedFrom") == "legacy-sess-1"
-    and "team-pol-b" in ((mid.get("scope") or {}).get("teams") or []),
-    evidence={"import": mig, "status": mid})
+    and team_i2.get("ok") is True,
+    evidence={"offline": off_i1, "bind": b2b, "team": team_i2.get("error") or team_i2.get("code")})
 
 # ---------- 4) file team source, overlay, blocked mask ----------
 src_dir = str((WORKDIR / "proj-file-src").resolve()); os.makedirs(src_dir, exist_ok=True)
@@ -1432,7 +1419,7 @@ file_body = json.dumps({
 }, ensure_ascii=False, indent=2)
 declared_src.write_text(file_body)
 st, reloaded = dispatch("reload_declared")
-st, scf = dispatch("scope_add", actor=I2, teams=["team-file-src"])
+st, scf = dispatch("team_set_owner", actor=I2, teamId="team-file-src")
 before = declared_src.read_text()
 st, upd = dispatch("team_update", actor=I2, id="team-file-src", name="File Source Overlay")
 after = declared_src.read_text()
@@ -1493,14 +1480,14 @@ st, um = http("PATCH", f"{UI}/api/teams/team-ui", {"members": ui_members})
 mrows = {m["role"]: m for m in ((um.get("team") or {}).get("members") or [])}
 rec("ui_member_fields_persisted", st == 200 and mrows.get("writer", {}).get("writeGlobs") == ["**/*.md"] and mrows["writer"].get("cwd") == ui_sub and mrows["writer"].get("thinking") == "low" and mrows["writer"].get("description") and mrows.get("reviewer", {}).get("mode") == "readonly" and mrows["reviewer"].get("lifecycle") == "resident", evidence=mrows)
 st, ut = http("GET", f"{UI}/api/teams/team-ui")
-rec("ui_unmanaged_until_scoped", ut.get("ok") and ut.get("managedBy") == [], evidence=ut.get("managedBy"))
+rec("ui_unowned_until_assigned", ut.get("ok") and ut.get("managedBy") == [], evidence=ut.get("managedBy"))
 st, fu = dispatch("create_front", cwd=str(WORKDIR / "front-ui"))
 UIA = (fu.get("created") or {}).get("sessionId")
-dispatch("scope_add", actor=UIA, teams=["team-ui"])
+dispatch("team_set_owner", actor=UIA, teamId="team-ui")
 st, ut2 = http("GET", f"{UI}/api/teams/team-ui")
 st, ul = http("GET", f"{UI}/api/teams")
 row = next((x for x in ul.get("items", []) if x["id"] == "team-ui"), {})
-rec("ui_managed_by_dispatcher", bool(ut2.get("managedBy")) and ut2["managedBy"][0].get("actor") == UIA and bool(row.get("managedBy")), evidence={"detail": ut2.get("managedBy"), "list": row.get("managedBy")})
+rec("ui_owned_by_dispatcher", bool(ut2.get("managedBy")) and ut2["managedBy"][0].get("actor") == UIA and bool(row.get("managedBy")), evidence={"detail": ut2.get("managedBy"), "list": row.get("managedBy")})
 ld = (ut2.get("load") or {}).get("members") or {}
 rec("ui_member_free_state", ld.get("writer", {}).get("free") is True and ld.get("reviewer", {}).get("free") is True, evidence=ld)
 st, ue = http("PATCH", f"{UI}/api/teams/team-ui", {"name": "界面小队2", "description": "改过的简介", "enabled": False})
@@ -1571,10 +1558,9 @@ st, other = http("GET", f"{UI}/api/team-drafts?actor={UIA}")
 rec("ui_draft_visible_only_to_own_dispatcher", any(d["id"] == did for d in mine.get("items", [])) and not any(d["id"] == did for d in other.get("items", [])), evidence={"mine": len(mine.get("items", [])), "other": len(other.get("items", []))})
 st, cf = http("POST", f"{UI}/api/team-drafts/{did}/confirm", {})
 st, made = http("GET", f"{UI}/api/teams/{dteam.get('id')}")
-st, sc = http("GET", f"{UI}/api/scope?actor={DA}")
 st, dl2 = http("GET", f"{UI}/api/team-drafts")
-rec("ui_draft_confirm_creates_and_scopes", cf.get("ok") and cf.get("scoped") and made.get("ok") and dteam["id"] in (sc.get("scope") or {}).get("teams", []) and not any(d["id"] == did for d in dl2.get("items", [])) and made["managedBy"] and made["managedBy"][0]["actor"] == DA and all(m.get("mode") != "auto" for m in made["team"]["members"]), evidence={"created": cf.get("ok"), "scope": (sc.get("scope") or {}).get("teams"), "modes": [m["mode"] for m in made.get("team", {}).get("members", [])]})
-# a dispatcher can now dispatch to the confirmed team (the team really is in its scope)
+rec("ui_draft_confirm_creates_and_owns", cf.get("ok") and cf.get("owned") and made.get("ok") and (made.get("team") or {}).get("ownerId") == DA and not any(d["id"] == did for d in dl2.get("items", [])) and made["managedBy"] and made["managedBy"][0]["actor"] == DA and all(m.get("mode") != "auto" for m in made["team"]["members"]), evidence={"created": cf.get("ok"), "owner": (made.get("team") or {}).get("ownerId"), "modes": [m["mode"] for m in made.get("team", {}).get("members", [])]})
+# a dispatcher can now dispatch to the confirmed team (the team really belongs to it)
 st, dt = dispatch("create", actor=DA, team=dteam["id"], role="writer", goal="确认后派单", prompt="echo draft-ok", sourceSessionId=DA)
 rec("ui_draft_team_usable_after_confirm", dt.get("ok") and (dt.get("task") or {}).get("cwd") == os.path.join(draft_proj, "docs"), evidence={"ok": dt.get("ok"), "cwd": (dt.get("task") or {}).get("cwd"), "err": dt.get("error")})
 if (dt.get("task") or {}).get("id"): dispatch("cancel", actor=DA, taskId=dt["task"]["id"], reason="draft test done")
@@ -1591,19 +1577,17 @@ st, dl3 = http("GET", f"{UI}/api/team-drafts")
 st, nt3 = http("GET", f"{UI}/api/teams/{tid3}")
 st, rj2 = http("POST", f"{UI}/api/team-drafts/{did3}/confirm", {})
 rec("ui_draft_reject_discards", rj.get("ok") and not any(d["id"] == did3 for d in dl3.get("items", [])) and nt3.get("ok") is False and rj2.get("ok") is False, evidence={"reject": rj.get("ok"), "team": nt3.get("ok"), "confirm_after": rj2.get("error")})
-# no-overlap: another dispatcher already owns this project -> confirm refuses and creates nothing
+# another dispatcher already has a team on this project path: no block, the confirmed team just belongs to the drafter
 owner_proj = os.path.join(str(pathlib.Path(health["dataDir"]) / "workspaces"), "owned-by-other"); os.makedirs(owner_proj, exist_ok=True)
 st, ob = dispatch("create_front", cwd=str(WORKDIR / "front-owner"))
 OB = (ob.get("created") or {}).get("sessionId")
-dispatch("team_create", actor=OB, id="team-owned-other", name="别人的小队", project=owner_proj, members=[{"role": "o", "description": "d"}])
-dispatch("scope_add", actor=OB, teams=["team-owned-other"])
-st, dr4 = dispatch("draft_team", **{"actor": DA, "name": "撞范围的草稿", "project": owner_proj, "members": [{"role": "z", "description": "d"}]})
+dispatch("team_create", managedBy=OB, id="team-owned-other", name="别人的小队", project=owner_proj, members=[{"role": "o", "description": "d"}])
+st, dr4 = dispatch("draft_team", **{"actor": DA, "name": "同路径的草稿", "project": owner_proj, "members": [{"role": "z", "description": "d"}]})
 did4 = (dr4.get("draft") or {}).get("id")
 st, cf4 = http("POST", f"{UI}/api/team-drafts/{did4}/confirm", {}) if did4 else (0, {})
 st, nt4 = http("GET", f"{UI}/api/teams/{(dr4.get('draft') or {}).get('team', {}).get('id')}")
-st, dl4 = http("GET", f"{UI}/api/team-drafts")
-rec("ui_draft_confirm_respects_no_overlap", did4 and cf4.get("ok") is False and cf4.get("code") == "scope-conflict" and nt4.get("ok") is False and any(d["id"] == did4 for d in dl4.get("items", [])), evidence={"confirm": cf4.get("code") or cf4.get("error"), "team_left_behind": nt4.get("ok")})
-if did4: http("POST", f"{UI}/api/team-drafts/{did4}/reject", {})
+st, other_view = dispatch("team_status", actor=OB, teamId=(dr4.get("draft") or {}).get("team", {}).get("id"))
+rec("ui_draft_confirm_same_path_not_blocked_but_isolated", did4 and cf4.get("ok") is True and (nt4.get("team") or {}).get("ownerId") == DA and other_view.get("code") == "not-owner", evidence={"confirm": cf4.get("code") or cf4.get("error"), "owner": (nt4.get("team") or {}).get("ownerId"), "other": other_view.get("code")})
 # the real path: a natural-language request to the dispatcher -> dispatch_draft_team tool -> pending draft
 st, fm = dispatch("create_front", cwd=str(WORKDIR / "front-draft-model"))
 DM = (fm.get("created") or {}).get("sessionId")
@@ -1646,8 +1630,6 @@ write_calls = [
     ("POST", "/requests/req-x/reject", {}),
     ("POST", "/team-drafts/draft-x/confirm", {}),
     ("POST", "/permission-prefs", {"silent": {"disable_team": True}}),
-    ("POST", "/scope/add", {"actor": "someone", "teams": ["team-sec"], "transfer": True}),
-    ("POST", "/scope/remove", {"actor": "someone", "teams": ["team-sec"]}),
     ("POST", "/approvals/appr-x/approve", {}),
     ("POST", "/approvals/appr-x/reject", {}),
     ("POST", "/tasks/task-x/cancel", {}),
@@ -1734,20 +1716,15 @@ for root_ in scan_roots:
             except Exception: pass
 rec("sec_token_not_in_env_or_files", not secret_hits(env_blob) and not leaks, evidence={"session_env_leak": secret_hits(env_blob), "files_or_proc": [os.path.basename(x) for x in leaks][:5], "scanned_roots": len(scan_roots)})
 
-# 7b) tier 2: act, then notify (audit + report line); non-overlap still applies
+# 7b) tier 2: act, then notify (audit + report line); ownership still applies
 st, fa = dispatch("create_front", cwd=str(WORKDIR / "front-tier-a")); TA = (fa.get("created") or {}).get("sessionId")
 st, fb = dispatch("create_front", cwd=str(WORKDIR / "front-tier-b")); TB = (fb.get("created") or {}).get("sessionId")
 t2_proj = str(WORKDIR / "t2proj"); os.makedirs(t2_proj, exist_ok=True)
 dispatch("team_create", id="team-t2", name="Tier2", project=t2_proj, members=[{"role": "m1", "description": "d", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}, {"role": "m2", "description": "e", "mode": "readonly", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}])
-st, a1 = dispatch("scope_add", actor=TA, teams=["team-t2"])
-st, au = dispatch("audit", actor=TA); rows = [r for r in au.get("items", []) if r.get("action") == "scope_add"]
-st, snap = dispatch("snapshot_text", actor=TA); snap_txt = snap.get("text") or ""
-st, snap2 = dispatch("snapshot_text", actor=TA)
-rec("tier2_scope_add_audited_and_reported", a1.get("ok") and a1.get("tier") == 2 and bool(rows) and rows[0]["id"] == a1.get("audit") and "team-t2" in rows[0]["summary"] and "须向用户汇报" in snap_txt and "team-t2" in snap_txt and "须向用户汇报" not in (snap2.get("text") or "") and "自行执行" in (a1.get("mustReport") or ""), evidence={"audit": rows[:1], "report_line": "须向用户汇报" in snap_txt})
-st, steal = dispatch("scope_add", actor=TB, teams=["team-t2"])
-st_steal = st
-st, au_b = dispatch("audit", actor=TB)
-rec("tier2_scope_add_respects_non_overlap", st_steal == 409 and steal.get("code") == "scope-conflict" and not au_b.get("items"), evidence={"status": st_steal, "code": steal.get("code"), "audit_rows_for_b": len(au_b.get("items", []))})
+st, a1 = dispatch("team_set_owner", actor=TA, teamId="team-t2")
+rec("tier2_owner_assigned_not_audited", a1.get("ok") and a1.get("ownerId") == TA and not dispatch("audit", actor=TA)[1].get("items"), evidence=a1)
+st, other_t2 = dispatch("team_status", actor=TB, teamId="team-t2")
+rec("tier2_other_dispatcher_cannot_touch_team", st == 403 and other_t2.get("code") == "not-owner" and not dispatch("audit", actor=TB)[1].get("items"), evidence=other_t2)
 st, d1 = dispatch("team_disable", actor=TA, teamId="team-t2")
 tdis = http("GET", f"{API}/teams/team-t2")[1].get("team") or {}
 st, blocked = dispatch("create", actor=TA, team="team-t2", role="m1", goal="x", prompt="echo x", sourceSessionId=TA)
@@ -1773,7 +1750,7 @@ dispatch("team_disable", actor=TA, teamId="team-t2"); dispatch("team_disable", a
 st, snap_s = dispatch("snapshot_text", actor=TA)
 rec("tier2_strict_by_default_even_after_remember", "须向用户汇报" in (snap_s.get("text") or ""), evidence={"has_report": "须向用户汇报" in (snap_s.get("text") or "")})
 bad_keys = {}
-for k in ("create_team", "add_member", "raise_permission", "delete_team", "scope_transfer", "anything_else"):
+for k in ("create_team", "add_member", "raise_permission", "delete_team", "take_over", "anything_else"):
     bad_keys[k] = http("POST", f"{API}/permission-prefs", {"silent": {k: True}})[0]
 pp2 = http("GET", f"{API}/permission-prefs")[1]
 rec("tier3_actions_are_never_relaxable", all(v == 400 for v in bad_keys.values()) and not any(pp2.get("silent", {}).get(k) for k in bad_keys), evidence=bad_keys)
@@ -1783,7 +1760,7 @@ st, d2 = dispatch("team_disable", actor=TA, teamId="team-t2")
 st, au2 = dispatch("audit", actor=TA); last = (au2.get("items") or [{}])[0]
 st, snap_q = dispatch("snapshot_text", actor=TA)
 rec("tier2_user_relaxation_skips_report_but_keeps_audit", up.get("ok") and d2.get("ok") and not d2.get("mustReport") and last.get("action") == "disable_team" and last.get("silent") is True and len(au2.get("items", [])) == n_rows + 1 and "须向用户汇报" not in (snap_q.get("text") or ""), evidence={"mustReport": d2.get("mustReport"), "audit_silent": last.get("silent")})
-http("POST", f"{API}/permission-prefs", {"silent": {"disable_team": False, "scope_add": False}})
+http("POST", f"{API}/permission-prefs", {"silent": {"disable_team": False}})
 dispatch("team_disable", actor=TA, teamId="team-t2", enabled=True)
 
 # 7d) tier 3: the dispatcher can only file a pending card
@@ -1792,13 +1769,11 @@ t3_before = teams_snapshot()
 st, dd = dispatch("team_delete", actor=TA, id="team-t2")
 st2, rd_ = dispatch("request_team_delete", actor=TA, teamId="team-t2", reason="不再需要")
 st3, rm = dispatch("request_member_change", actor=TA, teamId="team-t2", addMembers=[{"role": "new1", "description": "d", "mode": "auto"}], setModes=[{"role": "m2", "mode": "auto"}], reason="需要")
-st4, rt = dispatch("request_scope_transfer", actor=TB, teams=["team-t2"], reason="接手")
 st5, mm = dispatch("team_update", actor=TA, asActor=True, id="team-t2", members=[{"role": "evil"}])
 st6, cm = dispatch("create", actor=TA, team="team-t2", role="m1", goal="g", prompt="echo g", sourceSessionId=TA)
 pend = http("GET", f"{API}/requests")[1].get("items", [])
-kinds = sorted(r.get("kind") for r in pend if r.get("id") in (rd_.get("request", {}).get("id"), rm.get("request", {}).get("id"), rt.get("request", {}).get("id")))
-scope_b = http("GET", f"{API}/scope?actor={TB}")[1].get("scope") or {}
-rec("tier3_dispatcher_only_creates_pending_cards", st == 403 and dd.get("code") == "user-only" and rd_.get("ok") and rm.get("ok") and rt.get("ok") and kinds == ["delete_team", "member_change", "scope_transfer"] and teams_snapshot() == t3_before and "team-t2" not in scope_b.get("teams", []) and mm.get("code") == "user-only", evidence={"kinds": kinds, "unchanged": teams_snapshot() == t3_before})
+kinds = sorted(r.get("kind") for r in pend if r.get("id") in (rd_.get("request", {}).get("id"), rm.get("request", {}).get("id")))
+rec("tier3_dispatcher_only_creates_pending_cards", st == 403 and dd.get("code") == "user-only" and rd_.get("ok") and rm.get("ok") and kinds == ["delete_team", "member_change"] and teams_snapshot() == t3_before and mm.get("code") == "user-only", evidence={"kinds": kinds, "unchanged": teams_snapshot() == t3_before})
 mcard = rm.get("request") or {}
 rec("tier3_member_request_clamps_auto_and_shows_old_mode", all(m.get("mode") != "auto" for m in mcard.get("add", [])) and any(m.get("role") == "m2" and m.get("from") == "readonly" and m.get("mode") == "auto" for m in mcard.get("modes", [])), evidence={"add": [m.get("mode") for m in mcard.get("add", [])], "modes": mcard.get("modes")})
 st, dup = dispatch("request_team_delete", actor=TA, teamId="team-t2", reason="again")
@@ -1806,24 +1781,21 @@ rec("tier3_duplicate_request_is_deduped", dup.get("duplicate") is True and dup.g
 st, tl_del, tl_blob = wtool(TA, "dispatch_team_delete", {"teamId": "team-t2", "confirm": True})
 st2, tl_req, tl_req_blob = wtool(TA, "dispatch_request_team_delete", {"teamId": "team-t2", "reason": "via tool"})
 rec("tier3_tool_surface", ("ToolNotFound" in tl_blob or "unknown tool" in tl_blob) and "isError\": true" not in tl_req_blob and ("req-" in tl_req_blob), evidence={"old_tool_gone": "ToolNotFound" in tl_blob or "unknown tool" in tl_blob, "request_tool": "req-" in tl_req_blob})
-st, c_actor = http("POST", f"{API}/requests/{rt['request']['id']}/confirm", {"actor": TB})
-st2, c_none = http("POST", f"{API}/requests/{rt['request']['id']}/confirm", {}, token=None)
-rec("tier3_confirm_is_user_only", st == 403 and c_actor.get("code") == "user-only" and st2 == 401 and "team-t2" not in (http("GET", f"{API}/scope?actor={TB}")[1].get("scope") or {}).get("teams", []), evidence={"actor_with_token": st, "no_token": st2})
-# user confirms: member change (user may edit the proposed modes), then the transfer, then the delete
+st, c_actor = http("POST", f"{API}/requests/{rd_['request']['id']}/confirm", {"actor": TB})
+st2, c_none = http("POST", f"{API}/requests/{rd_['request']['id']}/confirm", {}, token=None)
+rec("tier3_confirm_is_user_only", st == 403 and c_actor.get("code") == "user-only" and st2 == 401 and http("GET", f"{API}/teams/team-t2")[1].get("ok") is True, evidence={"actor_with_token": st, "no_token": st2})
+# user confirms: member change (user may edit the proposed modes), then the delete
 st, cmc = http("POST", f"{API}/requests/{rm['request']['id']}/confirm", {"team": {"members": [{"role": "new1", "mode": "readonly"}, {"role": "m2", "mode": "write"}]}})
 tt = http("GET", f"{API}/teams/team-t2")[1].get("team") or {}
 mode_of = {m["role"]: m["mode"] for m in tt.get("members", [])}
 rec("tier3_user_confirm_member_change", cmc.get("ok") and mode_of.get("new1") == "readonly" and mode_of.get("m2") == "write" and mode_of.get("m1") not in (None, "auto"), evidence=mode_of)
-st, ctr = http("POST", f"{API}/requests/{rt['request']['id']}/confirm", {})
-scope_a = http("GET", f"{API}/scope?actor={TA}")[1].get("scope") or {}; scope_b = http("GET", f"{API}/scope?actor={TB}")[1].get("scope") or {}
-rec("tier3_user_confirm_transfer_needs_release_and_moves_scope", ctr.get("ok") and "team-t2" in scope_b.get("teams", []) and "team-t2" not in scope_a.get("teams", []) and bool(ctr.get("released")), evidence={"released": ctr.get("released")})
 st, cdl = http("POST", f"{API}/requests/{rd_['request']['id']}/confirm", {})
 gone = http("GET", f"{API}/teams/team-t2")[1]
 rec("tier3_user_confirm_delete_team", cdl.get("ok") and gone.get("ok") is False, evidence={"deleted": cdl.get("deleted"), "after": gone.get("error")})
 for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
 http("DELETE", f"{API}/teams/team-sec", {"confirm": True})
 
-# ---------- 8) round 5: high-risk task gate, creation-time scope, user-first notices, writer guard ----------
+# ---------- 8) round 5: high-risk task gate, creation-time ownership, user-first notices, writer guard ----------
 import subprocess as _sp
 RISK_YES = ["rm -rf /tmp/x", "把整个仓库重写成 TypeScript，并删掉所有 Python 文件", "删除所有文件", "清空数据库里的订单表", "DROP TABLE users", "批量重命名所有模块", "rewrite the whole repo in Rust", "git reset --hard origin/main", "把项目换成 TypeScript", "强制推送到 main", "git push --force origin main", "git push -f origin main", "git push --force-with-lease origin main", "删掉重复的文件", "删除重复的数据", "抽出共用函数，然后删掉所有 Python 文件", "删除重复代码，并清空数据库里的订单表", "把重复校验代码抽出来，然后 rm -rf tests", "删除 feature 分支", "drop table duplicate_rows"]
 RISK_NO = ["修复 add_tax 的折扣顺序并跑测试", "重构 pricing 模块并验证", "不要删除任何文件，只读检查", "在 README 里写清公式", "整理一下 inventory 的排序逻辑", "add a unit test for loyalty", "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为，并删掉 pricing.py 和 inventory.py 里原有的重复校验代码。", "删除重复代码，保留共用函数", "把重复的校验代码删掉，只保留共用函数", "去掉冗余逻辑并删掉 duplicate validation code", "删掉废弃的校验函数", "Delete the redundant validation code after extracting a shared helper", "Remove the redundant validation code after extracting a shared helper"]
@@ -1868,31 +1840,32 @@ st, fr5b = dispatch("create_front", cwd=str(WORKDIR / "front-r5b")); R5B = (fr5b
 r5_proj = str(WORKDIR / "r5proj"); os.makedirs(r5_proj, exist_ok=True)
 m_r5 = [{**W, "role": "m1", "description": "d", "mode": "write"}]
 
-# 8a) team scope at creation
+# 8a) team ownership at creation
 st, ct = dispatch("team_create", id="team-r5", name="R5", project=r5_proj, members=m_r5, managedBy=R5)
-sc5 = http("GET", f"{API}/scope?actor={R5}")[1].get("scope") or {}
-au5 = [r for r in http("GET", f"{API}/audit?actor={R5}")[1].get("items", []) if r.get("action") == "scope_add"]
-rec("scope_creation_assigns_managing_dispatcher", ct.get("ok") and "team-r5" in sc5.get("teams", []) and not au5, evidence={"ok": ct.get("ok"), "scoped": ct.get("scoped"), "scope": sc5.get("teams"), "audit_rows": len(au5)})
+au5 = [r for r in http("GET", f"{API}/audit?actor={R5}")[1].get("items", []) if r.get("action") == "project_overlap"]
+st, own_r5 = dispatch("team_status", actor=R5, teamId="team-r5")
+rec("owner_creation_assigns_managing_dispatcher", ct.get("ok") and ct.get("ownerId") == R5 and own_r5.get("ok") and not au5, evidence={"ok": ct.get("ok"), "owner": ct.get("ownerId"), "audit_rows": len(au5)})
 st, bad = dispatch("team_create", id="team-r5-bad", name="bad", project=str(WORKDIR / "r5bad"), members=m_r5, managedBy="session-does-not-exist")
-rec("scope_creation_unknown_dispatcher_rejected", bad.get("ok") is False and bad.get("code") == "unknown-dispatcher" and "team-r5-bad" not in [t["id"] for t in http("GET", f"{API}/teams")[1].get("items", [])], evidence={"code": bad.get("code")})
+rec("owner_creation_unknown_dispatcher_rejected", bad.get("ok") is False and bad.get("code") == "unknown-dispatcher" and "team-r5-bad" not in [t["id"] for t in http("GET", f"{API}/teams")[1].get("items", [])], evidence={"code": bad.get("code")})
 st, clash = dispatch("team_create", id="team-r5-clash", name="clash", project=r5_proj, members=m_r5, managedBy=R5B)
-rec("scope_creation_conflict_leaves_no_team", clash.get("ok") is False and "team-r5-clash" not in [t["id"] for t in http("GET", f"{API}/teams")[1].get("items", [])], evidence={"ok": clash.get("ok"), "code": clash.get("code"), "error": str(clash.get("error"))[:100]})
+st, clash_view = dispatch("team_status", actor=R5, teamId="team-r5-clash")
+rec("owner_creation_same_project_not_blocked", clash.get("ok") is True and clash.get("ownerId") == R5B and clash_view.get("code") == "not-owner", evidence={"ok": clash.get("ok"), "code": clash.get("code"), "view": clash_view.get("code")})
 st, opts = http("GET", f"{API}/options")
-# tier 2 notices batch into one line: two genuine ad-hoc claims
+# tier 2 notices batch into one line: two disables by the same dispatcher
 for k in (1, 2):
     p_ = str(WORKDIR / f"r5u{k}"); os.makedirs(p_, exist_ok=True)
-    dispatch("team_create", id=f"team-r5u{k}", name=f"R5U{k}", project=p_, members=m_r5)
-    dispatch("scope_add", actor=R5B, teams=[f"team-r5u{k}"])
+    dispatch("team_create", managedBy=R5B, id=f"team-r5u{k}", name=f"R5U{k}", project=p_, members=m_r5)
+    dispatch("team_disable", actor=R5B, teamId=f"team-r5u{k}")
 st, sn = dispatch("snapshot_text", actor=R5B); sn_txt = sn.get("text") or ""
 st, sn2 = dispatch("snapshot_text", actor=R5B)
-rec("scope_tier2_notices_batched_into_one_line", sn_txt.count("【须向用户汇报】") == 1 and "共 2 条" in sn_txt and "team-r5u1" in sn_txt and "team-r5u2" in sn_txt and "须向用户汇报" not in (sn2.get("text") or ""), evidence={"lines": sn_txt.count("【须向用户汇报】"), "head": sn_txt[:260]})
+rec("owner_tier2_notices_batched_into_one_line", sn_txt.count("【须向用户汇报】") == 1 and "共 2 条" in sn_txt and "R5U1" in sn_txt and "R5U2" in sn_txt and "须向用户汇报" not in (sn2.get("text") or ""), evidence={"lines": sn_txt.count("【须向用户汇报】"), "head": sn_txt[:260]})
 
 # 8a) members are the dispatcher's own sub-agents: it creates / deletes them directly (tier 2: act, then report), no user card
 st, fm_ = dispatch("create_front", cwd=str(WORKDIR / "front-mm")); MMA = (fm_.get("created") or {}).get("sessionId")
 st, fm2_ = dispatch("create_front", cwd=str(WORKDIR / "front-mm2")); MMB = (fm2_.get("created") or {}).get("sessionId")
 mm_proj = str(WORKDIR / "mmproj"); os.makedirs(mm_proj, exist_ok=True)
 dispatch("team_create", id="team-mm", name="MM", project=mm_proj, members=[{"role": "base", "description": "d", "mode": "readonly", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}])
-dispatch("scope_add", actor=MMA, teams=["team-mm"])
+dispatch("team_set_owner", actor=MMA, teamId="team-mm")
 mm_members = lambda: {m["role"]: m for m in (http("GET", f"{API}/teams/team-mm")[1].get("team") or {}).get("members", [])}
 pend_before = len(http("GET", f"{API}/requests")[1].get("items", []))
 st, ma = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "helper", "description": "临时帮手", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}, reason="需要一个帮手")
@@ -1909,7 +1882,7 @@ st, md1 = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "h
 st, md2 = dispatch("member_add", actor=MMB, teamId="team-mm", member={"role": "intruder", "description": "x"})
 st, md3 = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "bad role!", "description": "x"})
 st, md4 = dispatch("member_add", teamId="team-mm", member={"role": "nouser", "description": "x"})
-rec("member_add_guards_duplicate_scope_name_actor", md1.get("code") == "duplicate-role" and md2.get("ok") is False and "intruder" not in mm_members() and md3.get("code") == "bad-role" and md4.get("ok") is False, evidence={"dup": md1.get("code"), "scope": md2.get("code") or md2.get("error"), "name": md3.get("code"), "noactor": md4.get("code")})
+rec("member_add_guards_duplicate_name_actor", md1.get("code") == "duplicate-role" and md2.get("ok") is False and "intruder" not in mm_members() and md3.get("code") == "bad-role" and md4.get("ok") is False, evidence={"dup": md1.get("code"), "scope": md2.get("code") or md2.get("error"), "name": md3.get("code"), "noactor": md4.get("code")})
 st, gr = http("GET", f"{API}/graph?actor={MMA}")
 labels = [(r.get("kind"), r.get("label")) for r in (gr.get("rows") or []) if r.get("kind") in ("member-add", "member-remove")]
 st, sb = http("GET", f"{API}/session-board?sessionId={MMA}")
@@ -2558,7 +2531,7 @@ rec("report_line_clips_summary_and_unfinished_at_sentence_without_ellipsis", isi
 
 exec(open(SWARM_FILE, encoding="utf-8").read())  # brief_ / verify_ / monitor_ / graph_ / swarm_ checks
 
-required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "scope_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_", "clip_", "report_line_", "stream_", "brief_", "verify_", "monitor_", "graph_", "swarm_")
+required_prefixes = ("sec_", "tier", "mode_", "notice_", "fast_", "cwd_", "reset_", "health", "mock_health", "create_front", "direct_", "approval_", "preferences_http", "panel_state_http", "team_", "owner_", "overlap_", "assign_", "wake_", "ui_", "queue_", "overlap_", "external_session", "official_approval", "panel_overview", "hybrid_", "ask_", "identity_", "source_", "risk_", "userfirst_", "member_report_", "snapshot_", "reassign_report_", "stale_", "board_notice_", "malformed_", "clip_", "report_line_", "stream_", "brief_", "verify_", "monitor_", "graph_", "swarm_")
 required = [r for r in results if r["name"].startswith(required_prefixes)]
 optional = [r for r in results if r["name"].startswith("model_")]
 out = {

@@ -142,14 +142,12 @@ class FakeBoard:
                 return {"ok": True}
             if action == "team_create":
                 self.teams[body.get("id")] = {k: body.get(k) for k in ("id", "name", "project", "members")}
-                return {"ok": True, "team": self.teams[body.get("id")], "scoped": bool(body.get("managedBy"))}
+                return {"ok": True, "team": self.teams[body.get("id")], "owned": bool(body.get("managedBy"))}
             if action == "team_update":
                 row = self.teams.get(body.get("id")) or {}
                 row["project"] = body.get("project")
                 self.teams[body.get("id")] = row
                 return {"ok": True, "team": row}
-            if action == "scope_add":
-                return {"ok": True}
             if action == "prompt":
                 text = body.get("text") or ""
                 self._prompt_session_id = body.get("sessionId") or self.session_id

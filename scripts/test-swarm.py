@@ -392,7 +392,7 @@ def run_swarm():
         rec("verify_user_board_button_routes_and_tells_dispatcher", uv.get("ok") and bool(nt) and bool(fin) and sw_ver(fin).get("policy") == "user", evidence={"http": {k: uv.get(k) for k in ("ok", "code", "error")}, "notice": bool(nt), "ver": sw_ver(fin or {}).get("status")})
         X = sw_front("front-swarm-x")
         st, wv = http("POST", f"{SW_API}/tasks/{L10}/verify", {"role": "checker", "actor": X})
-        rec("verify_http_route_scoped_for_dispatchers", wv.get("ok") is not True and wv.get("code") == "not-in-scope", evidence={"status": st, "code": wv.get("code")})
+        rec("verify_http_route_scoped_for_dispatchers", wv.get("ok") is not True and wv.get("code") == "not-owner", evidence={"status": st, "code": wv.get("code")})
     sw_guard("verify_user", verify_user_button)
 
     def verify_tier3():

@@ -34,10 +34,9 @@ for i in range(1, _LOOPS + 1):
         continue
 
     team = f"team-{stem}"
-    dispatch("team_create", actor=sid, id=team, name=f"Ifl{i}", project=proj, members=[
+    dispatch("team_create", managedBy=sid, id=team, name=f"Ifl{i}", project=proj, members=[
         {**_W, "role": "fx", "mode": "write"},
     ])
-    dispatch("scope_add", actor=sid, teams=[team])
 
     # --- userfirst interrupt: cancel a task while a slow turn is in flight ---
     st, task = dispatch("create", actor=sid, team=team, role="fx", goal="interrupt target", prompt="echo", sourceSessionId=sid)

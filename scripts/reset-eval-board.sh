@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Reset the eval board data (teams, tasks, scopes, dispatchers, preferences)
-# before a run so no team/scope from a previous run is left behind.
+# Reset the eval board data (teams, tasks, dispatchers, preferences)
+# before a run so no team from a previous run is left behind.
 # The old directory is moved aside, not deleted. Eval homes only.
 set -euo pipefail
 HOME_DIR="${1:-${DSH_HOME:-}}"

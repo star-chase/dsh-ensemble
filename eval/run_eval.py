@@ -432,7 +432,7 @@ def score_clarify(interventions):
 
 # Per-task teams: every eval item gets its own copies of the catalog teams whose
 # members all have the item's throwaway workdir as their (fixed) cwd. The
-# dispatcher's scope then contains only this item's teams, so it cannot see or
+# dispatcher then owns only this item's teams, so it cannot see or
 # touch earlier items' tasks, and the dispatcher never chooses a cwd.
 ITEM = {"suffix": None}
 
@@ -1059,11 +1059,6 @@ def main():
                 dispatch("dispatcher_offline", sessionId=prev, reason="eval: next task", timeout=15)
             except Exception:
                 pass
-            try:
-                # scopes must not overlap: the previous dispatcher releases before the next claims
-                dispatch("scope_remove", actor=prev, teams=state.get("prev_teams") or [], timeout=15)
-            except Exception:
-                pass
         st, front = dispatch("create_front", cwd=front_cwd, provider=PROVIDER, model=MODEL, agentPreset="dispatch-front")
         new_actor = (front.get("created") or {}).get("sessionId")
         if not new_actor:
@@ -1077,16 +1072,12 @@ def main():
             tid = scoped_team(team["id"])
             members = [{**m, "cwd": str(work), **({"provider": os.environ["EVAL_MEMBER_PROVIDER"], "model": os.environ["EVAL_MEMBER_MODEL"]} if os.environ.get("EVAL_MEMBER_PROVIDER") else {})} for m in team["members"]]
             body = {k: v for k, v in team.items() if k not in ("id", "members", "name")}
-            # created straight into this item's dispatcher scope (user-assigned manager, no dispatcher grab):
-            # tier-2 scope_add notices are then reserved for genuine ad-hoc claims
+            # created straight as this item's dispatcher's own team (user-assigned owner at creation)
             st, data = dispatch("team_create", timeout=30, id=tid, name=team.get("name"), members=members, project=str(work), managedBy=new_actor, **{k: v for k, v in body.items() if k != "project"})
             if not data.get("ok"):
                 return None, 4, f"team_create {tid} failed: {data}"
-            if not data.get("scoped"):
-                # board without managedBy support: the user's own scope grant (user token), still not a dispatcher scope_add
-                st2, sc = http("POST", "/dispatch-board/api/scope/add", {"actor": new_actor, "teams": [tid]}, timeout=30)
-                if not sc.get("ok"):
-                    return None, 4, f"scope grant failed: {sc}"
+            if not data.get("owned"):
+                return None, 4, f"team {tid} was not assigned to the dispatcher: {data}"
             team_ids.append(tid)
         state["prev_teams"] = team_ids
         st, view_b = dispatch("session_view", sessionId=new_actor, timeout=20)

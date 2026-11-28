@@ -328,7 +328,11 @@ with sync_playwright() as p:
         cur = "中文" if target == "en" else "English"
         page.get_by_role("dialog").get_by_role("button", name=cur, exact=True).first.click(); page.wait_for_timeout(500)
         page.get_by_text("English" if target == "en" else "中文", exact=True).first.click(); page.wait_for_timeout(1200)
-        page.get_by_role("button", name=re.compile("^(关闭|Close)$")).first.click(); page.wait_for_timeout(600)
+        dlg = page.get_by_role("dialog")
+        try: dlg.get_by_role("button", name=re.compile("^(关闭|Close)$")).first.click(timeout=3000)
+        except Exception: page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
+        if dlg.count(): page.keyboard.press("Escape"); page.wait_for_timeout(600)
     # an English browser, DSH language not set explicitly -> DSH falls back to the browser language -> English
     ectx = b.new_context(viewport={"width": 1440, "height": 900}, locale="en-US"); pe = ectx.new_page()
     pe.goto(d.shell_url("/")); pe.wait_for_timeout(4000)
@@ -431,7 +435,8 @@ with sync_playwright() as p:
         tabv = pg.locator('[data-ensemble-view="session"]'); side = pg.locator('[data-ensemble-view="sidebar"]')
         check(f"sidebar page ({lang}): tab and sidebar show the same session at the same time", tabv.count() == 1 and side.count() == 1)
         sw_w = int(side.get_attribute("data-width") or 0)
-        check(f"sidebar page ({lang}): sized from its own container (compact layout, width {sw_w}px < 720)", 0 < sw_w < 720 and "sw-compact" in side.get_attribute("class") and "sw-compact" not in tabv.get_attribute("class"))
+        tab_w = int(tabv.get_attribute("data-width") or 0)
+        check(f"sidebar page ({lang}): each view is sized from its own container (sidebar {sw_w}px, tab {tab_w}px; compact below 720)", 0 < sw_w < 720 and ("sw-compact" in side.get_attribute("class")) == (sw_w < 720) and ("sw-compact" in tabv.get_attribute("class")) == (0 < tab_w < 720))
         # all four sub-tabs render the real thing
         labels = side.locator(".sw-tab").all_inner_texts()
         want = ("总览", "动态", "成员", "关系图") if lang == "zh" else ("Overview", "Board", "Members", "Graph")
