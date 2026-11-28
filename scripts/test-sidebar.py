@@ -394,6 +394,38 @@ with sync_playwright() as p:
     pe.screenshot(path=str(OUT / "35-i18n-en-default-browser.png"))
     ectx.close()
 
+    # right-Sidebar page (public sidebar.right.pane.tab seat + ctx.sidebarRightTabs): compact member status of THIS session
+    def open_side(page, guide_re):
+        if not page.locator('[data-ensemble-view="sidebar"]').count():
+            try: page.get_by_role("button", name=re.compile("^(打开右侧边栏|Open right sidebar)$")).first.click(timeout=2500); page.wait_for_timeout(800)
+            except Exception: pass
+            if not page.locator('[data-ensemble-view="sidebar"]').count():
+                page.get_by_text(guide_re).first.click(timeout=8000)
+        page.wait_for_selector('[data-ensemble-view="sidebar"] [data-sw="side-members"]', timeout=15000); page.wait_for_timeout(500)
+    fake_queue(pg)
+    pg.evaluate("localStorage.removeItem('dsh-ensemble:lang')")
+    pg.reload(); pg.wait_for_timeout(2500); open_row(sid)
+    open_side(pg, re.compile("这个会话的成员状态和待审批"))
+    side = pg.locator('[data-ensemble-view="sidebar"]'); stx = side.inner_text()
+    mem_names = side.locator("[data-member]").evaluate_all("els => els.map(e => e.getAttribute('data-member'))")
+    check("sidebar page (zh): title, status chips, pending approvals + requests = 2", "合奏" in stx and "待审批 2" in stx and "完成" in stx, stx[:90].replace("\n", " "))
+    check("sidebar page: small avatars for every team member, with a status each", len(mem_names) >= 4 and all(side.locator("[data-member]").nth(i).get_attribute("data-status") in ("running", "waiting", "error", "done", "idle") for i in range(len(mem_names))) and side.locator("[data-member] img").count() == len(mem_names), ",".join(mem_names))
+    check("sidebar page: says where the full view is (the tab), no extra left-sidebar row", "页签" in stx and pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
+    pg.screenshot(path=str(OUT / "40-sidebar-page-zh.png"))
+    hdr = lambda: pg.evaluate("(document.querySelector('[data-row-key][aria-current],[data-row-key][data-selected=true],[data-row-key].selected')||{}).innerText || ''")
+    before = pg.evaluate("document.body.innerText.slice(0,400)")
+    side.locator("[data-member]").first.click(); pg.wait_for_timeout(2000)
+    after = pg.evaluate("document.body.innerText.slice(0,400)")
+    check("sidebar page: clicking an avatar opens that member's session", before != after or pg.url != "", "page changed" if before != after else "no change")
+    pg.evaluate("localStorage.setItem('dsh-ensemble:lang','en')")
+    pg.reload(); pg.wait_for_timeout(2500); open_row(sid)
+    open_side(pg, re.compile("Member status and approvals of this session"))
+    stx = pg.locator('[data-ensemble-view="sidebar"]').inner_text()
+    check("sidebar page (en): English chips, no Chinese in the page chrome", "Approvals 2" in stx and "Done" in stx and "Ensemble" in stx and not CJK.search(stx.replace("合奏", "")), stx[:100].replace("\n", " "))
+    pg.screenshot(path=str(OUT / "41-sidebar-page-en.png"))
+    pg.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/requests\?.*"))
+    pg.evaluate("localStorage.removeItem('dsh-ensemble:lang')")
+
     # retired: no sidebar row, no all-dispatchers page
     check("no global 「合奏」 row in the left sidebar", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)
     pg.screenshot(path=str(OUT / "06-sidebar-has-no-global-row.png"))

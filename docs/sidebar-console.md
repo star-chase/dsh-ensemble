@@ -43,3 +43,15 @@ owner 会话的写请求必须带同源 `Origin`。
   为此去操作 DSH 的 DOM 或写它的私有存储属于绕过契约，没有做。需要 DSH 提供：公开的当前会话读取，以及 `openView(sessionId, viewId)` 一类接口。
 
 Sidebar entry (English summary): on rc.3 there are real sidebar slots, but none gives a registrant the current session id, and no public service can switch a session's view tab from outside the conversation header; only `uiWorkspace.openSession(id)` is public. A "current session + click to open the Ensemble tab" entry therefore cannot be built on the contract, and no DOM or private-storage workaround was added.
+
+## 更新：右侧边栏页面（已实现）
+
+上面的结论只覆盖「左侧栏」。右侧边栏有一个真实的、会话作用域的槽位，可以拿到当前会话：
+
+- `ctx.sidebarRightTabs.register({ id, kind, title, guide })` 注册页面类型（`guide` 让它出现在右侧边栏起始页上）；
+- `ctx.slots.register({ name: 'sidebar.right.pane.tab', key: id, inject: (sessionId) => ... }, Body)` 提供页面内容，`sessionId` 就是所在会话。
+
+据此做了「合奏」右侧栏页面：当前会话的成员小头像（带状态圈）、进行中 / 等待 / 出错 / 完成数量、待审批与待确认请求数量，点头像打开成员会话；中英文都有。
+仍然做不到的是「点一下切到主区的合奏页签」：没有公开接口能从会话头之外切换页签，所以页面里只写明完整视图在页签里。左侧栏的入口同样做不了（槽位拿不到当前会话）。
+
+English summary: a right-Sidebar page is registered through `ctx.sidebarRightTabs` and the session-scoped `sidebar.right.pane.tab` slot (public rc.3 contract). It shows the current session's member avatars with status rings, running / waiting / error / done counts and pending approvals; clicking an avatar opens that member's session. Switching the main view to the Ensemble tab from there is still impossible (no public API), and a left-sidebar entry is still impossible (no current-session identity).

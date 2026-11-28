@@ -44,6 +44,12 @@ Open the dispatcher session (or any member session of it) in DSH and there is an
 
 The design record for the stage (teardown, palette, light, motion, performance and fallbacks) is in [`docs/stage-design.md`](docs/stage-design.md); before/after screenshots and a 14-second recording are in [`docs/stage-before-after/`](docs/stage-before-after/).
 
+### Right-sidebar page (compact status)
+
+Besides the tab, the plugin registers a page type in DSH's **right sidebar** (open the right sidebar, pick "Ensemble" on its start page). It follows the session you are in: small instrument avatars for every team member (ring = running / waiting / error / done), counts for running / waiting / error / done, the number of pending approvals and requests, and a click on an avatar opens that member's session. It uses only the public rc.3 contract (`ctx.sidebarRightTabs` + the `sidebar.right.pane.tab` slot), in Chinese and English; no DSH DOM is touched. The full view stays in the "Ensemble" tab.
+
+![Right-sidebar page (English UI)](docs/screenshots/sidebar-page-en.png)
+
 ### Dispatcher and team
 
 - The **dispatcher** (`dispatch-front` preset) only hands out work and writes no code. Its tools are `dispatch_*`: dispatch / reassign / cancel / interject / status, team and scope queries, approvals, remembering preferences and project conventions, drafting a team, takeover, handing work to verification. Members (`dispatch-worker` preset) report with `member_report`.
@@ -180,7 +186,7 @@ These are plans and are **not implemented**:
 - Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
 - Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
 - Show / hide the tab per session, bigger avatar pools and stage layouts for larger teams.
-- A compact "Ensemble" entry in DSH's sidebar showing the current session's member status and pending approvals. On rc.3 the sidebar slots (`sidebar.footer.action`, `sidebar.panellist`, `sidebar.session.row.*`) receive no current-session identity and there is no public way to switch a session's view tab from outside it, so this waits for DSH to offer such an interface; see [`docs/sidebar-console.md`](docs/sidebar-console.md).
+- A compact entry in DSH's **left** sidebar and a one-click jump from the sidebar page to the "Ensemble" tab: rc.3 offers no slot that knows the current session there and no public way to switch a session's view tab from outside it (only `openSession`), so this waits for DSH to offer such an interface; see [`docs/sidebar-console.md`](docs/sidebar-console.md).
 
 ## Acknowledgements
 
