@@ -20,10 +20,6 @@ The plugin holds high-risk operations for your confirmation and hard-checks memb
 
 ## Features
 
-### Interface language (English / Chinese)
-
-The whole UI (tab and right-sidebar page) ships Chinese and English copy and **follows DSH's own language setting** (Settings > Language), live: change it in DSH and open views switch at once. There is no language switch of its own and nothing is stored by the plugin. If DSH reports no language, the browser language is used (`zh*` is Chinese, anything else English). The tab label reads "合奏" in Chinese and "合奏 Ensemble" in English. User data (members, tasks, goals) is shown as written; the fixed tags the plugin stores in Chinese (派单, 完成, ...) are displayed as Dispatch, Done, ... in the English UI.
-
 ### The "Ensemble" session tab
 
 Open the dispatcher session (or any member session of it) in DSH and there is an "Ensemble" tab next to Chat / Trajectory; it replaces the main view with that dispatcher's team board. The tab follows DSH's own sign-in (owner session), so **no separate pairing** is needed. Four sub-tabs:
