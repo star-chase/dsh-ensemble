@@ -1887,6 +1887,62 @@ st, sn = dispatch("snapshot_text", actor=R5B); sn_txt = sn.get("text") or ""
 st, sn2 = dispatch("snapshot_text", actor=R5B)
 rec("scope_tier2_notices_batched_into_one_line", sn_txt.count("【须向用户汇报】") == 1 and "共 2 条" in sn_txt and "team-r5u1" in sn_txt and "team-r5u2" in sn_txt and "须向用户汇报" not in (sn2.get("text") or ""), evidence={"lines": sn_txt.count("【须向用户汇报】"), "head": sn_txt[:260]})
 
+# 8a) members are the dispatcher's own sub-agents: it creates / deletes them directly (tier 2: act, then report), no user card
+st, fm_ = dispatch("create_front", cwd=str(WORKDIR / "front-mm")); MMA = (fm_.get("created") or {}).get("sessionId")
+st, fm2_ = dispatch("create_front", cwd=str(WORKDIR / "front-mm2")); MMB = (fm2_.get("created") or {}).get("sessionId")
+mm_proj = str(WORKDIR / "mmproj"); os.makedirs(mm_proj, exist_ok=True)
+dispatch("team_create", id="team-mm", name="MM", project=mm_proj, members=[{"role": "base", "description": "d", "mode": "readonly", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}])
+dispatch("scope_add", actor=MMA, teams=["team-mm"])
+mm_members = lambda: {m["role"]: m for m in (http("GET", f"{API}/teams/team-mm")[1].get("team") or {}).get("members", [])}
+pend_before = len(http("GET", f"{API}/requests")[1].get("items", []))
+st, ma = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "helper", "description": "临时帮手", "preset": "dispatch-worker", "model": "dispatch-worker-strong", "provider": "dispatch-mock"}, reason="需要一个帮手")
+mm = mm_members()
+rec("member_add_direct_defaults_readonly_and_reports", ma.get("ok") and ma.get("tier") == 2 and "mustReport" in ma and mm.get("helper", {}).get("mode") == "readonly" and not mm["helper"].get("writeGlobs") and len(http("GET", f"{API}/requests")[1].get("items", [])) == pend_before, evidence={"ok": ma.get("ok"), "tier": ma.get("tier"), "mode": mm.get("helper", {}).get("mode"), "err": ma.get("error")})
+st, mw = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "wnoglobs", "description": "x", "mode": "write"})
+st, mg = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "wdocs", "description": "x", "writeGlobs": ["docs/**"]})
+st, mauto = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "autonoglobs", "description": "x", "mode": "auto"})
+st, mauto2 = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "autoglobs", "description": "x", "mode": "auto", "writeGlobs": ["docs/**"]})
+st, mver = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "vchk", "description": "x", "kind": "verifier", "mode": "write", "writeGlobs": ["**"]})
+mm = mm_members()
+rec("member_add_write_requires_explicit_globs", mm["wnoglobs"]["mode"] == "readonly" and mm["autonoglobs"]["mode"] == "readonly" and mw.get("clamped") and mm["wdocs"]["mode"] == "write" and mm["wdocs"]["writeGlobs"] == ["docs/**"] and mm["autoglobs"]["mode"] == "write" and mm["autoglobs"]["writeGlobs"] == ["docs/**"] and mm["vchk"]["mode"] == "readonly" and mm["vchk"].get("kind") == "verifier" and not mm["vchk"].get("writeGlobs"), evidence={k: (v["mode"], v.get("writeGlobs")) for k, v in mm.items()})
+st, md1 = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "helper", "description": "again"})
+st, md2 = dispatch("member_add", actor=MMB, teamId="team-mm", member={"role": "intruder", "description": "x"})
+st, md3 = dispatch("member_add", actor=MMA, teamId="team-mm", member={"role": "bad role!", "description": "x"})
+st, md4 = dispatch("member_add", teamId="team-mm", member={"role": "nouser", "description": "x"})
+rec("member_add_guards_duplicate_scope_name_actor", md1.get("code") == "duplicate-role" and md2.get("ok") is False and "intruder" not in mm_members() and md3.get("code") == "bad-role" and md4.get("ok") is False, evidence={"dup": md1.get("code"), "scope": md2.get("code") or md2.get("error"), "name": md3.get("code"), "noactor": md4.get("code")})
+st, gr = http("GET", f"{API}/graph?actor={MMA}")
+labels = [(r.get("kind"), r.get("label")) for r in (gr.get("rows") or []) if r.get("kind") in ("member-add", "member-remove")]
+st, sb = http("GET", f"{API}/session-board?sessionId={MMA}")
+tags = [(p.get("tag"), p.get("to")) for p in (sb.get("posts") or []) if p.get("kind") in ("member-add", "member-remove")]
+st, au = dispatch("audit", actor=MMA)
+rec("member_add_logged_on_feed_and_audit", sum(1 for k, _ in labels if k == "member-add") >= 4 and sum(1 for t, _ in tags if t == "新成员") >= 4 and any(to == ["m:team-mm/helper"] for t, to in tags) and any(r.get("action") == "member_add" for r in au.get("items", [])), evidence={"graph": labels[:2], "feed": tags[:2]})
+# remove with a running task: the task is cancelled first, then the member goes
+st, sl = dispatch("create", actor=MMA, team="team-mm", role="helper", goal="慢任务", prompt="[mock-slow] echo helper", sourceSessionId=MMA)
+slow_id = (sl.get("task") or {}).get("id")
+mm_task = lambda: next((t for t in http("GET", f"{API}/tasks?actor={MMA}")[1].get("items", []) if t.get("id") == slow_id), {})
+wait_until("helper task running", lambda: mm_task().get("status") in ("running", "queued"), timeout=30)
+st, rmv = dispatch("member_remove", actor=MMA, teamId="team-mm", role="helper", reason="任务做完不需要了")
+after_task = mm_task()
+rec("member_remove_cancels_running_task_first", rmv.get("ok") and rmv.get("tier") == 2 and slow_id in (rmv.get("cancelled") or []) and after_task.get("status") == "cancelled" and "helper" not in mm_members() and "mustReport" in rmv, evidence={"ok": rmv.get("ok"), "err": rmv.get("error"), "cancelled": rmv.get("cancelled"), "task": after_task.get("status")})
+st, gr = http("GET", f"{API}/graph?actor={MMA}")
+rm_rows = [r for r in (gr.get("rows") or []) if r.get("kind") == "member-remove"]
+st, sb = http("GET", f"{API}/session-board?sessionId={MMA}")
+rec("member_remove_logged_on_feed", bool(rm_rows) and rm_rows[-1].get("to") == "m:team-mm/helper" and any(p.get("tag") == "移除成员" for p in sb.get("posts") or []), evidence={"rows": [r.get("label") for r in rm_rows]})
+st, rm2 = dispatch("member_remove", actor=MMA, teamId="team-mm", role="helper")
+st, rm3 = dispatch("member_remove", actor=MMB, teamId="team-mm", role="base")
+st, tools_ = wtool(MMA, "dispatch_member_add", {"teamId": "team-mm", "member": {"role": "viatool", "description": "t"}})[:2]
+st2, tool_rm, tool_rm_blob = wtool(MMA, "dispatch_member_remove", {"teamId": "team-mm", "role": "viatool"})
+rec("member_remove_guards_and_tools_surface", rm2.get("code") == "unknown-role" and rm3.get("ok") is False and "base" in mm_members() and "viatool" not in mm_members() and "isError\": true" not in tool_rm_blob, evidence={"unknown": rm2.get("code"), "scope": rm3.get("code") or rm3.get("error"), "tool": tool_rm_blob[:120]})
+# the natural-language path: a plain sentence to the dispatcher -> dispatch_member_add / dispatch_member_remove (mock model phrases)
+dispatch("prompt", sessionId=MMA, text="新增成员 team-mm/scribe 可写 notes/**", mode="queue")
+nl_add = wait_until("model added member", lambda: mm_members().get("scribe"), timeout=30)
+dispatch("prompt", sessionId=MMA, text="删除成员 team-mm/scribe", mode="queue")
+nl_del = wait_until("model removed member", lambda: "scribe" not in mm_members(), timeout=30)
+rec("member_add_remove_via_dispatcher_phrases", bool(nl_add) and nl_add.get("mode") == "write" and nl_add.get("writeGlobs") == ["notes/**"] and bool(nl_del), evidence={"added": (nl_add or {}).get("mode"), "removed": bool(nl_del)})
+dispatch("prompt", sessionId=MMA, text="新增成员 team-mm/boss auto", mode="queue")
+nl_auto = wait_until("model added auto member", lambda: mm_members().get("boss"), timeout=30)
+rec("member_add_auto_without_globs_is_readonly", bool(nl_auto) and nl_auto.get("mode") == "readonly", evidence=(nl_auto or {}).get("mode"))
+
 # 8b) high-risk gate: a tier-3 card, confirmed or rejected by the user only
 n_t5 = lambda: [t for t in http("GET", f"{API}/tasks?actor={R5}")[1].get("items", []) if t.get("status") != "superseded"]
 before_tasks = len(n_t5())

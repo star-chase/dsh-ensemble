@@ -246,7 +246,7 @@ function decide(body) {
   // (Board updates used to be spliced mid-turn and ended these loops by accident; they now
   // arrive as their own wake-up turn, so the mock must end the turn itself.)
   const doneTools = toolCallsSinceLastUser(messages)
-  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_remember_preference', 'dispatch_draft_team'].some((n) => doneTools.has(n))) {
+  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_remember_preference', 'dispatch_draft_team', 'dispatch_member_add', 'dispatch_member_remove'].some((n) => doneTools.has(n))) {
     return textReply(model, '已处理。')
   }
 
@@ -270,6 +270,20 @@ function decide(body) {
     if (approvalId && can('dispatch_decide_approval')) {
       return toolReply(model, 'dispatch_decide_approval', { approvalId, allow: !/拒绝/.test(user) })
     }
+  }
+  // 新增成员 <team>/<role> [可写 <glob>[,<glob>]] / 删除成员 <team>/<role>   (the dispatcher creates and removes its own sub-agents)
+  const memberRef = user.match(/(?:新增|添加|加个|创建)成员\s*([\w-]+)\/([\w\u4e00-\u9fa5-]+)(?:.*?可写\s*(\S+))?/)
+  if (memberRef && can('dispatch_member_add')) {
+    const [, teamId, role, globs] = memberRef
+    return toolReply(model, 'dispatch_member_add', {
+      teamId,
+      member: { role, description: `模拟新增：${role}`, ...(globs ? { writeGlobs: globs.split(',') } : {}), ...(/auto/.test(user) ? { mode: 'auto' } : {}) },
+      reason: '模拟调度员按需新增成员',
+    })
+  }
+  const memberDel = user.match(/(?:删除|移除)成员\s*([\w-]+)\/([\w\u4e00-\u9fa5-]+)/)
+  if (memberDel && can('dispatch_member_remove')) {
+    return toolReply(model, 'dispatch_member_remove', { teamId: memberDel[1], role: memberDel[2], reason: '模拟调度员不再需要它' })
   }
   if (/起草小队/.test(user) && can('dispatch_draft_team')) {
     return toolReply(model, 'dispatch_draft_team', {

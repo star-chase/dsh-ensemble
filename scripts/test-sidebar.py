@@ -31,6 +31,13 @@ wk = next(t for t in tasks if t.get("workerSessionId") and t.get("role") == "fix
 st, mj = d.http("GET", "/session-context?sessionId=" + wk["workerSessionId"]); check("session-context(member) -> its dispatcher", mj.get("kind") == "member" and mj.get("actor") == sid and mj.get("role") == "fixer", json.dumps(mj)[:160])
 st, nj = d.http("GET", "/session-context?sessionId=session-does-not-exist"); check("session-context(unknown) -> none", nj.get("kind") == "none")
 
+# members are the dispatcher's own sub-agents: it adds / removes them directly; both land on the feed
+def dsp(action, **b): return d.http("POST", "/test/dispatch", {"action": action, **b})
+st, ma = dsp("member_add", actor=sid, teamId="shop", member={"role": "scribe", "description": "临时文书", "writeGlobs": ["notes/**"]}, reason="补文档")
+check("member_add (dispatcher, no user card): write scoped by writeGlobs", st == 200 and ma.get("ok") and ma["member"]["mode"] == "write" and ma["member"]["writeGlobs"] == ["notes/**"], json.dumps({k: ma.get(k) for k in ("ok", "error", "code")}))
+st, mr = dsp("member_remove", actor=sid, teamId="shop", role="scribe", reason="做完了")
+check("member_remove (dispatcher)", st == 200 and mr.get("ok") and mr.get("removed") == "scribe", json.dumps({k: mr.get(k) for k in ("ok", "error", "code")}))
+
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -71,6 +78,7 @@ with sync_playwright() as p:
     # ---- 总览
     goal = pg.inner_text('[data-sw="goal"]')
     check("总览: GOAL card derived from the user's first request", "折扣" in goal and "你好" not in goal, goal[:40].replace("\n", " "))
+    pg.screenshot(path=str(OUT / "10-tab-overview.png"))
     check("总览: 'N / M tasks done' row", re.search(r"\d+ / \d+ 个任务完成", pg.inner_text('[data-sw="done-row"]')) is not None, pg.inner_text('[data-sw="done-row"]')[:30])
     nthreads = pg.locator("[data-thread]").count()
     check("总览: threads (work + verify rounds as own threads)", nthreads >= 6, str(nthreads))
@@ -80,13 +88,13 @@ with sync_playwright() as p:
     pg.locator('[data-chip="fixer"]').click(); pg.wait_for_timeout(300)
     nf = pg.locator("[data-thread]").count()
     check("总览: member chip filters the threads", 0 < nf < nthreads, f"{nf} of {nthreads}")
-    pg.screenshot(path=str(OUT / "10-tab-overview.png"))
+    pg.screenshot(path=str(OUT / "10b-tab-overview-filtered.png"))
     pg.locator('[data-chip="fixer"]').click()
     # ---- 动态
     sub("board"); pg.wait_for_selector("[data-post]", timeout=10000)
     nposts = pg.locator("[data-post]").count()
     cnt = pg.locator('[data-sw-tab="board"] .n').inner_text()
-    check("动态: posts feed + count badge matches", nposts >= 20 and str(nposts) == cnt, f"{nposts} / {cnt}")
+    check("动态: posts feed + count badge matches", nposts >= 27 and str(nposts) == cnt, f"{nposts} / {cnt}")
     check("动态: posts show @sender → @recipient, #seq · time and a [tag]", "→ @" in pg.locator("[data-post]").nth(6).inner_text() and "#7" in pg.locator("[data-post]").nth(6).inner_text() and "[派单]" in pg.locator("[data-post]").nth(6).inner_text())
     pg.get_by_label("任何发送者").select_option(label="@fixer"); pg.wait_for_timeout(300)
     nfx = pg.locator("[data-post]").count()
@@ -94,6 +102,10 @@ with sync_playwright() as p:
     pg.get_by_label("任何发送者").select_option(index=0)
     pg.get_by_placeholder("搜索动态…").fill("验收问题"); pg.wait_for_timeout(300)
     check("动态: search box filters", 0 < pg.locator("[data-post]").count() < nposts)
+    pg.get_by_placeholder("搜索动态…").fill("")
+    pg.get_by_placeholder("搜索动态…").fill("scribe"); pg.wait_for_timeout(300)
+    mt = pg.locator("[data-post]").all_inner_texts()
+    check("动态: member add / remove show up as posts [新成员] / [移除成员]", len(mt) >= 2 and any("[新成员]" in t for t in mt) and any("[移除成员]" in t for t in mt), str(len(mt)))
     pg.get_by_placeholder("搜索动态…").fill("")
     pg.get_by_role("button", name="过滤 ▾").click(); pg.wait_for_timeout(200)
     check("动态: filter popover lists tags", pg.locator(".sw-pop label").count() >= 3)
@@ -124,7 +136,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(OUT / "15-tab-graph-mentions.png"))
     # play a few steps
     pg.get_by_role("button", name="蜂巢").click(); pg.get_by_role("button", name="⏮").click()
-    pg.get_by_label("速度").select_option("8"); pg.get_by_role("button", name="▶", exact=True).click(); pg.wait_for_timeout(3500)
+    pg.get_by_label("速度").select_option("8"); pg.get_by_role("button", name="▶", exact=True).click(); pg.wait_for_timeout(5000)
     check("关系图: ▶ plays the replay forward", "0/" not in pg.inner_text('[data-sw="playbar"]'), pg.inner_text('[data-sw="playbar"]')[:60].replace("\n", " "))
     # ---- click-through: a post's avatar opens that member's session
     sub("board"); pg.wait_for_selector("[data-post]")

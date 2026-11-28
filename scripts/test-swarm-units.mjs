@@ -421,6 +421,16 @@ safe('swarm_view_unit_verify_rounds_are_own_threads', () => {
   rec('swarm_view_unit_verify_rounds_are_own_threads', posts.length === 3 && posts[0].thread === 'V1' && posts[0].tag === '未通过' && posts[1].tag === '验收问题' && posts[1].thread === 'W'
     && posts[1].text.includes('`a.py`') && posts[2].thread === 'V2' && posts[2].tag === '通过' && posts[2].text.includes('4 passed'), { tags: posts.map((p) => p.tag), threads: posts.map((p) => p.thread) })
 })
+safe('swarm_view_unit_member_add_remove_are_posts', () => {
+  const rows = [
+    { at: '2026-01-01T00:00:01Z', from: 'dispatcher', to: 'm:t/scribe', kind: 'member-add', teamId: 't', label: '新增成员 scribe（write：notes/**）' },
+    { at: '2026-01-01T00:00:02Z', from: 'dispatcher', to: 'm:t/scribe', kind: 'member-remove', teamId: 't', label: '移除成员 scribe（先取消 1 个任务）' },
+  ]
+  const { posts } = swarm.buildSwarmBoard({ rows, tasks: [], events: [] })
+  rec('swarm_view_unit_member_add_remove_are_posts', posts.length === 2 && posts[0].tag === '新成员' && posts[1].tag === '移除成员' && posts[0].from === 'dispatcher' && posts[0].to[0] === 'm:t/scribe' && posts[1].text.includes('先取消'), { posts })
+  const g = graph.EDGE_KINDS
+  rec('graph_unit_member_kinds_known', !!g['member-add'] && !!g['member-remove'], g)
+})
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)

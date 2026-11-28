@@ -238,6 +238,7 @@ Scope = { teams[], projects[], sessions[] }   # 绑定到 dispatcherId
 | `dispatch_draft_team` | 起草小队（只是草稿，用户在看板确认才创建；见下文） |
 | `dispatch_team_list` / `_status` | 团队目录与负载（调度员**没有**直接建团队 / 改团队 / 改成员权限的工具） |
 | `dispatch_team_disable` | 停用 / 重新启用自己停用过的小队（第二档：审计 + 须向用户汇报） |
+| `dispatch_member_add` / `dispatch_member_remove` | 调度员自己新增 / 移除成员（默认只读，写必须带 writeGlobs；删除先取消在跑的任务；写入动态流）；见「成员由调度员自己增删」 |
 | `dispatch_request_team_delete` / `_member_change` / `_scope_transfer` | 第三档：只生成待用户确认的请求卡，不会生效 |
 | `dispatch_scope_add` / `_remove` / `_list` | 白名单范围（add 仅限无主资源，第二档；互斥） |
 | `dispatch_create_task` | 增加 `team` / `type` / `role` |
@@ -352,8 +353,24 @@ worker **改不了自己的 mode**（`POST /api/teams/:id/members/:role/mode` �
 | 档 | 动作 | 谁决定 | 记录 / 通知 |
 |---|---|---|---|
 | 1 自由 | 范围内派单、指派、改派、取消、查状态 | 调度员 | 沿用原有范围校验（`not-in-scope`） |
-| 2 先做后汇报 | 停用小队（可恢复，另有「重新启用自己停用的」）；把**无主**团队/项目/会话加入自己的范围 | 调度员，但必须留痕 | 写 `audit.json`（看板「调度员自行执行的操作」可见）；工具结果带 `mustReport`；看板快照下一次推给调度员时带「【须向用户汇报】」行并标记已报；仍遵守范围互斥 |
-| 3 只有用户 | **高风险任务**（见下）、创建小队、加成员、**提权限**、删除小队、接管别的调度员的资源（转移还需原调度员先释放，用户确认时由插件代为释放） | 用户，在看板确认卡上 | 调度员只能生成待确认请求（`dispatch_draft_team` / `dispatch_request_team_delete` / `dispatch_request_member_change` / `dispatch_request_scope_transfer`）。一张卡可打包整份草稿（小队 + 成员 + 权限）一次确认。请求会去重，加成员的权限最高只能请求 `write`（`auto` 被收紧），用户在卡上可以改 |
+| 2 先做后汇报 | 停用小队（可恢复，另有「重新启用自己停用的」）；**新增 / 移除成员**（成员是调度员自己的子 agent，见下「成员由调度员自己增删」）；把**无主**团队/项目/会话加入自己的范围 | 调度员，但必须留痕 | 写 `audit.json`（看板「调度员自行执行的操作」可见）；工具结果带 `mustReport`；看板快照下一次推给调度员时带「【须向用户汇报】」行并标记已报；仍遵守范围互斥 |
+| 3 只有用户 | **高风险任务**（见下）、创建小队、**提权限**（auto、扩大 writeGlobs）、改验收策略、删除小队、接管别的调度员的资源（转移还需原调度员先释放，用户确认时由插件代为释放） | 用户，在看板确认卡上 | 调度员只能生成待确认请求（`dispatch_draft_team` / `dispatch_request_team_delete` / `dispatch_request_member_change` / `dispatch_request_scope_transfer`）。一张卡可打包整份草稿（小队 + 成员 + 权限）一次确认。请求会去重，加成员的权限最高只能请求 `write`（`auto` 被收紧），用户在卡上可以改 |
+
+### 成员由调度员自己增删（2026-11-28 起）
+
+成员是会话级的、调度员自己的子 agent，所以调度员可以**不问用户**直接新增、删除成员，在每一档调度员权限下都一样（归第二档：先做、后汇报，写审计、结果带 `mustReport`）：
+
+| 工具 / 测试动作 | 作用 |
+|---|---|
+| `dispatch_member_add` / `member_add` | 给范围内的小队加一个成员 `{role, description, writeGlobs?, mode?, lifecycle?, cwd?, kind?, model?}` |
+| `dispatch_member_remove` / `member_remove` | 移除成员：先取消它所有进行中/排队的任务，再归档它的常驻会话，最后从小队里删除 |
+
+护栏：
+- **默认只读**：没有给 `writeGlobs` 的新成员一律 `readonly`（请求 `write`/`auto` 也被收紧，结果里带 `clamped` 说明）；给了 `writeGlobs` 才是 `write`，且只能写这些路径；`auto` 总是被收紧为 `write`（有 globs）或 `readonly`；验收成员（`kind: verifier`）固定只读。想要 auto 或更大的写范围，用 `dispatch_request_member_change` 请用户决定（仍是第三档）。
+- **删除先取消**：被删成员有 running / queued / verifying 的任务，先走与 `dispatch_cancel` 相同的 `cancelTask`（停稳再返回；过期回复照旧标记）；任何一个取消失败就不删。历史任务记录保留。
+- 其余护栏不变：范围内才能增删（`not-in-scope`）、worker 会话不能用、同名拒绝、一个小队最多 12 个成员、成员 `cwd` 必须在允许的工作区；成员里有风险的 shell 动作照旧走审批闸门（`write`/`auto` 成员的 bash 硬检查与审批没有变化）。
+- 每次增删都进「合奏」页签的**动态**流（帖子 `@调度员 → @成员`，标签 `[新成员]` / `[移除成员]`，也出现在关系图的回放里）和 `audit.json`。
+- 用的是 DSH 0.2.1-rc.3 已有的接口，没有新增依赖：创建 = `ctx.sessionController.create({cwd, agentPreset})`（成员会话在派单时才创建，增加成员本身只改小队记录）；停止 = `ctx.sessionController.cancel({sessionId})`；「删除」= `ctx.workspaceController.archiveSession({sessionId, stopActivity: true})`（rc.3 没有硬删除会话的接口，归档就是它的删除）。
 
 ### 高风险任务闸门（第三档，插件强制）
 
