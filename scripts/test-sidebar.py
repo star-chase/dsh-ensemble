@@ -61,24 +61,49 @@ with sync_playwright() as p:
 
     def ens_tab(page=None):
         page = page or pg
-        t = page.get_by_role("tab", name=re.compile("^(合奏|Ensemble)"))
-        if not t.count(): t = page.get_by_text(re.compile("^(合奏|Ensemble)$"))
+        t = page.get_by_role("tab", name=re.compile("^合奏"))
+        if not t.count(): t = page.get_by_text(re.compile("^合奏$"))
         return t
     def sub(name):
         pg.locator(f'[data-sw-tab="{name}"]').click(); pg.wait_for_timeout(500)
     open_row(sid)
     tab = ens_tab()
-    check("「合奏」 tab is present next to Chat / Trajectory", tab.count() > 0)
+    check("「合奏」 tab is present next to Chat / Trajectory, labelled 「合奏」 (not Ensemble)", tab.count() > 0 and "Ensemble" not in " ".join(pg.get_by_role("tab").all_inner_texts()), str(pg.get_by_role("tab").all_inner_texts()))
     pg.screenshot(path=str(OUT / "02-dispatcher-chat-with-tab.png"))
     tab.first.click(); pg.wait_for_selector('[data-ensemble-view="session"] [data-sw="goal"]', timeout=20000); pg.wait_for_timeout(800)
     root = '[data-ensemble-view="session"]'
     check("tab swaps the whole main view to the board", pg.locator(root).count() == 1)
     check("header: team title + Live dot + four sub-tabs", "demo-shop" in pg.inner_text(root) and pg.locator('[data-sw="live"]').count() == 1 and pg.locator('[data-sw-tab]').count() == 4)
     check("no pairing prompt in the embedded board", "配对" not in pg.inner_text(root).replace("不需要另外配对", ""))
-    # ---- 总览
+    # ---- 总览 (first screen at 1280x800: goal, progress, threads, team all above the floating composer)
+    def geom():
+        return pg.evaluate("""() => {
+          const ta = document.querySelector('textarea,[contenteditable=true],[role=textbox]')
+          const chips = document.querySelector('.sw-chips')
+          return { composer: ta ? ta.getBoundingClientRect().top : 0, chips: chips ? chips.getBoundingClientRect().bottom : 0 } }""")
+    def scroll_bottom_clear(name, shot=None):
+        r = pg.evaluate("""() => {
+          const root = document.querySelector('[data-ensemble-view]'); let e = root
+          while (e && e !== document.body) { const cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 2) break; e = e.parentElement }
+          if (e && e !== document.body) e.scrollTop = e.scrollHeight
+          const ta = document.querySelector('textarea,[contenteditable=true],[role=textbox]')
+          const kids = [...root.querySelector('.sw-body').querySelectorAll(':scope > div > *')]
+          const last = kids.length ? kids[kids.length - 1].getBoundingClientRect().bottom : 0
+          return { last, composer: ta ? ta.getBoundingClientRect().top : 0, scrolled: !!(e && e !== document.body) } }""")
+        pg.wait_for_timeout(300)
+        if shot: pg.screenshot(path=str(OUT / shot))
+        check(f"{name}: scrolled to the bottom, the last item is not under the composer", r["last"] <= r["composer"] + 1, json.dumps(r))
+    pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(700)
+    g = geom()
+    check("总览: goal + progress + threads + team fit above the composer at 1280x800", 0 < g["chips"] <= g["composer"], json.dumps(g))
+    pg.screenshot(path=str(OUT / "10-tab-overview.png"))
+    check("总览: threads are compact (first 3 + toggle)", pg.locator("[data-thread]").count() == 3 and pg.locator('[data-sw="threads-toggle"]').count() == 1)
+    pg.locator('[data-sw="threads-toggle"]').click(); pg.wait_for_timeout(300)
+    scroll_bottom_clear("总览", "17-bottom-overview.png")
+    pg.evaluate("() => { const r = document.querySelector('[data-ensemble-view]'); let e = r; while (e && e !== document.body) { if (e.scrollTop) e.scrollTop = 0; e = e.parentElement } }")
+    pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(500)
     goal = pg.inner_text('[data-sw="goal"]')
     check("总览: GOAL card derived from the user's first request", "折扣" in goal and "你好" not in goal, goal[:40].replace("\n", " "))
-    pg.screenshot(path=str(OUT / "10-tab-overview.png"))
     check("总览: 'N / M tasks done' row", re.search(r"\d+ / \d+ 个任务完成", pg.inner_text('[data-sw="done-row"]')) is not None, pg.inner_text('[data-sw="done-row"]')[:30])
     nthreads = pg.locator("[data-thread]").count()
     check("总览: threads (work + verify rounds as own threads)", nthreads >= 6, str(nthreads))
@@ -112,12 +137,14 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="过滤 ▾").click()
     check("动态: Follow toggle", pg.get_by_role("button", name=re.compile("跟随")).count() == 1)
     pg.screenshot(path=str(OUT / "11-tab-board.png"))
+    scroll_bottom_clear("动态", "18-bottom-board.png")
     # ---- 成员
     sub("members")
     nm = pg.locator("[data-member]").count()
     check("成员: dispatcher on top + team members", nm == 5 and "@调度员" in pg.locator("[data-member]").first.inner_text(), str(nm))
     check("成员: count badge", pg.locator('[data-sw-tab="members"] .n').inner_text() == "5")
     pg.screenshot(path=str(OUT / "12-tab-members.png"))
+    scroll_bottom_clear("成员", "19-bottom-members.png")
     # ---- 关系图
     sub("graph"); pg.wait_for_selector('[data-sw="hive"]', timeout=10000)
     check("关系图: playback bar + hive with thread hexagons and the dispatcher hex", pg.locator('[data-sw="playbar"]').count() == 1 and pg.locator("[data-hex]").count() >= 4 and pg.locator('[data-hex="dispatcher"]').count() == 1, str(pg.locator("[data-hex]").count()))
