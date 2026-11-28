@@ -8,7 +8,7 @@ if [[ -z "$HOME_DIR" ]]; then
   echo "reset-eval-board: DSH_HOME (or arg 1) required" >&2; exit 2
 fi
 base="$(basename "$HOME_DIR")"
-if [[ "$HOME_DIR" == "/workspace/dsh-sandbox/dsh-home" || "$base" != *eval* ]]; then
+if [[ "$base" != *eval* ]]; then
   echo "reset-eval-board: refusing $HOME_DIR (eval homes only; name must contain 'eval')" >&2
   exit 2
 fi

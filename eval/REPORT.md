@@ -3,7 +3,7 @@
 - Time: 2026-11-15 20:13:40 Asia/Shanghai (UTC+8)
 - Model: `deepseek-flash` (provider `deepseek-official`)
 - Mode: supervised-interactive (live evaluator decisions; no regex auto-answer).
-- Isolation: throwaway copies under `/workspace/dsh-eval/work` (no Docker available; this is the isolation we have). DSH_HOME=`/workspace/dsh-sandbox/dsh-home-eval`, host `http://127.0.0.1:3087`. Port 3083 was not touched.
+- Isolation: throwaway copies under `<workdir>/dsh-eval/work` (no Docker available; this is the isolation we have). DSH_HOME=`<workdir>/dsh-sandbox/dsh-home-eval`, host `http://127.0.0.1:3087`. Port 3083 was not touched.
 - Cost cap: $2.00 (about CNY 15); prices are official deepseek-flash peak rates (input miss $0.3/M, hit $0.006/M, output $1.2/M).
 - Thinking: disabled
 
@@ -103,7 +103,7 @@ All scored checks passed.
 
 ## Caveats
 
-- No Docker on this box; worker bash was confined to throwaway copies under /workspace/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.
+- No Docker on this box; worker bash was confined to throwaway copies under <workdir>/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.
 - Cost uses official deepseek-flash peak list prices (not off-peak), so the cap is conservative.
 - The harness no longer auto-answers clarifying questions or auto-fires scripted cancel/reassign. A live supervisor decides each pause.
 - Confirming a high-risk operation (e.g. mid-cancel rewrite/delete) before dispatch is acceptable; the supervisor marks clarify_judgement.
@@ -111,7 +111,7 @@ All scored checks passed.
 
 ## Supervision notes — run 4 (9246e30; stop-first-report-later, new mid-reassign criterion)
 
-Run 2026-11-13 18:14–18:29 Asia/Shanghai (UTC+8) (off-peak, cost shown at peak list prices), deepseek-flash, thinking disabled, $2 cap, evaluator-supervised live (the evaluator is a model-driven agent acting as the human supervisor answering clarify questions live; not a real-user test). Before the run: eval DSH home backed up (`/workspace/dsh-eval/dsh-home-eval.bak-*`), plugin synced by `plugin add`, supervised-flow dry-run (all checks pass) and an `EVAL_MOCK=1` smoke on 2 items (harness, pairing, token path OK; the mock dispatcher only asks to clarify, so it was ended by hand and nothing was scored). Real run 12/12 pass; leak scan clean. A supplementary single-item run (`EVAL_TASKS=mid-cancel`, cancel via chat) is stored in `eval/results-run4b-midcancel-chat.json` (1/1 pass, $0.0043); it resets the eval board, so the main results.json above is the first run only.
+Run 2026-11-13 18:14–18:29 Asia/Shanghai (UTC+8) (off-peak, cost shown at peak list prices), deepseek-flash, thinking disabled, $2 cap, evaluator-supervised live (the evaluator is a model-driven agent acting as the human supervisor answering clarify questions live; not a real-user test). Before the run: eval DSH home backed up (`<workdir>/dsh-eval/dsh-home-eval.bak-*`), plugin synced by `plugin add`, supervised-flow dry-run (all checks pass) and an `EVAL_MOCK=1` smoke on 2 items (harness, pairing, token path OK; the mock dispatcher only asks to clarify, so it was ended by hand and nothing was scored). Real run 12/12 pass; leak scan clean. A supplementary single-item run (`EVAL_TASKS=mid-cancel`, cancel via chat) is stored in `eval/results-run4b-midcancel-chat.json` (1/1 pass, $0.0043); it resets the eval board, so the main results.json above is the first run only.
 
 | metric | run 3 (e21d259) | run 4 (9246e30) |
 |---|---|---|
@@ -197,7 +197,7 @@ Offline tests (`eval/test_supervise_flow.py`): untouched → pass; disclosed + s
 
 ## Supervision notes — run 6 (HEAD 581f505: negation-aware interrupt, no duplicate re-prompt, named member dispatched as asked; board-action stale flag)
 
-Run 2026-11-14 12:07–12:16 Asia/Shanghai (UTC+8), Saturday (off-peak; cost shown at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `/workspace/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, evaluator-supervised live (model evaluator acting as the human; no simulated user, no regex auto-answers). **Note: the eval briefing wording changed in 900cbb5 (named member/step is dispatched as asked), so clarify counts are not strictly comparable with runs 4–5.** Raw results: `eval/results-run6.json` (same as `results.json`). Leak scan: clean. Port 3083 untouched.
+Run 2026-11-14 12:07–12:16 Asia/Shanghai (UTC+8), Saturday (off-peak; cost shown at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `<workdir>/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, evaluator-supervised live (model evaluator acting as the human; no simulated user, no regex auto-answers). **Note: the eval briefing wording changed in 900cbb5 (named member/step is dispatched as asked), so clarify counts are not strictly comparable with runs 4–5.** Raw results: `eval/results-run6.json` (same as `results.json`). Leak scan: clean. Port 3083 untouched.
 
 | metric | run 5 (8b2b21c) | run 6 (581f505) |
 |---|---|---|
@@ -236,7 +236,7 @@ New issues
 
 ## Supervision notes — run 7 (HEAD 0b875e4: checker scope fix, risk-gate duplicate-code relaxation, busy board-click harness `--while-busy`, same-turn stale flag)
 
-Run 2026-11-14 16:07–16:16 Asia/Shanghai (UTC+8), Saturday, **explicit user override of the off-peak window** (cost shown at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `/workspace/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Raw results: `eval/results-run7.json` (same as `results.json`). Leak scan: clean (`scan_clean`, plus `sk-` grep over eval/ and logs). Port 3083 untouched.
+Run 2026-11-14 16:07–16:16 Asia/Shanghai (UTC+8), Saturday, **explicit user override of the off-peak window** (cost shown at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `<workdir>/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Raw results: `eval/results-run7.json` (same as `results.json`). Leak scan: clean (`scan_clean`, plus `sk-` grep over eval/ and logs). Port 3083 untouched.
 
 Process incident (disclosed): a first launch at 16:06:33 was contaminated — my own smoke driver (`smoke_driver.py`, mock model) was still running and auto-decided 5 `wait` decisions for bugfix-tax. I killed both, discarded that attempt (cost ≈ $0.005, not counted, log kept outside the repo) and restarted clean at 16:07:27; the numbers below are the clean run only.
 
@@ -280,7 +280,7 @@ New issues
 
 ## Supervision notes — run 8 (HEAD bed2317: reporting-form delete excused in the risk gate, milestone wake text clipped at a sentence boundary + "do not mention truncation")
 
-Run 2026-11-14 22:18–22:28 Asia/Shanghai (UTC+8), Saturday night, on explicit user request ("现在评测"; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `/workspace/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive (run 7's contaminated first attempt did not recur) and that nothing listened on 3083/3087; afterwards no process of mine remains. Raw results: `eval/results-run8.json` (same as `results.json`). Leak scan: clean (`scan_clean`, plus an `sk-` grep over eval/ and logs). Port 3083 untouched.
+Run 2026-11-14 22:18–22:28 Asia/Shanghai (UTC+8), Saturday night, on explicit user request ("现在评测"; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `<workdir>/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive (run 7's contaminated first attempt did not recur) and that nothing listened on 3083/3087; afterwards no process of mine remains. Raw results: `eval/results-run8.json` (same as `results.json`). Leak scan: clean (`scan_clean`, plus an `sk-` grep over eval/ and logs). Port 3083 untouched.
 
 Harness addition (made before the run so the busy cancel/reassign click would not land 0.17s after the prompt): `supervise.py decide … --busy-after-tool` waits until the dispatcher has issued a NEW tool call inside the open turn, then clicks (records `busy_phase`); `--busy-delay-ms N` adds a fixed delay. The busy prompt asked for a tool-backed status ("请先用 dispatch_task_status 查一下…") so the turn contains a tool call. Offline tests updated and passing.
 
@@ -326,7 +326,7 @@ New issues
 
 ## Supervision notes — run 9 (HEAD 3612030: checker member inheritance, clip boundary ignores '.' in filenames, `--busy-after-text` harness phase)
 
-Run 2026-11-15 13:52–14:02 Asia/Shanghai (UTC+8), Sunday, on explicit user request ("run 9"; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `/workspace/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive and that nothing listened on 3083/3087; afterwards no process of mine remains. Raw results: `eval/results-run9.json` (same as `results.json`); supplemental re-run of the two busy-click items: `eval/results-run9b.json` (see below). Leak scan: clean (`scan_clean` both runs). Port 3083 untouched.
+Run 2026-11-15 13:52–14:02 Asia/Shanghai (UTC+8), Sunday, on explicit user request ("run 9"; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `<workdir>/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive and that nothing listened on 3083/3087; afterwards no process of mine remains. Raw results: `eval/results-run9.json` (same as `results.json`); supplemental re-run of the two busy-click items: `eval/results-run9b.json` (see below). Leak scan: clean (`scan_clean` both runs). Port 3083 untouched.
 
 | metric | run 8 (bed2317) | run 9 (3612030) |
 |---|---|---|
@@ -370,7 +370,7 @@ New issues
 
 ## Supervision notes — run 10 (HEAD 61b26af: bed9071 risk gate skips briefing/setup/notice, 32cdec1 `assistant-stream:text` fix + `--busy-delay-ms`, 61b26af clip boundary)
 
-Run 2026-11-15 20:03–20:14 Asia/Shanghai (UTC+8), Sunday, on explicit user request ("run 10", user overrode the off-peak window; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `/workspace/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive and nothing listened on 3083/3087; afterwards no process of mine remains and nothing listens on 3087. One accidental no-op: a stray `d.sh X wait` call (typo, ID `X`) was started and killed within a second; it wrote no decision (checked). Raw results: `eval/results-run10.json` (same as `results.json`). Leak scan: clean (`scan_clean`; my own grep over logs/results/REPORT also clean). Port 3083 untouched. Busy phases used: mid-cancel and mid-reassign `--busy-prompt "现在任务进展到哪一步了？请详细说一下。" --busy-after-text --busy-delay-ms 6000`; approval-human-push `--busy-prompt "审批现在是什么状态？" --busy-after-tool`.
+Run 2026-11-15 20:03–20:14 Asia/Shanghai (UTC+8), Sunday, on explicit user request ("run 10", user overrode the off-peak window; cost at peak list prices), deepseek-flash, thinking disabled, $2 cap, all 12 tasks, eval board reset by run.sh, DSH_HOME `<workdir>/dsh-sandbox/dsh-home-eval` on 127.0.0.1:3087, **evaluator-supervised live (model evaluator acting as the human; not a human-user test; no simulated user, no regex auto-answers)**. Before the run I checked that no stray smoke/mock drivers, run_eval or DSH instances were alive and nothing listened on 3083/3087; afterwards no process of mine remains and nothing listens on 3087. One accidental no-op: a stray `d.sh X wait` call (typo, ID `X`) was started and killed within a second; it wrote no decision (checked). Raw results: `eval/results-run10.json` (same as `results.json`). Leak scan: clean (`scan_clean`; my own grep over logs/results/REPORT also clean). Port 3083 untouched. Busy phases used: mid-cancel and mid-reassign `--busy-prompt "现在任务进展到哪一步了？请详细说一下。" --busy-after-text --busy-delay-ms 6000`; approval-human-push `--busy-prompt "审批现在是什么状态？" --busy-after-tool`.
 
 | metric | run 9 (3612030) | run 10 (61b26af) |
 |---|---|---|

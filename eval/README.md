@@ -8,7 +8,7 @@ harness runs in **supervised-interactive** mode: after each dispatcher reply,
 and when a task is created or finished or an approval appears, it pauses and
 waits for a live evaluator decision. There is no simulated user and no regex
 auto-answer. Workers run in throwaway copies of a small Python/pytest repo
-under `/workspace/dsh-eval/` (no Docker on this box).
+under `<workdir>/dsh-eval/` (no Docker on this box).
 
 ## Live eval (real model)
 

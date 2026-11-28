@@ -5,16 +5,23 @@
 set -euo pipefail
 
 SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SANDBOX="${DSH_SANDBOX:-/workspace/dsh-sandbox}"
+export SKETCH_DIR
+# Defaults: sibling dirs of this repo. Override with DSH_SANDBOX / EVAL_ROOT / EVAL_WORK / EVAL_VENV.
+SANDBOX="${DSH_SANDBOX:-$SKETCH_DIR/../dsh-sandbox}"
+if [[ -d "$SANDBOX" ]]; then SANDBOX="$(cd "$SANDBOX" && pwd)"; fi
+EVAL_ROOT="${EVAL_ROOT:-$SKETCH_DIR/../dsh-eval}"
+if [[ -d "$EVAL_ROOT" ]]; then EVAL_ROOT="$(cd "$EVAL_ROOT" && pwd)"; fi
 export DSH_HOME="${DSH_HOME_EVAL:-$SANDBOX/dsh-home-eval}"
 HOST="${DSH_HOST:-127.0.0.1}"
 PORT="${DSH_PORT:-3087}"
 PROFILE="${DSH_PROFILE:-dispatch-eval}"
-EVAL_WORK="${EVAL_WORK:-/workspace/dsh-eval/work}"
-VENV="${EVAL_VENV:-/workspace/dsh-eval/venv}"
+EVAL_WORK="${EVAL_WORK:-$EVAL_ROOT/work}"
+VENV="${EVAL_VENV:-$EVAL_ROOT/venv}"
+# shellcheck source=scripts/_kill-safety.sh
+source "$SKETCH_DIR/scripts/_kill-safety.sh"
 
-if [[ "$DSH_HOME" == "/workspace/dsh-sandbox/dsh-home" || "$PORT" == "3083" || "$PORT" == "3085" ]]; then
-  echo "run-eval: refusing to use DSH_HOME=$DSH_HOME PORT=$PORT (reserved)" >&2
+if [[ "$(basename "$DSH_HOME")" == "dsh-home" || "$PORT" == "3083" || "$PORT" == "3085" ]]; then
+  echo "run-eval: refusing to use DSH_HOME=$DSH_HOME PORT=$PORT (reserved live home / port)" >&2
   exit 2
 fi
 if [[ "$HOST" != "127.0.0.1" && "$HOST" != "::1" ]]; then
@@ -42,7 +49,7 @@ STARTED_PID=""
 cleanup() {
   local pid="${STARTED_PID:-}"
   if [[ -z "$pid" && -f "$PID_FILE" ]]; then pid=$(cat "$PID_FILE"); fi
-  if [[ -n "$pid" && "$pid" != "273942" ]]; then
+  if [[ -n "$pid" ]] && ! pid_is_reserved "$pid"; then
     if kill -0 "$pid" 2>/dev/null; then
       local cmd
       cmd=$(ps -p "$pid" -o args= || true)
@@ -89,7 +96,7 @@ echo "run-eval: plugin add $SKETCH_DIR"
 
 if [[ -f "$PID_FILE" ]]; then
   OLD=$(cat "$PID_FILE")
-  if [[ "$OLD" != "273942" ]] && kill -0 "$OLD" 2>/dev/null; then
+  if ! pid_is_reserved "$OLD" && kill -0 "$OLD" 2>/dev/null; then
     cmd=$(ps -p "$OLD" -o args= || true)
     if [[ "$cmd" == *"--port $PORT"* ]]; then
       echo "run-eval: replacing previous dsh pid=$OLD"
@@ -206,7 +213,7 @@ pat = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}")
 key = os.environ.get("DEEPSEEK_API_KEY") or ""
 roots = [
     Path(os.environ["DSH_HOME"]),
-    Path("/workspace/dsh-plugin-sketch/eval"),
+    Path(os.environ["SKETCH_DIR"]) / "eval",
 ]
 # skip binary / huge
 skip_parts = {"node_modules", ".git", "sessions", "storages"}

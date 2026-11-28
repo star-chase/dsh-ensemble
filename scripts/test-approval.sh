@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Isolated approval-hold tests for dsh-ensemble.
 # Uses a separate DSH_HOME + profile + port. Never touches 127.0.0.1:3083
-# or /workspace/dsh-sandbox/dsh-home (the screenshot instance).
+# or the reserved live DSH_HOME (sibling ../dsh-sandbox/dsh-home).
 # No real model API keys, no paid model calls. Stops only the processes it starts.
 set -euo pipefail
 
 SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SANDBOX="${DSH_SANDBOX:-/workspace/dsh-sandbox}"
+# Default sandbox is a sibling of this repo (`../dsh-sandbox`). Override with DSH_SANDBOX.
+SANDBOX="${DSH_SANDBOX:-$SKETCH_DIR/../dsh-sandbox}"
+if [[ -d "$SANDBOX" ]]; then SANDBOX="$(cd "$SANDBOX" && pwd)"; fi
+# shellcheck source=scripts/_kill-safety.sh
+source "$SKETCH_DIR/scripts/_kill-safety.sh"
 export DSH_HOME="${DSH_HOME_APPROVAL:-$SANDBOX/dsh-home-approval}"
 HOST="${DSH_HOST:-127.0.0.1}"
 PORT="${DSH_PORT:-3084}"
 PROFILE="${DSH_PROFILE:-dispatch-approval}"
 # Safety: refuse to use the 3083 isolation home or port.
-if [[ "$DSH_HOME" == "/workspace/dsh-sandbox/dsh-home" || "$PORT" == "3083" ]]; then
-  echo "test-approval: refusing to use DSH_HOME=$DSH_HOME PORT=$PORT (reserved)" >&2
+if [[ "$(basename "$DSH_HOME")" == "dsh-home" || "$PORT" == "3083" ]]; then
+  echo "test-approval: refusing to use DSH_HOME=$DSH_HOME PORT=$PORT (reserved live home / port 3083)" >&2
   exit 2
 fi
 if [[ "$HOST" != "127.0.0.1" && "$HOST" != "::1" ]]; then
@@ -37,7 +41,7 @@ STARTED_PID=""
 cleanup() {
   local pid="${STARTED_PID:-}"
   if [[ -z "$pid" && -f "$PID_FILE" ]]; then pid=$(cat "$PID_FILE"); fi
-  if [[ -n "$pid" && "$pid" != "273942" ]]; then
+  if [[ -n "$pid" ]] && ! pid_is_reserved "$pid"; then
     if kill -0 "$pid" 2>/dev/null; then
       local cmd
       cmd=$(ps -p "$pid" -o args= || true)
@@ -70,7 +74,7 @@ echo "test-approval: plugin add $SKETCH_DIR"
 # Stop a previous approval-test instance on this pid file only.
 if [[ -f "$PID_FILE" ]]; then
   OLD=$(cat "$PID_FILE")
-  if [[ "$OLD" != "273942" ]] && kill -0 "$OLD" 2>/dev/null; then
+  if ! pid_is_reserved "$OLD" && kill -0 "$OLD" 2>/dev/null; then
     cmd=$(ps -p "$OLD" -o args= || true)
     if [[ "$cmd" == *"--port $PORT"* ]]; then
       echo "test-approval: replacing previous pid=$OLD"

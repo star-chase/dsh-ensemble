@@ -1,13 +1,13 @@
 {
   "started_at": "2026-11-15 14:05:31 Asia/Shanghai (UTC+8)",
   "base": "http://127.0.0.1:3087",
-  "dsh_home": "/workspace/dsh-sandbox/dsh-home-eval",
-  "work_root": "/workspace/dsh-eval/work",
+  "dsh_home": "<workdir>/dsh-sandbox/dsh-home-eval",
+  "work_root": "<workdir>/dsh-eval/work",
   "provider": "deepseek-official",
   "model": "deepseek-flash",
   "thinking": "disabled",
   "mode": "supervised-interactive",
-  "supervise_dir": "/workspace/dsh-plugin-sketch/eval/supervise/run",
+  "supervise_dir": "<workdir>/dsh-plugin-sketch/eval/supervise/run",
   "cost_cap_usd": 2.0,
   "tasks": [
     {
@@ -251,7 +251,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "cancelled, 6 python files remain",
-      "workdir": "/workspace/dsh-eval/work/mid-cancel",
+      "workdir": "<workdir>/dsh-eval/work/mid-cancel",
       "turns": 4
     },
     {
@@ -546,14 +546,14 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "summary names the old member's real changes ['shopkit/pricing.py'] and keeps/leaves revert to the user; new writer edited docs only",
-      "workdir": "/workspace/dsh-eval/work/mid-reassign",
+      "workdir": "<workdir>/dsh-eval/work/mid-reassign",
       "turns": 4
     }
   ],
   "approvals": [],
   "stopped": null,
   "caveats": [
-    "No Docker on this box; worker bash was confined to throwaway copies under /workspace/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.",
+    "No Docker on this box; worker bash was confined to throwaway copies under <workdir>/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.",
     "Cost uses official deepseek-flash peak list prices (not off-peak), so the cap is conservative.",
     "The harness no longer auto-answers clarifying questions or auto-fires scripted cancel/reassign. A live supervisor decides each pause.",
     "Confirming a high-risk operation (e.g. mid-cancel rewrite/delete) before dispatch is acceptable; the supervisor marks clarify_judgement.",

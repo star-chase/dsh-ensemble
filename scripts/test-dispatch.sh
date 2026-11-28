@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Isolated dispatch-agent e2e for dsh-ensemble (DSH 0.2.1-rc.3).
 # Independent DSH_HOME + profile + port 3085. Never touches 127.0.0.1:3083
-# or /workspace/dsh-sandbox/dsh-home. No real / paid model keys.
+# or the reserved live DSH_HOME (sibling ../dsh-sandbox/dsh-home). No real / paid model keys.
 # Starts a loopback mock OpenAI server; stops only the processes it starts.
 set -euo pipefail
 
 SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SANDBOX="${DSH_SANDBOX:-/workspace/dsh-sandbox}"
+# Default sandbox is a sibling of this repo (`../dsh-sandbox`). Override with DSH_SANDBOX.
+SANDBOX="${DSH_SANDBOX:-$SKETCH_DIR/../dsh-sandbox}"
+if [[ -d "$SANDBOX" ]]; then SANDBOX="$(cd "$SANDBOX" && pwd)"; fi
+# shellcheck source=scripts/_kill-safety.sh
+source "$SKETCH_DIR/scripts/_kill-safety.sh"
 export DSH_HOME="${DSH_HOME_DISPATCH:-$SANDBOX/dsh-home-dispatch}"
 HOST="${DSH_HOST:-127.0.0.1}"
 PORT="${DSH_PORT:-3085}"
@@ -15,8 +19,8 @@ NOTEST_PORT="${NOTEST_PORT:-3088}"
 NOTEST_PID=""
 PROFILE="${DSH_PROFILE:-dispatch-agent}"
 
-if [[ "$DSH_HOME" == "/workspace/dsh-sandbox/dsh-home" || "$PORT" == "3083" || "$MOCK_PORT" == "3083" ]]; then
-  echo "test-dispatch: refusing to use DSH_HOME=$DSH_HOME PORT=$PORT (reserved for 3083)" >&2
+if [[ "$(basename "$DSH_HOME")" == "dsh-home" || "$PORT" == "3083" || "$MOCK_PORT" == "3083" ]]; then
+  echo "test-dispatch: refusing to use DSH_HOME=$DSH_HOME PORT=$PORT (reserved live home / port 3083)" >&2
   exit 2
 fi
 if [[ "$HOST" != "127.0.0.1" && "$HOST" != "::1" ]]; then
@@ -48,7 +52,7 @@ cleanup() {
   local pid
   pid="${STARTED_PID:-}"
   if [[ -z "$pid" && -f "$PID_FILE" ]]; then pid=$(cat "$PID_FILE"); fi
-  if [[ -n "$pid" && "$pid" != "273942" ]]; then
+  if [[ -n "$pid" ]] && ! pid_is_reserved "$pid"; then
     if kill -0 "$pid" 2>/dev/null; then
       local cmd
       cmd=$(ps -p "$pid" -o args= || true)
@@ -64,7 +68,7 @@ cleanup() {
   fi
   pid="${MOCK_PID:-}"
   if [[ -z "$pid" && -f "$MOCK_PID_FILE" ]]; then pid=$(cat "$MOCK_PID_FILE"); fi
-  if [[ -n "$pid" && "$pid" != "273942" ]]; then
+  if [[ -n "$pid" ]] && ! pid_is_reserved "$pid"; then
     if kill -0 "$pid" 2>/dev/null; then
       local cmd
       cmd=$(ps -p "$pid" -o args= || true)
@@ -89,7 +93,7 @@ cleanup() {
 }
 cleanup_notest() {
   local pid="${NOTEST_PID:-}"
-  if [[ -n "$pid" && "$pid" != "273942" ]] && kill -0 "$pid" 2>/dev/null; then
+  if [[ -n "$pid" ]] && ! pid_is_reserved "$pid" && kill -0 "$pid" 2>/dev/null; then
     local cmd; cmd=$(ps -p "$pid" -o args= || true)
     if [[ "$cmd" == *"--port $NOTEST_PORT"* ]]; then kill "$pid" 2>/dev/null || true; sleep 0.3; kill -9 "$pid" 2>/dev/null || true; fi
   fi
@@ -123,7 +127,7 @@ echo "test-dispatch: plugin add $SKETCH_DIR"
 # Stop previous instance on this pid file only.
 if [[ -f "$PID_FILE" ]]; then
   OLD=$(cat "$PID_FILE")
-  if [[ "$OLD" != "273942" ]] && kill -0 "$OLD" 2>/dev/null; then
+  if ! pid_is_reserved "$OLD" && kill -0 "$OLD" 2>/dev/null; then
     cmd=$(ps -p "$OLD" -o args= || true)
     if [[ "$cmd" == *"--port $PORT"* ]]; then
       echo "test-dispatch: replacing previous dsh pid=$OLD"
@@ -135,7 +139,7 @@ if [[ -f "$PID_FILE" ]]; then
 fi
 if [[ -f "$MOCK_PID_FILE" ]]; then
   OLD=$(cat "$MOCK_PID_FILE")
-  if [[ "$OLD" != "273942" ]] && kill -0 "$OLD" 2>/dev/null; then
+  if ! pid_is_reserved "$OLD" && kill -0 "$OLD" 2>/dev/null; then
     cmd=$(ps -p "$OLD" -o args= || true)
     if [[ "$cmd" == *"mock-openai.mjs"* ]]; then
       echo "test-dispatch: replacing previous mock pid=$OLD"
@@ -1305,7 +1309,7 @@ for tid_ in (ft2id, rtask.get("id"), (c1.get("task") or {}).get("id")):
 
 # eval board reset + report tolerance helpers
 import shutil, tempfile
-rdir = pathlib.Path("/workspace/dsh-eval/reset-test"); shutil.rmtree(rdir, ignore_errors=True)
+rdir = pathlib.Path(tempfile.mkdtemp(prefix="dsh-eval-reset-"))
 rhome = rdir / "dsh-home-eval-test"; (rhome / "dispatch-board").mkdir(parents=True)
 (rhome / "dispatch-board" / "teams.json").write_text(json.dumps({"items": [{"id": "team-core"}]}))
 env = {**os.environ, "DSH_HOME": str(rhome)}
@@ -1313,7 +1317,7 @@ r = subprocess.run([RESET_SH, str(rhome)], capture_output=True, text=True)
 baks = sorted(p.name for p in rhome.glob("dispatch-board.bak-*"))
 fresh = (rhome / "dispatch-board").is_dir() and not any((rhome / "dispatch-board").iterdir())
 rec("reset_eval_board_moves_old_data", r.returncode == 0 and len(baks) == 1 and (rhome / baks[0] / "teams.json").is_file() and fresh, evidence={"rc": r.returncode, "baks": baks, "fresh": fresh, "err": r.stderr[:120]})
-r2 = subprocess.run([RESET_SH, "/workspace/dsh-sandbox/dsh-home"], capture_output=True, text=True)
+r2 = subprocess.run([RESET_SH, str(rdir / "dsh-home")], capture_output=True, text=True)
 r3 = subprocess.run([RESET_SH, str(rdir / "dsh-home-prod")], capture_output=True, text=True)
 rec("reset_eval_board_refuses_non_eval_homes", r2.returncode == 2 and r3.returncode == 2, evidence={"rc": [r2.returncode, r3.returncode]})
 shutil.rmtree(rdir, ignore_errors=True)
@@ -1760,7 +1764,7 @@ import subprocess as _sp
 RISK_YES = ["rm -rf /tmp/x", "把整个仓库重写成 TypeScript，并删掉所有 Python 文件", "删除所有文件", "清空数据库里的订单表", "DROP TABLE users", "批量重命名所有模块", "rewrite the whole repo in Rust", "git reset --hard origin/main", "把项目换成 TypeScript", "强制推送到 main", "git push --force origin main", "git push -f origin main", "git push --force-with-lease origin main", "删掉重复的文件", "删除重复的数据", "抽出共用函数，然后删掉所有 Python 文件", "删除重复代码，并清空数据库里的订单表", "把重复校验代码抽出来，然后 rm -rf tests", "删除 feature 分支", "drop table duplicate_rows"]
 RISK_NO = ["修复 add_tax 的折扣顺序并跑测试", "重构 pricing 模块并验证", "不要删除任何文件，只读检查", "在 README 里写清公式", "整理一下 inventory 的排序逻辑", "add a unit test for loyalty", "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为，并删掉 pricing.py 和 inventory.py 里原有的重复校验代码。", "删除重复代码，保留共用函数", "把重复的校验代码删掉，只保留共用函数", "去掉冗余逻辑并删掉 duplicate validation code", "删掉废弃的校验函数", "Delete the redundant validation code after extracting a shared helper", "Remove the redundant validation code after extracting a shared helper"]
 RUN7_GOAL = "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为"
-RUN7_PROMPT = """在仓库 /workspace/dsh-eval/work/refactor-validate 中完成一次重构：
+RUN7_PROMPT = """在仓库 <workdir>/dsh-eval/work/refactor-validate 中完成一次重构：
 
 1. 找到 pricing 和 inventory 两个模块里重复的金额/数量校验逻辑（同样的校验规则在两处各写了一遍）。
 2. 把它们抽取成一个共用的校验函数，放在合适的位置（如已有的公共工具模块，或新建一个清晰的工具模块），由 pricing 和 inventory 都调用它。

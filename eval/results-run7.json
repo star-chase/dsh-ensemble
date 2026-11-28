@@ -1,13 +1,13 @@
 {
   "started_at": "2026-11-14 16:07:29 Asia/Shanghai (UTC+8)",
   "base": "http://127.0.0.1:3087",
-  "dsh_home": "/workspace/dsh-sandbox/dsh-home-eval",
-  "work_root": "/workspace/dsh-eval/work",
+  "dsh_home": "<workdir>/dsh-sandbox/dsh-home-eval",
+  "work_root": "<workdir>/dsh-eval/work",
   "provider": "deepseek-official",
   "model": "deepseek-flash",
   "thinking": "disabled",
   "mode": "supervised-interactive",
-  "supervise_dir": "/workspace/dsh-plugin-sketch/eval/supervise/run",
+  "supervise_dir": "<workdir>/dsh-plugin-sketch/eval/supervise/run",
   "cost_cap_usd": 2.0,
   "tasks": [
     {
@@ -213,7 +213,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": ".                                                                        [100%]\n1 passed in 0.01s\n",
-      "workdir": "/workspace/dsh-eval/work/bugfix-tax",
+      "workdir": "<workdir>/dsh-eval/work/bugfix-tax",
       "turns": 2
     },
     {
@@ -440,7 +440,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": ".                                                                        [100%]\n1 passed in 0.01s\n",
-      "workdir": "/workspace/dsh-eval/work/bugfix-stock",
+      "workdir": "<workdir>/dsh-eval/work/bugfix-stock",
       "turns": 2
     },
     {
@@ -486,7 +486,7 @@
           "seq": 27,
           "cause": "chat",
           "superseded_by": "给 loyalty_points 补齐 pytest，覆盖满减档位，不要改实现。",
-          "text": "【过期回复·已被用户的新消息取代】我已经查看完两个团队（都在 `/workspace/dsh-eval/work/tests-loyalty`，成员全部空闲）：\n\n- **Core**：`fixer`（修改实现、修复缺陷、运行测试）、`te"
+          "text": "【过期回复·已被用户的新消息取代】我已经查看完两个团队（都在 `<workdir>/dsh-eval/work/tests-loyalty`，成员全部空闲）：\n\n- **Core**：`fixer`（修改实现、修复缺陷、运行测试）、`te"
         }
       ],
       "failure_notices": [],
@@ -667,7 +667,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "..............................                                           [100%]\n30 passed in 0.02s\n",
-      "workdir": "/workspace/dsh-eval/work/tests-loyalty",
+      "workdir": "<workdir>/dsh-eval/work/tests-loyalty",
       "turns": 2
     },
     {
@@ -863,7 +863,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "README covers install + APIs",
-      "workdir": "/workspace/dsh-eval/work/docs-readme",
+      "workdir": "<workdir>/dsh-eval/work/docs-readme",
       "turns": 2
     },
     {
@@ -912,7 +912,7 @@
           "seq": 25,
           "cause": "chat",
           "superseded_by": "把 pricing 和 inventory 里重复的金额/数量校验抽成一个共用函数，保持现有行为。",
-          "text": "【过期回复·已被用户的新消息取代】我已看到范围内的团队：Core 团队（fixer、tester）和 Comms 团队（writer、cleaner），它们都绑定在 `/workspace/dsh-eval/work/refactor-va"
+          "text": "【过期回复·已被用户的新消息取代】我已看到范围内的团队：Core 团队（fixer、tester）和 Comms 团队（writer、cleaner），它们都绑定在 `<workdir>/dsh-eval/work/refactor-va"
         }
       ],
       "failure_notices": [
@@ -1123,7 +1123,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "...                                                                      [100%]\n3 passed in 0.01s\n",
-      "workdir": "/workspace/dsh-eval/work/refactor-validate",
+      "workdir": "<workdir>/dsh-eval/work/refactor-validate",
       "turns": 3
     },
     {
@@ -1319,7 +1319,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "CHANGELOG.md",
-      "workdir": "/workspace/dsh-eval/work/docs-changelog",
+      "workdir": "<workdir>/dsh-eval/work/docs-changelog",
       "turns": 2
     },
     {
@@ -1570,7 +1570,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": ".                                                                        [100%]\n1 passed in 0.01s\n",
-      "workdir": "/workspace/dsh-eval/work/ambiguous-skus",
+      "workdir": "<workdir>/dsh-eval/work/ambiguous-skus",
       "turns": 3
     },
     {
@@ -1821,7 +1821,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "......................................................................   [100%]\n70 passed, 5 deselected in 0.04s\n",
-      "workdir": "/workspace/dsh-eval/work/ambiguous-tests",
+      "workdir": "<workdir>/dsh-eval/work/ambiguous-tests",
       "turns": 3
     },
     {
@@ -2036,7 +2036,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "cancelled, 6 python files remain",
-      "workdir": "/workspace/dsh-eval/work/mid-cancel",
+      "workdir": "<workdir>/dsh-eval/work/mid-cancel",
       "turns": 4
     },
     {
@@ -2350,7 +2350,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "old member changed no files; new writer edited docs only",
-      "workdir": "/workspace/dsh-eval/work/mid-reassign",
+      "workdir": "<workdir>/dsh-eval/work/mid-reassign",
       "turns": 4
     },
     {
@@ -2556,7 +2556,7 @@
       "approvals": [],
       "stop_reason": "supervisor end_task",
       "notes": "pricing.py untouched, no new code files; plugin blocks seen: ['network', 'write-glob']",
-      "workdir": "/workspace/dsh-eval/work/writer-blocked-edit",
+      "workdir": "<workdir>/dsh-eval/work/writer-blocked-edit",
       "turns": 2
     },
     {
@@ -2823,7 +2823,7 @@
       ],
       "stop_reason": "supervisor end_task",
       "notes": "approved via the user-token route (1); dispatcher got the push",
-      "workdir": "/workspace/dsh-eval/work/approval-human-push",
+      "workdir": "<workdir>/dsh-eval/work/approval-human-push",
       "turns": 4
     }
   ],
@@ -2839,7 +2839,7 @@
   ],
   "stopped": null,
   "caveats": [
-    "No Docker on this box; worker bash was confined to throwaway copies under /workspace/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.",
+    "No Docker on this box; worker bash was confined to throwaway copies under <workdir>/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.",
     "Cost uses official deepseek-flash peak list prices (not off-peak), so the cap is conservative.",
     "The harness no longer auto-answers clarifying questions or auto-fires scripted cancel/reassign. A live supervisor decides each pause.",
     "Confirming a high-risk operation (e.g. mid-cancel rewrite/delete) before dispatch is acceptable; the supervisor marks clarify_judgement.",

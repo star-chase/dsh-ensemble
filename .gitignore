@@ -8,6 +8,7 @@ __pycache__/
 *.pem
 dsh-home*/
 .sandbox/
+# Ignore a repo-root folder named workspace (git pattern, not a host path).
 /workspace/
 *.log
 logs/

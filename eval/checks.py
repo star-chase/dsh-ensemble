@@ -8,7 +8,10 @@ import re
 import subprocess
 from pathlib import Path
 
-PYTEST = Path("/workspace/dsh-eval/venv/bin/pytest")
+_REPO = Path(__file__).resolve().parent.parent
+_EVAL_ROOT = Path(os.environ.get("EVAL_ROOT", str(_REPO.parent / "dsh-eval")))
+_VENV = Path(os.environ.get("EVAL_VENV", str(_EVAL_ROOT / "venv")))
+PYTEST = Path(os.environ.get("EVAL_PYTEST", str(_VENV / "bin" / "pytest")))
 GOLD = Path(__file__).resolve().parent / "gold"
 FIXTURE = Path(__file__).resolve().parent / "bug-repo"
 

@@ -546,7 +546,7 @@ def run_swarm():
             page = ""
         rec("graph_ui_page_has_graph_view", all(x in page for x in ("#/graph", "viewGraph", "g-slider", "pointerdown", "EventSource", "dsh-graph-pos:", "data-verify", "m-verifier", "m-avatar", "f-vp", "/ui/avatars/")), evidence={"bytes": len(page)})
         from playwright.sync_api import sync_playwright
-        shots = _pl.Path("/workspace/swarm-work")
+        shots = _pl.Path(_o.environ.get("SWARM_WORK") or str(_pl.Path(__file__).resolve().parents[1] / ".sandbox" / "swarm-work"))
         shots.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])

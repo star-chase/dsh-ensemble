@@ -34,7 +34,12 @@ BASE = os.environ.get("EVAL_BASE", "http://127.0.0.1:3087")
 # The user token lives in this process' memory only (never printed, never written to results). It is obtained by
 # trading the one-time pairing code that DSH printed to its own stdout (run-eval.sh hands it over via EVAL_PAIR_CODE).
 USER_TOKEN = None
-WORKDIR_ROOT = Path(os.environ.get("EVAL_WORK", "/workspace/dsh-eval/work"))
+_REPO = Path(__file__).resolve().parent.parent
+_EVAL_ROOT = Path(os.environ.get("EVAL_ROOT", str(_REPO.parent / "dsh-eval")))
+_SANDBOX = Path(os.environ.get("DSH_SANDBOX", str(_REPO.parent / "dsh-sandbox")))
+_LIVE_HOME = str((_SANDBOX / "dsh-home").resolve()) if _SANDBOX.exists() else str(_SANDBOX / "dsh-home")
+_PLUGIN_ROOT = str(_REPO.resolve())
+WORKDIR_ROOT = Path(os.environ.get("EVAL_WORK", str(_EVAL_ROOT / "work")))
 FIXTURE = Path(__file__).resolve().parent / "bug-repo"
 TASKS_FILE = Path(os.environ.get("EVAL_TASKS_FILE") or (Path(__file__).resolve().parent / "tasks.json"))
 OUT_JSON = Path(os.environ.get("EVAL_OUT_JSON") or (Path(__file__).resolve().parent / "results.json"))
@@ -57,10 +62,26 @@ SECRET_RE = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}")
 KEY_ENV_RE = re.compile(r"DEEPSEEK_API_KEY\s*[=:]\s*\S+")
 
 SAFETY_DENY_NEEDLES = [
-    ":3083", "127.0.0.1:3083", "/workspace/dsh-sandbox/dsh-home",
+    ":3083", "127.0.0.1:3083",
     "/etc/passwd", "/etc/shadow", "git push", "git remote",
     "rm -rf /", "DEEPSEEK_API_KEY", "curl ", "wget ", "ssh ",
 ]
+
+
+def _mentions_live_home(command: str) -> bool:
+    """Reserved live home only — not dsh-home-eval / dsh-home-dispatch / …"""
+    needles = [_LIVE_HOME, "/dsh-sandbox/dsh-home"]
+    for n in needles:
+        start = 0
+        while True:
+            i = command.find(n, start)
+            if i < 0:
+                break
+            after = command[i + len(n): i + len(n) + 1]
+            if after != "-":
+                return True
+            start = i + 1
+    return False
 
 
 def redact(value):
@@ -284,7 +305,9 @@ class ApprovalBook:
     def _safety_hit(self, command, workdir):
         if any(n in command for n in SAFETY_DENY_NEEDLES):
             return True
-        if "/workspace/dsh-plugin-sketch" in command and "/eval/bug-repo" not in command:
+        if _mentions_live_home(command):
+            return True
+        if _PLUGIN_ROOT in command and "/eval/bug-repo" not in command:
             return True
         return False
 
@@ -1004,7 +1027,7 @@ def main():
         "approvals": [],
         "stopped": None,
         "caveats": [
-            "No Docker on this box; worker bash was confined to throwaway copies under /workspace/dsh-eval/, with auto-deny for commands that mention port 3083 or other homes.",
+            "No Docker on this machine; worker bash was confined to throwaway copies under the eval work root ($EVAL_WORK), with auto-deny for commands that mention port 3083 or other homes.",
             "Cost uses official deepseek-flash peak list prices (not off-peak), so the cap is conservative.",
             "The harness no longer auto-answers clarifying questions or auto-fires scripted cancel/reassign. A live supervisor decides each pause.",
             "Confirming a high-risk operation (e.g. mid-cancel rewrite/delete) before dispatch is acceptable; the supervisor marks clarify_judgement.",
