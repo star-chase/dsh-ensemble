@@ -419,11 +419,11 @@ Ideas borrowed from Antigravity `/swarm` (orchestrator + sub-agents + review + a
    - An `owns` overlap with another live task is a warning in the dispatch result, not a block.
 2. **Verifier member** (`kind: verifier`): always read-only. The store forces it, and a mode change to write is rejected with `verifier-readonly`.
    - **Creating one is tier 3.** The dispatcher can only draft one or send a `member_change` request, and the draft is clamped to read-only. The user confirms it.
-   - **The team verify policy** (`off | suggest | auto`, 1–3 rounds, optional pinned role) is set by the user through the team form or a confirm card. If the team has no policy, the default is `suggest` when a verifier member exists, else `off`.
+   - **The team verify policy** (`off | suggest | auto`, 1–3 rounds, optional pinned role) is set by the user through the team form or a confirm card. If the team has no policy, the default is `auto` when a verifier member exists, else `off`. **Decided 2026-11-28** (was `suggest`).
    - **Routing a change is tier 1** (`dispatch_verify_task`, or `verifyWith` at dispatch). The AI picks the member; the plugin only validates it: read-only, its cwd covers the writer's cwd, and it is not the writer itself. Using the same model as the writer only produces a warning.
    - **The dispatcher cannot override `auto`.** Its `verify:false` is ignored when the user chose `auto`.
    - **How a round runs:** each verification is its own `kind:'verify'` task. The verifier reads the changed files and runs the tests, then returns `member_report.verdict` plus `problems[]`. A failing verdict queues the problems back to the writer as a new segment of the same task, with its own snapshot, and the change is re-verified. This repeats up to N rounds.
-   - **The dispatcher is woken once**, on pass, on rounds exhausted, or on no verdict / error. In auto mode the writer's own completion wake is suppressed. If the verifier itself changed files, that is flagged.
+   - **The dispatcher is woken once**, on pass, on rounds exhausted, or on no verdict / error. In auto mode the writer's own completion wake is suppressed, and there is **no interim「已改完，正在验收」notice** to the dispatcher. **Decided 2026-11-28.** If the verifier itself changed files, that is flagged.
 3. **Stall monitor**: a plugin timer with no model calls and no tier, because it observes and reminds only. It detects three conditions:
    - `stuck`: no session events for `monitorStallMs`.
    - `idle-running`: the task still says running, but its member is idle or gone.
@@ -443,15 +443,15 @@ Ideas borrowed from Antigravity `/swarm` (orchestrator + sub-agents + review + a
 
 **Open questions for the user**
 
-- Should the default verify policy be `suggest` (the current choice, when a verifier member exists) or `auto`?
-- In auto mode, the writer's "done" wake is suppressed until the verdict is in. That is quieter, but the user hears nothing for the length of the loop.
+- ~~Should the default verify policy be `suggest` or `auto`?~~ **Decided 2026-11-28:** default is `auto` when a verifier member exists, else `off`.
+- ~~In auto mode, the writer's "done" wake is suppressed until the verdict is in. That is quieter, but the user hears nothing for the length of the loop.~~ **Decided 2026-11-28:** keep the suppression. The dispatcher is not sent an interim「已改完，正在验收」notice; it is woken once when verification concludes (pass / rounds exhausted / error).
 - Verifiers are read-only only. A "fix-it-yourself" verifier would need write mode, and with it a different tier story.
 - Snapshots are hash-only, so the verifier gets the list of changed files plus `git diff` (when the project is a git repo), not a plugin-made content diff. Storing pre-images would make diffs exact, at a disk cost.
 - An ephemeral writer gets a fresh session for each fix round (simpler). It loses its context; the prompt carries the problems, the original goal and the brief instead.
 - Monitor defaults are on, with 4 minutes for stuck, 2 minutes for quiet and a 2-minute cooldown. Are these right for real models, whose single calls can take more than a minute?
 - `all-quiet` re-nags about tasks still waiting for verification after each dispatcher turn, capped at 3 per task. One reminder may be enough.
-- Should the dispatcher be allowed to set `verify:false` against the `suggest` default? It currently can; it cannot against `auto`.
-- Cancel on an already-finished *writer* task still relabels it `cancelled`, which is the pre-existing behaviour. Only finished verify tasks are protected. Should every finished task keep its real outcome? That change would touch existing cancel flows.
+- Should the dispatcher be allowed to set `verify:false` against the *implicit* default `auto` (policy unset)? It currently can; it cannot against a user-set `auto`. Left as-is.
+- ~~Cancel on an already-finished *writer* task still relabels it `cancelled`. Only finished verify tasks are protected. Should every finished task keep its real outcome?~~ **Decided 2026-11-28:** `already-finished` + keep the real outcome applies only to finished *verify* tasks. Finished writer tasks still relabel as `cancelled`.
 
 **What a real-model run should validate**
 

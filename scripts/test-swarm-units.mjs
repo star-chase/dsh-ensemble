@@ -101,12 +101,12 @@ safe('verify_unit_effective_policy_precedence', () => {
     defaultWithVerifier: verify.effectivePolicy(withV).policy,
     defaultWithout: verify.effectivePolicy(noV).policy,
     taskVerifyWith: verify.effectivePolicy(noV, { role: 'r', teamId: 't' }),
-    taskSkipSuggest: verify.effectivePolicy(withV, { skip: true }).policy,
+    taskSkipDefaultAuto: verify.effectivePolicy(withV, { skip: true }).policy,
     userAutoBeatsSkip: verify.effectivePolicy(auto, { skip: true }).policy,
     userOff: verify.effectivePolicy(off).policy,
     userOffButTaskVerifyWith: verify.effectivePolicy(off, { role: 'v' }).policy,
   }
-  rec('verify_unit_effective_policy_precedence', got.defaultWithVerifier === 'suggest' && got.defaultWithout === 'off' && got.taskVerifyWith.policy === 'auto' && got.taskVerifyWith.role === 'r' && got.taskSkipSuggest === 'off' && got.userAutoBeatsSkip === 'auto' && got.userOff === 'off' && got.userOffButTaskVerifyWith === 'auto', got)
+  rec('verify_unit_effective_policy_precedence', got.defaultWithVerifier === 'auto' && got.defaultWithout === 'off' && got.taskVerifyWith.policy === 'auto' && got.taskVerifyWith.role === 'r' && got.taskSkipDefaultAuto === 'off' && got.userAutoBeatsSkip === 'auto' && got.userOff === 'off' && got.userOffButTaskVerifyWith === 'auto', got)
 })
 safe('verify_unit_can_verify_only_readonly', () => {
   const got = [verify.canVerify({ mode: 'readonly' }), verify.canVerify({ mode: 'readonly', kind: 'verifier' }), verify.canVerify({ mode: 'write', kind: 'verifier' }), verify.canVerify({ mode: 'auto' }), verify.canVerify(null)]
