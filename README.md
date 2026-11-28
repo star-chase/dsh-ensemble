@@ -56,9 +56,9 @@ Besides the tab, the plugin registers a page type in DSH's **right sidebar** (op
 
 ### Permission tiers, approvals and the high-risk gate
 
-- **Three tiers**, enforced by the plugin rather than by the dispatcher filling in `confirm`: tier 1 is free (dispatch, reassign, cancel); tier 2 is act-then-report with an audit trail (disable a team, add / remove members, a project-path overlap warning is recorded the same way); tier 3 is the user's decision only (create a team, raise privileges, change the verification policy, delete a team, high-risk tasks).
-- **Approvals**: commands where a member wants elevated rights enter an approval queue; the user can approve / reject them in the Ensemble tab, and the dispatcher may decide on the user's behalf. After a human decision the dispatcher is told "handled, do not ask again". A quiet preference can be remembered.
-- **High-risk gate** (`lib/risk.js`): dispatches that delete / wipe data, rewrite a whole repository, switch language or framework, or mass-rename are stopped and turned into a request card awaiting the user; they are sent with the original parameters only after confirmation. This is a keyword heuristic, not a security boundary.
+- **Three tiers**, enforced by the plugin rather than by the dispatcher filling in `confirm`: tier 1 is free (dispatch, reassign, cancel); tier 2 is act-then-report with an audit trail (disable a team, add / remove members, a project-path overlap warning is recorded the same way); tier 3 is the user's decision only (create a team, raise privileges, change the verification policy, delete a team, broad-scope tasks).
+- **Approvals** (the one place a delete is stopped): a task that deletes files or data is dispatched directly, with no confirmation card. When the member then runs a dangerous command (matched by `riskPatterns`, with `holdRiskTools` on) or asks for elevated rights, the command waits in the approval queue and the dispatcher immediately tells the user in the conversation which member wants to run what, with what effect, and asks for "approve" or "reject". The user can answer in the chat (the dispatcher then calls `dispatch_decide_approval`, and only after an explicit answer) or click the approval card in the Ensemble tab / sidebar; whichever comes first wins and the dispatcher is told "handled, do not ask again". A quiet preference can be remembered. Approvals exist only while `holdRiskTools` is on; the default is off.
+- **Broad-scope gate** (`lib/risk.js`): dispatches that rewrite a whole repository, switch language or framework, or mass-rename / mass-edit are stopped and turned into a request card awaiting the user; they are sent with the original parameters only after confirmation. Deleting files or data is deliberately not gated here (see Approvals). Deleting a whole team still needs the user's confirmation. This is a keyword heuristic, not a security boundary.
 
 ### Default verification (read-only)
 
@@ -136,7 +136,7 @@ flowchart LR
 | `lib/index.js` | Host: session events, SSE, loopback HTTP, approval holds, auth |
 | `lib/board.js` · `lib/store.js` | State and rules for tasks, teams, ownership, approvals, audit |
 | `lib/dispatcher-tools.js` · `lib/workers.js` | Dispatcher tools; member session creation, reuse, archiving |
-| `lib/modes.js` · `lib/risk.js` | Hard member-permission checks; high-risk gate |
+| `lib/modes.js` · `lib/risk.js` | Hard member-permission checks; broad-scope gate |
 | `lib/verify.js` · `lib/brief.js` · `lib/monitor.js` · `lib/graph.js` | Verification, briefs, stall monitor, interaction graph |
 | `lib/swarm-view.js` · `lib/client.js` | Data shaping and front end of the Ensemble tab (React, loaded via `dsh.client`; includes the zh / en dictionaries) |
 | `lib/avatars.js` · `avatars/` · `scripts/ingest-avatars.py` | Avatar registry, assignment and assets |
@@ -163,7 +163,7 @@ python3 eval/test_supervise_flow.py         # model-free self-check of the evalu
 ## Known limitations
 
 - `writeGlobs` and the bash write-path check are heuristic: one-line interpreter commands (`python -c`, `node -e`, ...) can bypass them. Members must declare out-of-scope changes in `member_report`; the plugin then checks them against a file snapshot and tells the user honestly. The real hard boundary is still DSH's native sandbox.
-- The high-risk gate is a keyword heuristic and can be dodged by rewording; it stops "the dispatcher sends a destructive task in one click out of convenience", not an adversarial dispatcher.
+- The broad-scope gate is a keyword heuristic and can be dodged by rewording; it stops "the dispatcher sends a sweeping task in one click out of convenience", not an adversarial dispatcher. Without `holdRiskTools` a delete task has no approval step at all; member modes (read-only / `writeGlobs`) still apply.
 - Tier 2 "act then report" depends on the dispatcher actually relaying the report to the user; the plugin guarantees an audit trail and includes it in the next push, and the board's audit list is the backstop.
 - The pairing code is printed to DSH's stdout: if that output ends up in a log members can read, a member could use it before you pair. A hostile process under the same OS user can also read the token. The token guards against "an agent in a session sending HTTP / reading files itself", not against arbitrary local malware of the same user. The token has no expiry and no revocation (restarting the plugin issues a new one).
 - Pairing has no TLS and relies on loopback; if you reverse-proxy DSH to a non-loopback address you need your own TLS and origin control.

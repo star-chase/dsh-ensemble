@@ -156,7 +156,11 @@ function taskIdFromMessages(messages) {
 
 function approvalIdFromMessages(messages) {
   const blob = messages.map((m) => textOf(m)).join('\n')
-  const m = blob.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  const U = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+  // prefer the id the board notice names as pending approval (a task id may appear earlier in the conversation)
+  const named = [...blob.matchAll(new RegExp(`待审批\\s+(${U})`, 'ig'))].pop()
+  if (named) return named[1]
+  const m = blob.match(new RegExp(U, 'i'))
   return m ? m[0] : null
 }
 
