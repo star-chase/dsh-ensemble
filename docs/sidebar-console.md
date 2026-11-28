@@ -28,3 +28,18 @@ owner 会话的写请求必须带同源 `Origin`。
 - `lib/client.js`：React 视图（总览 / 动态 / 成员 / 关系图）。
 - `lib/swarm-view.js`：把事件 + 交互日志整形成帖子流（纯函数，有单测）。
 - 头像：`/dispatch-board/ui/avatars/:id[.webp|.gif]`（neon 乐器头像，我们自己的素材）。
+
+## 侧边栏入口：rc.3 能做什么、不能做什么（t108u 调研）
+
+目标：在 DSH 左侧栏放一个紧凑的「合奏」入口，显示当前会话的成员状态（小头像 + 运行 / 等待 / 出错数）和待审批数，点击切到该会话的「合奏」页签。
+读了 rc.3 的契约（`dsh-client-ui-sidebar` / `dsh-client-ui-workspace` / `dsh-client-ui-conversation` 的 `.d.ts` 与 client bundle）：
+
+- 真实存在的 root 作用域槽：`sidebar.panellist`（面板图标）、`sidebar.panellist.actions`、`sidebar.footer.action`（owner 只带列宽状态）、
+  `sidebar.session.row.leading` / `sidebar.session.row.hover`（只带行的 Session 身份）、`sidebar.workspaces.session.menu.item` / `row.action`、`sidebar.right.pane.tab`、`rightbar.session`。
+  会话作用域的槽有 `conversation.session.header.actions` / `utilities` / `corner`（owner props 为空 `{}`）。
+- 缺的两样东西：1）root 槽拿不到「当前会话是谁」（`uiWorkspace` 的 selection store 是 private）；2）没有任何公开服务能从外部切换某个会话的视图 / 子页签
+  （`selectView` 只注入给会话头自己；`uiWorkspace` 只公开 `openSession(id)`，`uiConversation` 只有 views / events 注册表）。
+- 结论：用真实契约只能做出「状态展示」（例如按行 `sidebar.session.row.hover` 显示该行会话所属小队的状态），做不出「当前会话 + 点击切到合奏页签」。
+  为此去操作 DSH 的 DOM 或写它的私有存储属于绕过契约，没有做。需要 DSH 提供：公开的当前会话读取，以及 `openView(sessionId, viewId)` 一类接口。
+
+Sidebar entry (English summary): on rc.3 there are real sidebar slots, but none gives a registrant the current session id, and no public service can switch a session's view tab from outside the conversation header; only `uiWorkspace.openSession(id)` is public. A "current session + click to open the Ensemble tab" entry therefore cannot be built on the contract, and no DOM or private-storage workaround was added.

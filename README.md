@@ -1,180 +1,195 @@
 # dsh-ensemble
 
-[DeepSeek Harness（DSH）](https://www.npmjs.com/package/@deepseek-ai/dsh)的**合奏**插件：一个调度员 agent 负责一句话派活、关键节点汇报、插话 / 改派 / 取消和高风险审批；一支小队（写手、测试、文档、只读验收……）在同一张任务表上干活；DSH 会话里多出一个「合奏」页签，用看板、成员列表和一幅可回放的“乐团舞台”图把整个协作过程摊开给你看。
+**English** · [简体中文](README.zh-CN.md)
 
-![乐团舞台关系图](docs/stage.png)
+The **Ensemble** plugin for [DeepSeek Harness (DSH)](https://www.npmjs.com/package/@deepseek-ai/dsh). A dispatcher agent hands out work from a single sentence, reports at milestones, accepts interjections / reassignments / cancellations and gates high-risk approvals. A team (writers, testers, docs, read-only verifiers, ...) works from one shared task table. DSH sessions gain an "Ensemble" tab that lays the whole collaboration out as a board, a member list and a replayable "orchestra stage" graph.
 
-![18 种乐器头像](docs/avatars-neon-overview.png)
+![Orchestra stage (English UI)](docs/stage-before-after/after-en-2-mid-replay.png)
 
-> **状态：研究原型。** 针对 **`@deepseek-ai/dsh@0.2.1-rc.3`** 开发，并用 mock 模型做回归（`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`），不保证跟随后续 DSH 版本。
+![Board (English UI)](docs/screenshots/en-board.png)
+
+![18 instrument avatars](docs/avatars-neon-overview.png)
+
+> **Status: research prototype.** Built for **`@deepseek-ai/dsh@0.2.1-rc.3`** and regression-tested with a mock model (`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`); it does not promise to follow later DSH versions.
 >
-> 曾用名 `dsh-dispatch-board`，迁移说明见文末。
+> Formerly named `dsh-dispatch-board`; see the migration notes at the end.
 
-## 安全提示
+## Safety notice
 
-**DSH 没有安全边界**：调度员和成员都能执行命令、改文件。请**不要**在日常使用的机器上，或放有真实密钥、生产数据的环境里运行本插件。建议放进 Docker / 虚拟机，使用**独立的 `DSH_HOME`**，只绑定 `127.0.0.1`，不要把 DSH 端口暴露到公网。
+**DSH has no security boundary**: the dispatcher and the members can run commands and edit files. Do **not** run this plugin on a machine you use every day, or anywhere with real keys or production data. Put it in Docker / a VM, use a **separate `DSH_HOME`**, bind to `127.0.0.1` only, and never expose the DSH port to the internet.
 
-插件会把高风险操作挂起等你确认，并对成员权限做硬检查（只读 / 写范围 / 禁联网安装 / 禁出工作目录），但这些**不是沙箱**，防不住有意绕过。已知局限见「已知局限」一节。
+The plugin holds high-risk operations for your confirmation and hard-checks member permissions (read-only / write scope / no networked installs / no leaving the working directory), but these are **not a sandbox** and do not stop deliberate circumvention. See "Known limitations".
 
-## 功能
+## Features
 
-### 「合奏」会话页签
+### Interface language (English / Chinese)
 
-在 DSH 里打开调度员会话（或它名下任何成员会话），Chat / Trajectory 旁边有一个「合奏」页签，点开后整块主视图换成该调度员的小队看板。页签跟随 DSH 自己的登录（owner 会话），**不需要另外配对**。有四个子页签：
+The whole tab ships Chinese and English copy. The language is chosen in this order: **the manual switch at the top right of the tab** (Auto / 中文 / EN, remembered in the browser's localStorage under `dsh-ensemble:lang`) → DSH's own language setting → the browser language (`zh*` is Chinese, anything else English). The tab label reads "合奏" in Chinese and "合奏 Ensemble" in English and follows DSH's language setting. User data (members, tasks, goals) is shown as written; the fixed tags the plugin stores in Chinese (派单, 完成, ...) are displayed as Dispatch, Done, ... in the English UI.
 
-- **总览**：目标卡、「N / M 个任务完成」、线程列表（状态、k/n 进度、可跳到该成员会话；写手完成但未验收的任务有「交给验收」按钮）、团队（调度员 + 成员头像筛选）、待审批与待确认的小队草稿。线程较多时只显示前 3 个，可「展开全部」。
-- **动态**：搜索、按标签 / 发送者 / 接收者过滤、跟随、成员筛选；帖子流里是 `@发送者 → @接收者`、标签（派单、完成、交验收、通过、未通过、新成员……）和 Markdown 内容，点头像跳到该成员的会话。
-- **成员**：调度员在最上，然后是各成员（角色、模型、最新动态）。
-- **关系图**：默认是**乐团舞台**，也可以切到**提及图**。
-  - 调度员站在中央指挥台（显示「x / y 完成」）；成员沿半圆就座，按**声部**分组（每个任务 / 线程一个声部，标 k/n；验收人在「验收组」，空闲成员在「待命」）。
-  - 消息是沿弯曲五线谱飞行的发光音符；状态用光环表示：进行中（蓝、脉动）、等待（琥珀虚线）、完成（绿）、出错（红）。
-  - 舞台下方是一条五线谱时间轴：每条动态一个音符刻度，播放头随回放移动，点击或拖动即可跳转。回放条有 ⏮ ◀ ▶ ▶| 、拖动条、「● 实时」、节奏（匀速 / 按真实间隔）与速度（0.5×–8×）。
-  - 人物可以拖动（位置记在浏览器 localStorage）；系统开启「减少动态效果」时音符和光环不再动画；2～12 名成员都保持可读。
-  - 提及图是成员之间的交互图，同样可拖动。
+### The "Ensemble" session tab
 
-### 调度员与小队
+Open the dispatcher session (or any member session of it) in DSH and there is an "Ensemble" tab next to Chat / Trajectory; it replaces the main view with that dispatcher's team board. The tab follows DSH's own sign-in (owner session), so **no separate pairing** is needed. Four sub-tabs:
 
-- **调度员**（`dispatch-front` preset）只派活、不写代码；工具集是 `dispatch_*`：派单 / 改派 / 取消 / 插话 / 查状态、小队与范围查询、审批、记住偏好与项目约定、起草小队、接管、交给验收等。成员（`dispatch-worker` preset）用 `member_report` 汇报。
-- **成员**有固定的权限模式，创建会话时映射到 DSH 原生权限预设，运行中不可改：`readonly`、`write`（默认）、`auto`，可附 `writeGlobs`（只允许写匹配的文件）。生命周期可选短工（每个任务新建会话、结束归档）或常驻。
-- **调度员自己增删成员**：`dispatch_member_add` / `dispatch_member_remove`，不用问用户，但先做后汇报（写审计、写进动态流）。新成员默认只读；要写必须带 `writeGlobs`；`auto` 会被收紧；删除成员会先取消它在跑的任务；一个小队最多 12 个成员。
-- **起草小队**：`dispatch_draft_team` 只生成草稿，在总览顶部出现确认卡，**由用户确认才创建**。
-- **范围**：调度员默认什么都不管，只有加入范围的团队 / 项目 / 会话才会被工具、面板、SSE 和审批接手；同一资源同一时间只归一个调度员。
+- **Overview**: goal card, "N / M tasks done", thread list (status, k/n progress, jump to the member's session; a finished but unverified task has a "hand to verifier" button), the team (dispatcher + member avatar filter), pending approvals and pending team drafts. Only the first 3 threads show by default; "show all" expands.
+- **Board**: search, filter by tag / sender / recipient, follow, member filter. The feed shows `@sender → @recipient`, a tag (Dispatch, Done, Verify, Passed, Not passed, New member, ...) and Markdown content; clicking an avatar jumps to that member's session.
+- **Members**: the dispatcher on top, then each member (role, model, latest post).
+- **Graph**: the **orchestra stage** by default, or the **mentions** graph.
+  - The dispatcher stands at a central podium (showing "x / y done") under a warm key light. Members are seated on a half circle, grouped by **section** (one per task / thread, labelled k/n, one accent colour per section; verifiers sit in the "Verification" group, idle members on the "Bench"). Rear seats are smaller and dimmer.
+  - Messages are notes flying along curved staves, with a comet trail, a small burst on arrival and staggered departures for several recipients. Whoever is playing gets a beam of light with dust drifting in it, and a highlight occasionally sweeps over each music stand.
+  - Status is shown by the **shape and motion** of the ring, not by colour alone: running = open ring, breathing; waiting = dashed, slow pulse; error = red, a gentle shake; done = the ring closes with a sparkle.
+  - Hover (or keyboard-focus) a seat: a card shows status, k/n, model and the latest post; that seat's staves stay lit and the rest dim. Clicking still opens the member's session.
+  - Under the stage is a score-style timeline: one note tick per post, a bar line every 5 posts with the measure number, and the playhead as a soft column of light; click or drag to seek. The play bar has ⏮ ◀ ▶ ▶|, a scrubber, "● Live", pacing (even / real intervals) and speed (0.5x-8x).
+  - People can be dragged (positions are kept in the browser's localStorage). With "reduce motion" on, all animation (rings, dust, trails, parallax) is off and notes are still. 2 to 16 members stay readable.
+  - The mentions graph shows who talks to whom and is draggable too.
 
-### 权限分级、审批与高风险闸门
+The design record for the stage (teardown, palette, light, motion, performance and fallbacks) is in [`docs/stage-design.md`](docs/stage-design.md); before/after screenshots and a 14-second recording are in [`docs/stage-before-after/`](docs/stage-before-after/).
 
-- **三档权限**由插件强制，而不是靠调度员自己填 `confirm`：第一档自由（派单、改派、取消）；第二档先做后汇报并留痕（停用小队、增删成员、把无主资源加入范围）；第三档只有用户能决定（创建小队、提权、改验收策略、删除小队、接管他人资源、高风险任务）。
-- **审批**：成员要升权的命令进入审批队列，用户可在「合奏」页签里批准 / 拒绝，调度员也可按用户意见代为决定；人工决定后会通知调度员「该项已处理，别再问」。可记住「批完不用逐条汇报」的静默偏好。
-- **高风险任务闸门**（`lib/risk.js`）：删除 / 清空数据、重写整个仓库、换语言或框架、批量改名等派单，会被拦下并生成一张待用户确认的请求卡，确认后才按原参数派出。这是关键字启发式的闸门，不是安全边界。
+### Dispatcher and team
 
-### 默认校验（只读验收）
+- The **dispatcher** (`dispatch-front` preset) only hands out work and writes no code. Its tools are `dispatch_*`: dispatch / reassign / cancel / interject / status, team and scope queries, approvals, remembering preferences and project conventions, drafting a team, takeover, handing work to verification. Members (`dispatch-worker` preset) report with `member_report`.
+- **Members** have a fixed permission mode that maps to a DSH-native permission preset when the session is created and cannot change while running: `readonly`, `write` (default), `auto`, optionally with `writeGlobs` (only matching files may be written). Lifecycle is either short-lived (a new session per task, archived afterwards) or resident.
+- **The dispatcher adds and removes members itself**: `dispatch_member_add` / `dispatch_member_remove`, without asking the user but reporting after the fact (audited, and shown in the board feed). New members are read-only by default; writing requires `writeGlobs`; `auto` is tightened; removing a member first cancels its running tasks; a team has at most 12 members.
+- **Drafting a team**: `dispatch_draft_team` only produces a draft; a confirmation card appears at the top of the overview and **the team is created only when the user confirms**.
+- **Scope**: the dispatcher manages nothing by default; only teams / projects / sessions added to its scope are picked up by tools, panels, SSE and approvals, and a resource belongs to one dispatcher at a time.
 
-小队里有 `kind: verifier` 的成员（固定只读）时，写手完成任务后**默认自动开验收**（策略 `auto`；无验收成员为 `off`；也可设 `suggest` 由调度员决定）。验收是单独的任务：读写手改动的文件、跑测试，用 `member_report` 的 `verdict: pass|fail` 给结论；不通过则把问题退回写手修复，复验，**默认最多 2 轮（上限 3 轮）**。验收结束前不会打扰调度员，只在通过 / 用尽轮数 / 出错时叫醒一次。
+### Permission tiers, approvals and the high-risk gate
 
-### 其他
+- **Three tiers**, enforced by the plugin rather than by the dispatcher filling in `confirm`: tier 1 is free (dispatch, reassign, cancel); tier 2 is act-then-report with an audit trail (disable a team, add / remove members, add an unowned resource to scope); tier 3 is the user's decision only (create a team, raise privileges, change the verification policy, delete a team, take over someone else's resource, high-risk tasks).
+- **Approvals**: commands where a member wants elevated rights enter an approval queue; the user can approve / reject them in the Ensemble tab, and the dispatcher may decide on the user's behalf. After a human decision the dispatcher is told "handled, do not ask again". A quiet preference can be remembered.
+- **High-risk gate** (`lib/risk.js`): dispatches that delete / wipe data, rewrite a whole repository, switch language or framework, or mass-rename are stopped and turned into a request card awaiting the user; they are sent with the original parameters only after confirmation. This is a keyword heuristic, not a security boundary.
 
-- **公开任务简报**：派单可带 `brief: {owns, mustNotTouch, done}`，显示在看板上并拼进成员的首条提示；收工时用文件快照核对越界并在汇报里提示，**从不拦写入**。
-- **停滞监控**：插件内的定时器（不调用模型）发现成员久无事件、任务显示运行但成员已空闲等情况，给调度员发一条简短提醒；从不自己取消或重派。
-- **霓虹头像**：18 种乐器（指挥棒、节拍器 + 16 种成员乐器），透明底 PNG / 动态 WebP / 深色底 GIF。成员按角色名映射、再按成员 id 的稳定哈希在未用乐器中分配，一个小队最多 16 人不重复；缺文件时回退到最初的 8 张。见「头像」。
-- **脚本接口**：`/dispatch-board/api/*` 与 SSE `/dispatch-board/events`；脚本用一次性配对码换来的令牌（`X-Board-User-Token`）。
+### Default verification (read-only)
 
-## 安装与使用
+When a team has a `kind: verifier` member (always read-only), a writer's finished task **automatically opens a verification by default** (policy `auto`; `off` without a verifier; `suggest` leaves it to the dispatcher). Verification is its own task: it reads the files the writer changed, runs tests and gives a `verdict: pass|fail` through `member_report`; a failure sends the problems back to the writer to fix and re-verify, **at most 2 rounds by default (hard limit 3)**. The dispatcher is not disturbed until verification ends, and is woken once when it passes, runs out of rounds, or errors.
 
-需要 Node 22.19+ 或 24，以及 `@deepseek-ai/dsh@0.2.1-rc.3`。
+### Other
+
+- **Public task brief**: a dispatch may carry `brief: {owns, mustNotTouch, done}`, shown on the board and prepended to the member's first prompt; on completion a file snapshot is compared to flag out-of-scope changes in the report, **never blocking writes**.
+- **Stall monitor**: an in-plugin timer (no model calls) notices members silent for too long, tasks shown as running whose member is idle, and so on, and sends the dispatcher a short reminder; it never cancels or reassigns by itself.
+- **Neon avatars**: 18 instruments (baton, metronome + 16 member instruments), transparent PNG / animated WebP / dark-background GIF. Members are mapped by role name, then by a stable hash of the member id among unused instruments, so a team of up to 16 never repeats; if a file is missing it falls back to the original 8. See "Avatars".
+- **Scripting interface**: `/dispatch-board/api/*` and SSE `/dispatch-board/events`; scripts use a token (`X-Board-User-Token`) obtained with a one-time pairing code.
+
+## Install and use
+
+Requires Node 22.19+ or 24, and `@deepseek-ai/dsh@0.2.1-rc.3`.
 
 ```sh
-# 在隔离目录里准备 DSH（不要复用日常的 DSH_HOME）
+# prepare DSH in an isolated directory (do not reuse your everyday DSH_HOME)
 export DSH_HOME="$PWD/dsh-home"
-# 用官方 web 模板初始化 profile（直接 plugin add 一个新名字只会装 dsh-base，没有 Web UI），
-# 然后把本插件加进去：
+# initialise the profile from the official web template (adding a new name with plugin add
+# only installs dsh-base, which has no Web UI), then add this plugin:
 dsh plugin --profile dispatch add "$PWD"
 
-# 只绑定回环地址启动
+# start bound to loopback only
 dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
 ```
 
-更省事的隔离脚本是 `./scripts/dev-up.sh`：安装锁定版本的 dsh、用 web 模板建 profile、把本目录加进插件、在 `127.0.0.1:3085` 启动。用环境变量覆盖目录：
+The easier isolated route is `./scripts/dev-up.sh`: it installs the pinned dsh, creates a profile from the web template, adds this directory as a plugin and starts on `127.0.0.1:3085`. Override locations with environment variables:
 
-- `DSH_SANDBOX`：安装与数据的根目录（默认仓库下的 `.sandbox/`，已 gitignore）
-- `DSH_HOME`：DSH 数据目录（必须与日常实例分开）
-- `DSH_PORT`：端口（默认 3085）
+- `DSH_SANDBOX`: root for installs and data (default `.sandbox/` in the repo, git-ignored)
+- `DSH_HOME`: DSH data directory (must differ from your everyday instance)
+- `DSH_PORT`: port (default 3085)
 
-启动后在 DSH 里打开调度员会话，点「合奏」页签即可。终端会打印一次性配对码，只给脚本 / 测试用（`POST /dispatch-board/api/pair`）。
+After startup open a dispatcher session in DSH and click the "Ensemble" tab. The terminal prints a one-time pairing code, for scripts / tests only (`POST /dispatch-board/api/pair`).
 
-### 配置
+### Configuration
 
-配置写在 `cordis.patch.yml` 的 `dsh-ensemble` 插件项里（带注释），常用的有：
+Configuration lives in the `dsh-ensemble` entry of `cordis.patch.yml` (commented). The common keys:
 
-| 键 | 默认 | 说明 |
+| Key | Default | Meaning |
 |---|---|---|
-| `holdRiskTools` / `riskTools` / `riskPatterns` / `holdMode` / `holdTimeoutMs` | 关 | 把命中的工具调用挂起等审批 |
-| `workspaces` | `[]` | 额外允许的工作区根目录（小队草稿、成员 cwd 校验） |
-| `testRoutes` | `false` | `/api/test/*`，只给回归脚本用，其余场合保持关闭 |
-| `monitor` 及 `monitor*Ms` | 开 | 停滞监控的开关与阈值 |
-| `graphMaxRows` | `5000` | 协作图交互日志的环形容量 |
-| `pairTtlMs` | 15 分钟 | 配对码有效期 |
-| `avatarSet` | `neon` | `neon` / `builtin` / 自定义目录 |
+| `holdRiskTools` / `riskTools` / `riskPatterns` / `holdMode` / `holdTimeoutMs` | off | hold matching tool calls for approval |
+| `workspaces` | `[]` | extra allowed workspace roots (team drafts, member cwd checks) |
+| `testRoutes` | `false` | `/api/test/*`, for the regression scripts only; keep it off otherwise |
+| `monitor` and `monitor*Ms` | on | switch and thresholds of the stall monitor |
+| `graphMaxRows` | `5000` | ring capacity of the interaction log behind the graph |
+| `pairTtlMs` | 15 minutes | lifetime of a pairing code |
+| `avatarSet` | `neon` | `neon` / `builtin` / a custom directory |
 
-### 头像
+### Avatars
 
-`avatarSet`（默认 `neon`）选择头像套件：`neon` 是仓库内 `avatars/neon/` 的 18 种霓虹乐器（每种三个文件：256px 透明 PNG、512px 透明动态 WebP、256px 的深色底 GIF）；`builtin` 是 8 张手绘线稿 SVG；也可以填一个目录路径，放同名的 `.svg` / `.png`（可选 `.webp` / `.gif`）。
+`avatarSet` (default `neon`) selects the avatar set: `neon` is the 18 neon instruments in `avatars/neon/` (three files each: a 256 px transparent PNG, a 512 px transparent animated WebP, a 256 px GIF on the board's dark colour); `builtin` is 8 hand-drawn line SVGs; or give a directory with same-named `.svg` / `.png` (optionally `.webp` / `.gif`).
 
-- 静态与「减少动态效果」用 PNG；成员忙碌或悬停时播放 WebP；WebP 失败才退到 GIF（GIF 垫了看板底色，只适合深色界面）。
-- 分配：已存头像的成员保持不变；其余先按角色名映射（fixer→小提琴、tester/qa→木琴、docs→长笛、验收人→音叉……），该乐器已被用则对成员 id 做稳定哈希（FNV-1a），在未使用的乐器里挑。
-- 新增或替换头像：把 `<id>.png/.webp/.gif` 放进一个目录（规格见 [`docs/avatars-spec.md`](docs/avatars-spec.md)），然后运行 `python3 scripts/ingest-avatars.py --src <目录>`（先加 `--check --strict` 只校验）；脚本校验尺寸、透明度、帧数、循环、体积后复制进 `avatars/neon/`。
+- Static views and "reduce motion" use the PNG; busy or hovered members play the WebP; only if that fails does it fall back to the GIF (the GIF is matted on the board colour, so it suits dark UIs only).
+- Assignment: members that already have an avatar keep it; the rest are mapped by role name first (fixer -> violin, tester/qa -> xylophone, docs -> flute, verifier -> tuning fork, ...), and if that instrument is taken, a stable hash (FNV-1a) of the member id picks among the unused ones.
+- To add or replace avatars: put `<id>.png/.webp/.gif` in a directory (spec in [`docs/avatars-spec.md`](docs/avatars-spec.md)) and run `python3 scripts/ingest-avatars.py --src <dir>` (add `--check --strict` to validate only); it checks size, transparency, frame count, loop and weight, then copies into `avatars/neon/`.
 
-## 架构
+## Architecture
 
 ```mermaid
 flowchart LR
-  user[用户] --> front[调度员会话<br/>preset: dispatch-front]
-  front -->|dispatch_* 工具| board[dispatchBoard 服务]
-  board --> scope{范围检查}
-  scope -->|范围内| store[(任务 / 小队 / 范围 / 记忆<br/>$DSH_HOME/dispatch-board)]
-  scope -->|范围外| deny[not-in-scope]
-  store --> workers[成员会话<br/>短工：每任务新建，结束归档<br/>常驻：复用 sessionId]
-  workers -->|member_report / 审批 / 事件| board
+  user[User] --> front[Dispatcher session<br/>preset: dispatch-front]
+  front -->|dispatch_* tools| board[dispatchBoard service]
+  board --> scope{Scope check}
+  scope -->|in scope| store[(Tasks / teams / scope / memory<br/>$DSH_HOME/dispatch-board)]
+  scope -->|out of scope| deny[not-in-scope]
+  store --> workers[Member sessions<br/>short-lived: new per task, archived after<br/>resident: reuse sessionId]
+  workers -->|member_report / approvals / events| board
   board -->|inject + SSE| front
-  board --> tab[「合奏」页签<br/>总览 / 动态 / 成员 / 关系图]
+  board --> tab[Ensemble tab<br/>Overview / Board / Members / Graph]
 ```
 
-| 路径 | 角色 |
+| Path | Role |
 |---|---|
-| `lib/index.js` | Host：会话事件、SSE、回环 HTTP、审批挂起、认证 |
-| `lib/board.js` · `lib/store.js` | 任务、小队、范围、审批、审计的状态与规则 |
-| `lib/dispatcher-tools.js` · `lib/workers.js` | 调度员工具；成员会话的创建、复用、归档 |
-| `lib/modes.js` · `lib/risk.js` | 成员权限硬检查；高风险任务闸门 |
-| `lib/verify.js` · `lib/brief.js` · `lib/monitor.js` · `lib/graph.js` | 验收、简报、停滞监控、协作图 |
-| `lib/swarm-view.js` · `lib/client.js` | 「合奏」页签的数据整形与前端（React，随 `dsh.client` 加载） |
-| `lib/avatars.js` · `avatars/` · `scripts/ingest-avatars.py` | 头像注册表、分配与素材 |
-| `cordis.patch.yml` | 插件配置与调度员 persona |
+| `lib/index.js` | Host: session events, SSE, loopback HTTP, approval holds, auth |
+| `lib/board.js` · `lib/store.js` | State and rules for tasks, teams, scope, approvals, audit |
+| `lib/dispatcher-tools.js` · `lib/workers.js` | Dispatcher tools; member session creation, reuse, archiving |
+| `lib/modes.js` · `lib/risk.js` | Hard member-permission checks; high-risk gate |
+| `lib/verify.js` · `lib/brief.js` · `lib/monitor.js` · `lib/graph.js` | Verification, briefs, stall monitor, interaction graph |
+| `lib/swarm-view.js` · `lib/client.js` | Data shaping and front end of the Ensemble tab (React, loaded via `dsh.client`; includes the zh / en dictionaries) |
+| `lib/avatars.js` · `avatars/` · `scripts/ingest-avatars.py` | Avatar registry, assignment and assets |
+| `cordis.patch.yml` | Plugin configuration and the dispatcher persona |
 
-数据保存在 `$DSH_HOME/dispatch-board/`；小队也可以用 `declared/teams/*.{json,yml,yaml}` 声明（API 的修改只写入 overlay，不回写声明文件）。
+Data is stored in `$DSH_HOME/dispatch-board/`; teams can also be declared in `declared/teams/*.{json,yml,yaml}` (API changes only write an overlay, never back into the declaration files).
 
-接口概览（都需要令牌或 DSH owner 会话，仅 `GET /api/health` 与头像资源公开）：`GET /api/session-context`、`/api/session-board`、`/api/teams`、`/api/tasks`、`/api/approvals`、`/api/requests`、`/api/graph`、`/api/monitor`；`POST /api/tasks/:id/verify`、`/api/approvals/:id/approve|reject`、`/api/requests/:id/confirm|reject`、`/api/teams`（创建 / 修改小队只能由用户做）。
+API overview (all need a token or a DSH owner session; only `GET /api/health` and the avatar assets are public): `GET /api/session-context`, `/api/session-board`, `/api/teams`, `/api/tasks`, `/api/approvals`, `/api/requests`, `/api/graph`, `/api/monitor`; `POST /api/tasks/:id/verify`, `/api/approvals/:id/approve|reject`, `/api/requests/:id/confirm|reject`, `/api/teams` (creating / changing a team is for the user only).
 
-## 测试
+## Tests
 
-所有测试都使用 mock 模型、独立的 `DSH_HOME` 和回环端口，不调用真实或付费模型。
+All tests use a mock model, a separate `DSH_HOME` and loopback ports; none calls a real or paid model.
 
 ```sh
-node scripts/test-swarm-units.mjs          # 纯模块单测（头像分配、简报、验收、协作图、认证来源等）
-./scripts/test-dispatch.sh                  # 端到端回归（约 10 分钟；含权限分级、成员模式、审批、验收、监控）
-python3 scripts/test-sidebar.py out         # 「合奏」页签的浏览器测试（Playwright + Chrome，需要先用 scripts/sidebar-up.sh 起隔离实例）
-python3 eval/test_supervise_flow.py         # 评测监督端的无模型自检
+node scripts/test-swarm-units.mjs          # pure-module unit tests (avatar assignment, briefs, verification, graph, auth origin, i18n dictionaries)
+./scripts/test-dispatch.sh                  # end-to-end regression (about 10 minutes; permission tiers, member modes, approvals, verification, monitor)
+python3 scripts/test-sidebar.py out         # browser tests of the Ensemble tab in both languages (Playwright + Chrome; start an isolated instance with scripts/sidebar-up.sh first)
+python3 scripts/shoot-stage.py out          # stage screenshots / short recording / frame-rate probe (same isolated instance)
+python3 eval/test_supervise_flow.py         # model-free self-check of the evaluation supervisor
 ```
 
-`SWARM_ONLY=1 ./scripts/test-dispatch.sh` 只跑简报 / 验收 / 监控 / 协作图四项。`eval/` 里还有一套真实模型评测框架（需要自备 `DEEPSEEK_API_KEY`，在隔离环境中运行，硬性预算上限 $2），结果与说明见 `eval/README.md`、`eval/REPORT.md`；那些结果只代表当时的模型与提示，不是本仓库回归的一部分。
+`SWARM_ONLY=1 ./scripts/test-dispatch.sh` runs only the brief / verification / monitor / graph groups. `eval/` also holds a real-model evaluation harness (bring your own `DEEPSEEK_API_KEY`, run it in an isolated environment, hard budget cap $2); see `eval/README.md` and `eval/REPORT.md`. Those results only describe the model and prompts of the day and are not part of this repository's regression.
 
-## 已知局限
+## Known limitations
 
-- `writeGlobs` 与 bash 写路径检查是启发式的：解释器单行命令（`python -c`、`node -e` 等）可以绕过。成员须在 `member_report` 里申报越界改动，插件再用文件快照核对并如实告诉用户；真正的硬边界仍是 DSH 原生沙箱。
-- 高风险闸门是关键字启发式，可被换说法绕开；它挡的是“调度员图省事一键派出破坏性任务”，不是对抗性的调度员。
-- 第二档“先做后汇报”依赖调度员真的把汇报转述给用户；插件保证留痕并在下次推送里带上，看板的审计列表是兜底。
-- 配对码打印在 DSH 的标准输出里：若该输出落成了成员能读的日志，成员可能在你配对前抢先使用。同一系统用户下的恶意进程也能读到令牌。令牌防的是“会话里的 agent 自己发 HTTP / 读文件”，不是同用户的任意本机恶意代码。令牌无过期、无吊销（重启插件即换新令牌）。
-- 配对没有 TLS，只靠回环；若把 DSH 反代到非回环地址，需要另做 TLS 与来源控制。
-- 「合奏」页签对每个会话都会出现（插件无法按会话隐藏），不属于任何小队的会话里只显示一段说明。
-- 单个小队经调度员添加最多 12 个成员；头像池只有 16 种成员乐器，更大的小队里头像会重复。
-- 只在 `@deepseek-ai/dsh@0.2.1-rc.3` 上验证过。
+- `writeGlobs` and the bash write-path check are heuristic: one-line interpreter commands (`python -c`, `node -e`, ...) can bypass them. Members must declare out-of-scope changes in `member_report`; the plugin then checks them against a file snapshot and tells the user honestly. The real hard boundary is still DSH's native sandbox.
+- The high-risk gate is a keyword heuristic and can be dodged by rewording; it stops "the dispatcher sends a destructive task in one click out of convenience", not an adversarial dispatcher.
+- Tier 2 "act then report" depends on the dispatcher actually relaying the report to the user; the plugin guarantees an audit trail and includes it in the next push, and the board's audit list is the backstop.
+- The pairing code is printed to DSH's stdout: if that output ends up in a log members can read, a member could use it before you pair. A hostile process under the same OS user can also read the token. The token guards against "an agent in a session sending HTTP / reading files itself", not against arbitrary local malware of the same user. The token has no expiry and no revocation (restarting the plugin issues a new one).
+- Pairing has no TLS and relies on loopback; if you reverse-proxy DSH to a non-loopback address you need your own TLS and origin control.
+- The Ensemble tab appears for every session (the plugin cannot hide it per session); sessions that belong to no team only show an explanation.
+- In the English UI the system tags and the fixed sub-headings the plugin wrote into the data are translated, but text written by the dispatcher / members, task titles and goals keep their original language; already stored system notices (such as monitor reminders) stay Chinese.
+- A single team can hold at most 12 members via the dispatcher; the avatar pool has only 16 member instruments, so larger teams repeat avatars.
+- Verified only on `@deepseek-ai/dsh@0.2.1-rc.3`.
 
 ## Roadmap
 
-以下是计划，**尚未实现**：
+These are plans and are **not implemented**:
 
-- 跟进后续 DSH 版本（目前锁定 rc.3），并在稳定版发布后放宽 `engines.dsh`。
-- 成本计价与预算看板（目前只有评测框架里的硬性预算上限）。
-- 渠道集成（飞书 / GitHub 等）。
-- 对简报 / 验收 / 监控 / 协作图做真实模型评测（目前只有 mock 回归）。
-- 更强的成员隔离：目前依赖 DSH 原生沙箱 + 启发式硬检查，没有容器级隔离。
-- 页签按会话显示 / 隐藏、更大小队的头像池和舞台布局。
+- Follow later DSH versions (currently pinned to rc.3) and relax `engines.dsh` once a stable release exists.
+- Cost accounting and a budget board (today only the hard budget cap inside the evaluation harness).
+- Channel integrations (Feishu / GitHub, ...).
+- Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
+- Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
+- Show / hide the tab per session, bigger avatar pools and stage layouts for larger teams.
+- A compact "Ensemble" entry in DSH's sidebar showing the current session's member status and pending approvals. On rc.3 the sidebar slots (`sidebar.footer.action`, `sidebar.panellist`, `sidebar.session.row.*`) receive no current-session identity and there is no public way to switch a session's view tab from outside it, so this waits for DSH to offer such an interface; see [`docs/sidebar-console.md`](docs/sidebar-console.md).
 
-## 致谢
+## Acknowledgements
 
-协作图与验收等想法受 Google Antigravity 的 `/swarm`（编排者 + 子 agent + 复查 + 协作可视化）启发；只借鉴想法，没有复制任何代码或素材。
+The ideas of the interaction graph and verification were inspired by Google Antigravity's `/swarm` (an orchestrator + sub-agents + review + collaboration visualisation); only ideas were borrowed, no code or assets were copied.
 
-## 从 `dsh-dispatch-board` 迁移
+## Migrating from `dsh-dispatch-board`
 
-- 包名与插件 id 现为 `dsh-ensemble`：先 `dsh plugin remove dsh-dispatch-board`，再 `dsh plugin add <本仓库路径>`；overlay / `--patch` 里的 `- id: dsh-dispatch-board` 改成 `- id: dsh-ensemble`，配置键不变。
-- HTTP 路径仍是 `/dispatch-board/*`，数据目录仍是 `$DSH_HOME/dispatch-board`，已有任务与小队会继续被读到。
+- The package name and plugin id are now `dsh-ensemble`: run `dsh plugin remove dsh-dispatch-board`, then `dsh plugin add <path to this repo>`; change `- id: dsh-dispatch-board` to `- id: dsh-ensemble` in your overlay / `--patch`; configuration keys are unchanged.
+- HTTP paths are still `/dispatch-board/*` and the data directory is still `$DSH_HOME/dispatch-board`, so existing tasks and teams keep being read.
 
 ## License
 

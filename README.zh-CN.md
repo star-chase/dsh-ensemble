@@ -1,0 +1,198 @@
+# dsh-ensemble
+
+[English](README.md) · **简体中文**
+
+[DeepSeek Harness（DSH）](https://www.npmjs.com/package/@deepseek-ai/dsh)的**合奏**插件：一个调度员 agent 负责一句话派活、关键节点汇报、插话 / 改派 / 取消和高风险审批；一支小队（写手、测试、文档、只读验收……）在同一张任务表上干活；DSH 会话里多出一个「合奏」页签，用看板、成员列表和一幅可回放的“乐团舞台”图把整个协作过程摊开给你看。
+
+![乐团舞台（中文界面）](docs/stage-before-after/after-2-mid-replay.png)
+
+![成员动态（中文界面）](docs/screenshots/zh-board.png)
+
+![18 种乐器头像](docs/avatars-neon-overview.png)
+
+> **状态：研究原型。** 针对 **`@deepseek-ai/dsh@0.2.1-rc.3`** 开发，并用 mock 模型做回归（`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`），不保证跟随后续 DSH 版本。
+>
+> 曾用名 `dsh-dispatch-board`，迁移说明见文末。
+
+## 安全提示
+
+**DSH 没有安全边界**：调度员和成员都能执行命令、改文件。请**不要**在日常使用的机器上，或放有真实密钥、生产数据的环境里运行本插件。建议放进 Docker / 虚拟机，使用**独立的 `DSH_HOME`**，只绑定 `127.0.0.1`，不要把 DSH 端口暴露到公网。
+
+插件会把高风险操作挂起等你确认，并对成员权限做硬检查（只读 / 写范围 / 禁联网安装 / 禁出工作目录），但这些**不是沙箱**，防不住有意绕过。已知局限见「已知局限」一节。
+
+## 功能
+
+### 界面语言（中文 / English）
+
+整个页签有中文和英文两套文案。语言的决定顺序：**页签右上角的手动选择**（自动 / 中文 / EN，记在浏览器 localStorage 的 `dsh-ensemble:lang`）→ DSH 自己的语言设置 → 浏览器语言（`zh*` 为中文，其余为英文）。页签标签在中文下叫「合奏」，英文下叫「合奏 Ensemble」，跟随 DSH 的语言设置。成员、任务、目标等用户数据保持原样；插件自己写入数据里的固定标签（派单、完成……）在英文界面里显示为 Dispatch、Done…… 等。
+
+### 「合奏」会话页签
+
+在 DSH 里打开调度员会话（或它名下任何成员会话），Chat / Trajectory 旁边有一个「合奏」页签，点开后整块主视图换成该调度员的小队看板。页签跟随 DSH 自己的登录（owner 会话），**不需要另外配对**。有四个子页签：
+
+- **总览**：目标卡、「N / M 个任务完成」、线程列表（状态、k/n 进度、可跳到该成员会话；写手完成但未验收的任务有「交给验收」按钮）、团队（调度员 + 成员头像筛选）、待审批与待确认的小队草稿。线程较多时只显示前 3 个，可「展开全部」。
+- **动态**：搜索、按标签 / 发送者 / 接收者过滤、跟随、成员筛选；帖子流里是 `@发送者 → @接收者`、标签（派单、完成、交验收、通过、未通过、新成员……）和 Markdown 内容，点头像跳到该成员的会话。
+- **成员**：调度员在最上，然后是各成员（角色、模型、最新动态）。
+- **关系图**：默认是**乐团舞台**，也可以切到**提及图**。
+  - 调度员站在中央指挥台（显示「x / y 完成」），头顶一束暖色主光；成员沿半圆就座，按**声部**分组（每个任务 / 线程一个声部，标 k/n，每个声部一种强调色；验收人在「验收组」，空闲成员在「待命」）。后排的座位更小、更暗。
+  - 消息是沿弯曲五线谱飞行的音符：带拖尾，到达时迸出微粒，多个接收者错开出发；正在演奏的成员头顶亮起一束光，光里有缓缓飘动的尘埃，乐谱架上偶尔掠过一道高光。
+  - 状态用光环的**形状与动效**表示（不只靠颜色）：进行中＝开口的环、呼吸；等待＝虚线、慢脉动；出错＝红色、轻微抖动；完成＝环合拢并闪一下。
+  - 鼠标悬停（或键盘聚焦）一个座位：显示名片（状态、k/n、模型、最近发言），与其相关的五线谱保持高亮、其余变暗；点击仍然打开该成员的会话。
+  - 舞台下方是一条乐谱式时间轴：每条动态一个音符刻度，每 5 条一条小节线并标小节号，播放头是一道柔光，点击或拖动即可跳转。回放条有 ⏮ ◀ ▶ ▶| 、拖动条、「● 实时」、节奏（匀速 / 按真实间隔）与速度（0.5×–8×）。
+  - 人物可以拖动（位置记在浏览器 localStorage）；系统开启「减少动态效果」时所有动画（光环、尘埃、拖尾、视差）都关闭，音符静止；2～16 名成员都保持可读。
+  - 提及图是成员之间的交互图，同样可拖动。
+
+### 调度员与小队
+
+- **调度员**（`dispatch-front` preset）只派活、不写代码；工具集是 `dispatch_*`：派单 / 改派 / 取消 / 插话 / 查状态、小队与范围查询、审批、记住偏好与项目约定、起草小队、接管、交给验收等。成员（`dispatch-worker` preset）用 `member_report` 汇报。
+- **成员**有固定的权限模式，创建会话时映射到 DSH 原生权限预设，运行中不可改：`readonly`、`write`（默认）、`auto`，可附 `writeGlobs`（只允许写匹配的文件）。生命周期可选短工（每个任务新建会话、结束归档）或常驻。
+- **调度员自己增删成员**：`dispatch_member_add` / `dispatch_member_remove`，不用问用户，但先做后汇报（写审计、写进动态流）。新成员默认只读；要写必须带 `writeGlobs`；`auto` 会被收紧；删除成员会先取消它在跑的任务；一个小队最多 12 个成员。
+- **起草小队**：`dispatch_draft_team` 只生成草稿，在总览顶部出现确认卡，**由用户确认才创建**。
+- **范围**：调度员默认什么都不管，只有加入范围的团队 / 项目 / 会话才会被工具、面板、SSE 和审批接手；同一资源同一时间只归一个调度员。
+
+### 权限分级、审批与高风险闸门
+
+- **三档权限**由插件强制，而不是靠调度员自己填 `confirm`：第一档自由（派单、改派、取消）；第二档先做后汇报并留痕（停用小队、增删成员、把无主资源加入范围）；第三档只有用户能决定（创建小队、提权、改验收策略、删除小队、接管他人资源、高风险任务）。
+- **审批**：成员要升权的命令进入审批队列，用户可在「合奏」页签里批准 / 拒绝，调度员也可按用户意见代为决定；人工决定后会通知调度员「该项已处理，别再问」。可记住「批完不用逐条汇报」的静默偏好。
+- **高风险任务闸门**（`lib/risk.js`）：删除 / 清空数据、重写整个仓库、换语言或框架、批量改名等派单，会被拦下并生成一张待用户确认的请求卡，确认后才按原参数派出。这是关键字启发式的闸门，不是安全边界。
+
+### 默认校验（只读验收）
+
+小队里有 `kind: verifier` 的成员（固定只读）时，写手完成任务后**默认自动开验收**（策略 `auto`；无验收成员为 `off`；也可设 `suggest` 由调度员决定）。验收是单独的任务：读写手改动的文件、跑测试，用 `member_report` 的 `verdict: pass|fail` 给结论；不通过则把问题退回写手修复，复验，**默认最多 2 轮（上限 3 轮）**。验收结束前不会打扰调度员，只在通过 / 用尽轮数 / 出错时叫醒一次。
+
+### 其他
+
+- **公开任务简报**：派单可带 `brief: {owns, mustNotTouch, done}`，显示在看板上并拼进成员的首条提示；收工时用文件快照核对越界并在汇报里提示，**从不拦写入**。
+- **停滞监控**：插件内的定时器（不调用模型）发现成员久无事件、任务显示运行但成员已空闲等情况，给调度员发一条简短提醒；从不自己取消或重派。
+- **霓虹头像**：18 种乐器（指挥棒、节拍器 + 16 种成员乐器），透明底 PNG / 动态 WebP / 深色底 GIF。成员按角色名映射、再按成员 id 的稳定哈希在未用乐器中分配，一个小队最多 16 人不重复；缺文件时回退到最初的 8 张。见「头像」。
+- **脚本接口**：`/dispatch-board/api/*` 与 SSE `/dispatch-board/events`；脚本用一次性配对码换来的令牌（`X-Board-User-Token`）。
+
+## 安装与使用
+
+需要 Node 22.19+ 或 24，以及 `@deepseek-ai/dsh@0.2.1-rc.3`。
+
+```sh
+# 在隔离目录里准备 DSH（不要复用日常的 DSH_HOME）
+export DSH_HOME="$PWD/dsh-home"
+# 用官方 web 模板初始化 profile（直接 plugin add 一个新名字只会装 dsh-base，没有 Web UI），
+# 然后把本插件加进去：
+dsh plugin --profile dispatch add "$PWD"
+
+# 只绑定回环地址启动
+dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
+```
+
+更省事的隔离脚本是 `./scripts/dev-up.sh`：安装锁定版本的 dsh、用 web 模板建 profile、把本目录加进插件、在 `127.0.0.1:3085` 启动。用环境变量覆盖目录：
+
+- `DSH_SANDBOX`：安装与数据的根目录（默认仓库下的 `.sandbox/`，已 gitignore）
+- `DSH_HOME`：DSH 数据目录（必须与日常实例分开）
+- `DSH_PORT`：端口（默认 3085）
+
+启动后在 DSH 里打开调度员会话，点「合奏」页签即可。终端会打印一次性配对码，只给脚本 / 测试用（`POST /dispatch-board/api/pair`）。
+
+### 配置
+
+配置写在 `cordis.patch.yml` 的 `dsh-ensemble` 插件项里（带注释），常用的有：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `holdRiskTools` / `riskTools` / `riskPatterns` / `holdMode` / `holdTimeoutMs` | 关 | 把命中的工具调用挂起等审批 |
+| `workspaces` | `[]` | 额外允许的工作区根目录（小队草稿、成员 cwd 校验） |
+| `testRoutes` | `false` | `/api/test/*`，只给回归脚本用，其余场合保持关闭 |
+| `monitor` 及 `monitor*Ms` | 开 | 停滞监控的开关与阈值 |
+| `graphMaxRows` | `5000` | 协作图交互日志的环形容量 |
+| `pairTtlMs` | 15 分钟 | 配对码有效期 |
+| `avatarSet` | `neon` | `neon` / `builtin` / 自定义目录 |
+
+### 头像
+
+`avatarSet`（默认 `neon`）选择头像套件：`neon` 是仓库内 `avatars/neon/` 的 18 种霓虹乐器（每种三个文件：256px 透明 PNG、512px 透明动态 WebP、256px 的深色底 GIF）；`builtin` 是 8 张手绘线稿 SVG；也可以填一个目录路径，放同名的 `.svg` / `.png`（可选 `.webp` / `.gif`）。
+
+- 静态与「减少动态效果」用 PNG；成员忙碌或悬停时播放 WebP；WebP 失败才退到 GIF（GIF 垫了看板底色，只适合深色界面）。
+- 分配：已存头像的成员保持不变；其余先按角色名映射（fixer→小提琴、tester/qa→木琴、docs→长笛、验收人→音叉……），该乐器已被用则对成员 id 做稳定哈希（FNV-1a），在未使用的乐器里挑。
+- 新增或替换头像：把 `<id>.png/.webp/.gif` 放进一个目录（规格见 [`docs/avatars-spec.md`](docs/avatars-spec.md)），然后运行 `python3 scripts/ingest-avatars.py --src <目录>`（先加 `--check --strict` 只校验）；脚本校验尺寸、透明度、帧数、循环、体积后复制进 `avatars/neon/`。
+
+## 架构
+
+```mermaid
+flowchart LR
+  user[用户] --> front[调度员会话<br/>preset: dispatch-front]
+  front -->|dispatch_* 工具| board[dispatchBoard 服务]
+  board --> scope{范围检查}
+  scope -->|范围内| store[(任务 / 小队 / 范围 / 记忆<br/>$DSH_HOME/dispatch-board)]
+  scope -->|范围外| deny[not-in-scope]
+  store --> workers[成员会话<br/>短工：每任务新建，结束归档<br/>常驻：复用 sessionId]
+  workers -->|member_report / 审批 / 事件| board
+  board -->|inject + SSE| front
+  board --> tab[「合奏」页签<br/>总览 / 动态 / 成员 / 关系图]
+```
+
+| 路径 | 角色 |
+|---|---|
+| `lib/index.js` | Host：会话事件、SSE、回环 HTTP、审批挂起、认证 |
+| `lib/board.js` · `lib/store.js` | 任务、小队、范围、审批、审计的状态与规则 |
+| `lib/dispatcher-tools.js` · `lib/workers.js` | 调度员工具；成员会话的创建、复用、归档 |
+| `lib/modes.js` · `lib/risk.js` | 成员权限硬检查；高风险任务闸门 |
+| `lib/verify.js` · `lib/brief.js` · `lib/monitor.js` · `lib/graph.js` | 验收、简报、停滞监控、协作图 |
+| `lib/swarm-view.js` · `lib/client.js` | 「合奏」页签的数据整形与前端（React，随 `dsh.client` 加载；含中英文词典） |
+| `lib/avatars.js` · `avatars/` · `scripts/ingest-avatars.py` | 头像注册表、分配与素材 |
+| `cordis.patch.yml` | 插件配置与调度员 persona |
+
+数据保存在 `$DSH_HOME/dispatch-board/`；小队也可以用 `declared/teams/*.{json,yml,yaml}` 声明（API 的修改只写入 overlay，不回写声明文件）。
+
+接口概览（都需要令牌或 DSH owner 会话，仅 `GET /api/health` 与头像资源公开）：`GET /api/session-context`、`/api/session-board`、`/api/teams`、`/api/tasks`、`/api/approvals`、`/api/requests`、`/api/graph`、`/api/monitor`；`POST /api/tasks/:id/verify`、`/api/approvals/:id/approve|reject`、`/api/requests/:id/confirm|reject`、`/api/teams`（创建 / 修改小队只能由用户做）。
+
+## 测试
+
+所有测试都使用 mock 模型、独立的 `DSH_HOME` 和回环端口，不调用真实或付费模型。
+
+```sh
+node scripts/test-swarm-units.mjs          # 纯模块单测（头像分配、简报、验收、协作图、认证来源等）
+./scripts/test-dispatch.sh                  # 端到端回归（约 10 分钟；含权限分级、成员模式、审批、验收、监控）
+python3 scripts/test-sidebar.py out         # 「合奏」页签的浏览器测试，中英文都测（Playwright + Chrome，需要先用 scripts/sidebar-up.sh 起隔离实例）
+python3 scripts/shoot-stage.py out          # 舞台截图 / 短录屏 / 帧率探针（同一个隔离实例）
+python3 eval/test_supervise_flow.py         # 评测监督端的无模型自检
+```
+
+`SWARM_ONLY=1 ./scripts/test-dispatch.sh` 只跑简报 / 验收 / 监控 / 协作图四项。`eval/` 里还有一套真实模型评测框架（需要自备 `DEEPSEEK_API_KEY`，在隔离环境中运行，硬性预算上限 $2），结果与说明见 `eval/README.md`、`eval/REPORT.md`；那些结果只代表当时的模型与提示，不是本仓库回归的一部分。
+
+## 已知局限
+
+- 英文界面里，插件写进数据的系统标签和正文里的固定小标题会翻译，但调度员 / 成员自己写的内容、任务标题、目标保持原语言；已存的系统提示（如监控提醒）仍是中文。
+- `writeGlobs` 与 bash 写路径检查是启发式的：解释器单行命令（`python -c`、`node -e` 等）可以绕过。成员须在 `member_report` 里申报越界改动，插件再用文件快照核对并如实告诉用户；真正的硬边界仍是 DSH 原生沙箱。
+- 高风险闸门是关键字启发式，可被换说法绕开；它挡的是“调度员图省事一键派出破坏性任务”，不是对抗性的调度员。
+- 第二档“先做后汇报”依赖调度员真的把汇报转述给用户；插件保证留痕并在下次推送里带上，看板的审计列表是兜底。
+- 配对码打印在 DSH 的标准输出里：若该输出落成了成员能读的日志，成员可能在你配对前抢先使用。同一系统用户下的恶意进程也能读到令牌。令牌防的是“会话里的 agent 自己发 HTTP / 读文件”，不是同用户的任意本机恶意代码。令牌无过期、无吊销（重启插件即换新令牌）。
+- 配对没有 TLS，只靠回环；若把 DSH 反代到非回环地址，需要另做 TLS 与来源控制。
+- 「合奏」页签对每个会话都会出现（插件无法按会话隐藏），不属于任何小队的会话里只显示一段说明。
+- 单个小队经调度员添加最多 12 个成员；头像池只有 16 种成员乐器，更大的小队里头像会重复。
+- 只在 `@deepseek-ai/dsh@0.2.1-rc.3` 上验证过。
+
+## Roadmap
+
+以下是计划，**尚未实现**：
+
+- 跟进后续 DSH 版本（目前锁定 rc.3），并在稳定版发布后放宽 `engines.dsh`。
+- 成本计价与预算看板（目前只有评测框架里的硬性预算上限）。
+- 渠道集成（飞书 / GitHub 等）。
+- 对简报 / 验收 / 监控 / 协作图做真实模型评测（目前只有 mock 回归）。
+- 更强的成员隔离：目前依赖 DSH 原生沙箱 + 启发式硬检查，没有容器级隔离。
+- 页签按会话显示 / 隐藏、更大小队的头像池和舞台布局。
+- 侧边栏里的紧凑「合奏」入口：DSH rc.3 的侧边栏槽位拿不到当前会话、也无法切换会话页签，见 [`docs/sidebar-console.md`](docs/sidebar-console.md)；等 DSH 提供对应接口再做。
+
+## 设计记录
+
+舞台的视觉设计（现状拆解、调色、光效、动效、性能与降级）写在 [`docs/stage-design.md`](docs/stage-design.md)；改版前后的对比截图和一段 14 秒录屏在 [`docs/stage-before-after/`](docs/stage-before-after/)。
+
+## 致谢
+
+协作图与验收等想法受 Google Antigravity 的 `/swarm`（编排者 + 子 agent + 复查 + 协作可视化）启发；只借鉴想法，没有复制任何代码或素材。
+
+## 从 `dsh-dispatch-board` 迁移
+
+- 包名与插件 id 现为 `dsh-ensemble`：先 `dsh plugin remove dsh-dispatch-board`，再 `dsh plugin add <本仓库路径>`；overlay / `--patch` 里的 `- id: dsh-dispatch-board` 改成 `- id: dsh-ensemble`，配置键不变。
+- HTTP 路径仍是 `/dispatch-board/*`，数据目录仍是 `$DSH_HOME/dispatch-board`，已有任务与小队会继续被读到。
+
+## License
+
+[MIT](LICENSE)
