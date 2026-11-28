@@ -1698,15 +1698,28 @@ _nc = _hc.HTTPConnection(BASE.split("//")[1]); _nc.request("GET", "/dispatch-boa
 st_nullapi, _ = http("GET", f"{API}/teams", headers={"Origin": "null", "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"})
 rec("sec_toplevel_nav_from_file_reaches_board", _nr.status == 200 and "html" in _nct and _nbody[:1] != b"{", evidence={"status": _nr.status, "ctype": _nct, "null_origin_api": st_nullapi})
 rec("sec_null_origin_api_still_blocked", st_nullapi == 403, evidence={"status": st_nullapi})
-# Browser path: one-time ?pair= code -> HttpOnly SameSite=Strict cookie; cookie writes need a matching Origin
+# Browser path: one-time ?pair= code -> HttpOnly SameSite=Strict cookie, then a 200 same-origin continue
+# (not 302: Chrome will not send a Strict cookie on a redirect hop that started cross-site, e.g. file://).
 st, pn = http("POST", f"{API}/pair/new", {})
 code2 = pn.get("code")
+_file_nav = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-User": "?1", "Origin": "null", "User-Agent": "Mozilla/5.0", "Accept": "text/html"}
 conn = _hc.HTTPConnection(BASE.split("//")[1])
-conn.request("GET", f"/dispatch-board/ui/teams?pair={code2}"); r = conn.getresponse(); r.read()
+conn.request("GET", f"/dispatch-board/ui/teams?pair={code2}", headers=_file_nav); r = conn.getresponse(); pair_body = r.read()
 sc_hdr = r.getheader("set-cookie") or ""; loc = r.getheader("location"); pst = r.status
+pref = (r.getheader("referrer-policy") or "").lower()
 cookie_kv = sc_hdr.split(";")[0]
+# Reuse of the same ?pair= must not set a new cookie (code is one-time).
 conn.request("GET", f"/dispatch-board/ui/teams?pair={code2}"); r2 = conn.getresponse(); r2.read(); reuse_cookie = r2.getheader("set-cookie")
-rec("sec_pair_cookie_flow", pst == 302 and "HttpOnly" in sc_hdr and "SameSite=Strict" in sc_hdr and loc == "/dispatch-board/ui/teams" and r2.status == 200 and not reuse_cookie, evidence={"status": pst, "flags": [f for f in ("HttpOnly", "SameSite=Strict") if f in sc_hdr], "reuse_sets_cookie": bool(reuse_cookie)})
+rec("sec_pair_cookie_flow", pst == 200 and "text/html" in (r.getheader("content-type") or "") and b"location.replace" in pair_body and b"/dispatch-board/ui/teams" in pair_body and "HttpOnly" in sc_hdr and "SameSite=Strict" in sc_hdr and not loc and "no-referrer" in pref and r2.status == 200 and not reuse_cookie, evidence={"status": pst, "location": loc, "flags": [f for f in ("HttpOnly", "SameSite=Strict") if f in sc_hdr], "referrer_policy": pref, "reuse_sets_cookie": bool(reuse_cookie)})
+# Model Chrome's rule: after a cross-site start, a redirect hop would omit the Strict cookie.
+# That cookieless request must not look paired (API 401). The real next step is a new same-origin GET WITH the cookie.
+conn = _hc.HTTPConnection(BASE.split("//")[1])
+conn.request("GET", "/dispatch-board/api/teams", headers={"Accept": "application/json"})
+hop = conn.getresponse(); hop_body = hop.read(); hop_st = hop.status
+conn = _hc.HTTPConnection(BASE.split("//")[1])
+conn.request("GET", "/dispatch-board/api/teams", headers={"Accept": "application/json", "Cookie": cookie_kv, "Sec-Fetch-Site": "same-origin"})
+okh = conn.getresponse(); ok_body = okh.read(); ok_st = okh.status
+rec("sec_pair_cross_site_redirect_hop_omits_strict_cookie", hop_st == 401 and (json.loads(hop_body or "{}") or {}).get("code") == "user-token-required" and ok_st == 200 and (json.loads(ok_body or "{}") or {}).get("ok") is not False, evidence={"hop": hop_st, "with_cookie": ok_st})
 rd = lambda m_, path_, body_=None, hdr=None: (lambda c: (c.request(m_, path_, body=None if body_ is None else json.dumps(body_), headers={"content-type": "application/json", "cookie": cookie_kv, **(hdr or {})}), (lambda rr: (rr.status, json.loads(rr.read().decode() or "{}")))(c.getresponse()))[1])(_hc.HTTPConnection(BASE.split("//")[1]))
 c_get = rd("GET", "/dispatch-board/api/teams")
 c_post_noorigin = rd("POST", "/dispatch-board/api/permission-prefs", {"silent": {}})
