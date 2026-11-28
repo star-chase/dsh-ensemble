@@ -40,26 +40,34 @@ def new_context(browser, **kw):
 
 
 class Recorder:
-    def __init__(self, page, name="rec"):
+    def __init__(self, page, name="rec", dsf=None):
+        self.dsf = dsf or DSF
         self.page = page
         self.cdp = page.context.new_cdp_session(page)
         self.frames = []  # (wall_time, path)
         self.marks = {}
         self.dir = FRAMES_ROOT / f"{name}-{int(time.time() * 1000)}"
         self.dir.mkdir(parents=True, exist_ok=True)
+        self.stopped = False
         self.cdp.on("Page.screencastFrame", self._on)
 
     def _on(self, ev):
-        fn = self.dir / f"{len(self.frames):06d}.jpg"
-        fn.write_bytes(base64.b64decode(ev["data"]))
-        self.frames.append((time.time(), fn))
+        if not self.stopped:
+            try:
+                fn = self.dir / f"{len(self.frames):06d}.jpg"
+                fn.write_bytes(base64.b64decode(ev["data"]))
+                # Chrome's own capture time (wall clock, seconds): Python may read the event late, so time.time() here would lag
+                ts = (ev.get("metadata") or {}).get("timestamp") or time.time()
+                self.frames.append((ts, fn))
+            except OSError:
+                pass
         try:
             self.cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
         except Exception:
             pass
 
     def start(self):
-        self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": VIEWPORT["width"] * DSF, "maxHeight": VIEWPORT["height"] * DSF, "everyNthFrame": 1})
+        self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92, "maxWidth": int(VIEWPORT["width"] * self.dsf), "maxHeight": int(VIEWPORT["height"] * self.dsf), "everyNthFrame": 1})
         self.tick()
         self.mark("start")
 
@@ -75,6 +83,7 @@ class Recorder:
 
     def stop(self):
         self.mark("stop")
+        self.stopped = True
         try:
             self.cdp.send("Page.stopScreencast")
         except Exception:
@@ -88,27 +97,24 @@ class Recorder:
         """crop = (x, y, w, h) in CSS px (16:9 recommended); output is always 1920x1080."""
         t_from = t_from or self.marks["start"]
         t_to = t_to or self.marks["stop"]
-        before = [f for f in self.frames if f[0] <= t_from]
-        fr = ([before[-1]] if before else []) + [f for f in self.frames if t_from < f[0] <= t_to]
-        assert len(fr) > 2, f"no frames for {out}"
+        assert len([f for f in self.frames if t_from < f[0] <= t_to]) > 2, f"no frames for {out}"
         wd = FRAMES_ROOT / ("enc-" + pathlib.Path(out).stem)
         shutil.rmtree(wd, ignore_errors=True); wd.mkdir(parents=True)
-        lines = []
-        for i, (ts, src) in enumerate(fr):
-            fn = wd / f"{i:06d}.jpg"
-            os.link(src, fn)
-            start = max(ts, t_from)
-            end = fr[i + 1][0] if i + 1 < len(fr) else t_to
-            lines.append(f"file '{fn}'\nduration {max(0.001, (end - start) / speed):.4f}")
-        lines.append(f"file '{wd / f'{len(fr) - 1:06d}.jpg'}'")
-        (wd / "list.txt").write_text("\n".join(lines) + "\n")
+        # resample to an exact 30fps image sequence (latest frame at or before each tick)
+        n = int((t_to - t_from) / speed * fps)
+        j = 0
+        for k in range(n + 1):
+            tt = t_from + k * speed / fps
+            while j + 1 < len(self.frames) and self.frames[j + 1][0] <= tt:
+                j += 1
+            os.link(self.frames[j][1], wd / f"{k:06d}.jpg")
         vf = []
         if crop:
-            x, y, w, h = [int(round(v * DSF)) for v in crop]
+            x, y, w, h = [int(round(v * self.dsf)) for v in crop]
             w -= w % 2; h -= h % 2
             vf.append(f"crop={w}:{h}:{x}:{y}")
         vf += ["scale=1920:1080:flags=lanczos", f"fps={fps}", f"tpad=start_duration={still}:start_mode=clone:stop_duration={still}:stop_mode=clone", "format=yuv420p"]
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(wd / "list.txt"), "-vf", ",".join(vf), "-r", str(fps), "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-movflags", "+faststart", "-an", str(out)]
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", str(wd / "%06d.jpg"), "-vf", ",".join(vf), "-r", str(fps), "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-movflags", "+faststart", "-an", str(out)]
         subprocess.run(cmd, check=True)
         shutil.rmtree(wd, ignore_errors=True)
         return out

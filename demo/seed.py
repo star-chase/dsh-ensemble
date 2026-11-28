@@ -18,5 +18,9 @@ members = [
 ]
 st, ct = d.dispatch("team_create", id="shop", name="demo-shop", description="demo-shop 的修复小队：写手、测试、文档和一名只读验收", project=d.REPO, members=members, managedBy=sid)
 assert ct.get("ok"), ct
+d.dispatch("prompt", sessionId=sid, text="你好，我们开始吧")
+import time
+d.wait_until(lambda: any(e.get("type") == "turn/end" for e in (d.dispatch("session_view", sessionId=sid, since=0)[1].get("events") or [])), timeout=30)
+time.sleep(1.5)
 (pathlib.Path(d.DSH_HOME) / "demo-state.json").write_text(json.dumps({"dispatcher": sid, "team": "shop"}))
 print("seeded team shop; dispatcher", sid[:16] + "…")

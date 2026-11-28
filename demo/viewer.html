@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>会话视图 · session_view</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#0e1117;color:#e6e8ee;font:25px/1.55 "Noto Sans CJK SC","Noto Sans",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid #232838;background:#121620}
+header b{font-size:20px}
+header .api{font:13px ui-monospace,monospace;color:#8b93a7;background:#1b2030;border:1px solid #2a3042;border-radius:6px;padding:2px 8px}
+header .note{margin-left:auto;font-size:13px;color:#8b93a7}
+main{max-width:1220px;margin:0 auto;padding:22px 30px 40px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:90%;border-radius:12px;padding:10px 16px;border:1px solid #2a3042;background:#161b26}
+.msg.user{align-self:flex-end;background:#1d3a66;border-color:#2c5390}
+.msg .who{font-size:16px;color:#8b93a7;margin-bottom:2px}
+.msg.stale{border-color:#b4532a;background:#1f1612}
+.msg.stale .body{color:#9a8f88;text-decoration:line-through;text-decoration-color:rgba(255,140,90,.45)}
+.tag{display:inline-block;font-weight:700;color:#ffb38a;background:#3a1d10;border:1px solid #d86a35;border-radius:6px;padding:1px 8px;margin:0 0 6px;font-size:24px}
+.sup{font-size:19px;color:#d9a184;margin-top:6px}
+.live .body::after{content:"▍";color:#7aa2ff;animation:b 1s steps(2) infinite}
+@keyframes b{50%{opacity:0}}
+</style></head>
+<body>
+<header><b>调度员 · demo-shop</b><span class="api">POST /dispatch-board/api/test/dispatch · session_view</span><span class="note">演示查看器：只渲染插件 API 的原始返回</span></header>
+<main id="m"></main>
+<script>
+const sid = new URLSearchParams(location.search).get('sid')
+const since = Number(new URLSearchParams(location.search).get('since') || 0)
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))
+async function tick() {
+  try {
+    const r = await fetch('/dispatch-board/api/test/dispatch', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'session_view', sessionId: sid, since: 0 }) })
+    const j = await r.json()
+    const ev = (j.events || []).filter((e) => e.seq >= since && (e.type === 'user/message' || (e.type === 'assistant/message' && e.text)))
+    const open = (j.events || []).filter((e) => e.type === 'turn/start').length > (j.events || []).filter((e) => e.type === 'turn/end').length
+    document.getElementById('m').innerHTML = ev.map((e, i) => {
+      if (e.type === 'user/message') return `<div class="msg user"><div class="who">你</div><div class="body">${esc(e.text)}</div></div>`
+      const STALE = '【过期回复·已被用户的新消息取代】'
+      const t = e.stale ? e.text.replace(STALE, '') : e.text
+      return `<div class="msg ${e.stale ? 'stale' : ''}"><div class="who">调度员</div>${e.stale ? `<div class="tag">${STALE}</div>` : ''}<div class="body">${esc(t)}</div>${e.stale ? `<div class="sup">取代它的新消息：${esc(e.supersededBy || '')}</div>` : ''}</div>`
+    }).join('')
+  } catch (e) {}
+  setTimeout(tick, 600)
+}
+tick()
+</script></body></html>

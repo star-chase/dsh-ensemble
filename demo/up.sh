@@ -58,7 +58,7 @@ cat >"$OVERLAY" <<YAML
     testRoutes: true
     monitor: true
     monitorIntervalMs: 2000
-    monitorStallMs: ${DEMO_STALL_MS:-9000}
+    monitorStallMs: ${DEMO_STALL_MS:-60000}
     monitorQuietMs: 3600000
     monitorCooldownMs: 600000
     workspaces: ['$DEMO_HOME/demo-repo']

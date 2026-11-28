@@ -345,6 +345,10 @@ function demoDecide(body) {
     if (/确认/.test(user)) return { payload: textReply(model, '你已在看板上确认，清理任务已派给 fixer。'), delayMs: 600 }
     return { payload: textReply(model, '已收到看板通知。'), delayMs: 500 }
   }
+  // 00: a short greeting already in the chat history before recording (the shell hides blank sessions)
+  if (/^你好/.test(user.trim())) {
+    return { payload: textReply(model, '你好！我是 demo-shop 的调度员。团队已就位：fixer 写代码，tester 补测试，docs 管文档，checker 只读验收。有活儿直接说。'), delayMs: 400 }
+  }
   // 01: one sentence -> ONE clarifying question
   if (/折扣/.test(user) && /README/i.test(user) && !/百分/.test(user)) {
     return { payload: textReply(model, '好的。先确认一个问题：apply_discount 的 percent 是按百分数传吗（10 表示打九折）？'), delayMs: 1400, streamChunks: 8, streamMs: 900 }
