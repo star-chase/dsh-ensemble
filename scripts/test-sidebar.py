@@ -166,7 +166,7 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="▶|").click(); pg.wait_for_timeout(180)
     n1 = pg.locator("[data-note]"); tr1 = n1.first.get_attribute("transform") if n1.count() else None
     pg.wait_for_timeout(150); tr2 = n1.first.get_attribute("transform") if n1.count() else None
-    pg.screenshot(path=str(OUT / "13-tab-stage-mid-replay.png"))
+    pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / "13-tab-stage-mid-replay.png"))
     check("舞台: a glowing note flies along the staff on each step", tr1 is not None and (tr1 != tr2 or n1.count() == 0), f"{tr1} -> {tr2}")
     check("谱线: playhead moved right and ticks are lit up to the cursor", pg.locator("[data-playhead] line").bounding_box()["x"] > ph0 + 20)
     check("舞台: staff lines drawn between people who have talked", pg.locator("[data-staff]").count() >= 2)
@@ -180,7 +180,7 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="● 实时").click(); pg.wait_for_timeout(500)
     check("关系图: Live shows all work done", "3 / 3 完成" in pg.locator(podium).text_content(), pg.locator(podium).text_content().replace("\n", " "))
     pg.wait_for_timeout(1300)
-    pg.screenshot(path=str(OUT / "14-tab-stage-live.png"))
+    pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(250); pg.screenshot(path=str(OUT / "14-tab-stage-live.png"))
     check("舞台: done sections are green", pg.locator('[data-section][data-status="done"]').count() >= 3)
     # drag a seat, position is remembered
     pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300)
@@ -269,6 +269,26 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000); sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(600)
     check("12 members are all seated", pg.locator("[data-seat]").count() >= 12 + 1, str(pg.locator("[data-seat]").count()))
     stage_layout("12 members", "21-stage-12-members.png")
+
+    # ---- 16 members = 16 different instruments (members tab + stage screenshots)
+    # the dispatcher can add up to 12 members; the user edits the team directly for more
+    st, tj = d.http("GET", "/teams")
+    shop = next((t for t in (tj.get("teams") or tj.get("items") or []) if t.get("id") == "shop"), {})
+    more = [{**W, "role": f"extra{i+1}", "description": "bench"} for i in range(10, 14)]
+    st, up = d.dispatch("team_update", id="shop", members=[*shop.get("members", []), *more])
+    check("team_update: user adds 4 more members (16 in total)", up.get("ok") is not False, json.dumps(up)[:200])
+    st, tj = d.http("GET", "/teams")
+    shop = next((t for t in (tj.get("teams") or tj.get("items") or []) if t.get("id") == "shop"), {})
+    avs = [m.get("avatar") for m in shop.get("members", [])]
+    check("16 members get 16 different instruments (deterministic, no repeats)", len(avs) == 16 and len(set(avs)) == 16 and not {"baton", "metronome"} & set(avs), str(avs))
+    pg.reload(); pg.wait_for_timeout(2500); open_row(sid); ens_tab().first.click(); pg.wait_for_selector('[data-ensemble-view]', timeout=20000)
+    sub("members"); pg.wait_for_timeout(1200)
+    imgs = pg.locator("[data-member] img").evaluate_all("els => els.map(e => e.getAttribute('src'))")
+    check("members tab shows all 17 pictures (dispatcher + 16) as PNG, none broken", len(imgs) >= 17 and pg.locator("[data-member] img").evaluate_all("els => els.every(e => e.complete && e.naturalWidth > 0)"), str(len(imgs)))
+    pg.screenshot(path=str(OUT / "22-members-16-avatars.png"), full_page=False)
+    sub("graph"); pg.wait_for_selector('[data-sw="stage"]', timeout=10000); pg.wait_for_timeout(800)
+    stage_layout("16 members", "23-stage-16-members.png")
+    pg.evaluate("document.querySelector('[data-sw=\"stage\"]').scrollIntoView({block: 'start'})"); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / "23b-stage-16-members-top.png"))
 
     # retired: no sidebar row, no all-dispatchers page
     check("no global 「合奏」 row in the left sidebar", pg.locator("nav").get_by_text(re.compile("^(合奏|Ensemble)$")).count() == 0)

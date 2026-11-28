@@ -244,17 +244,54 @@ safe('graph_unit_unknown_kind_and_node', () => {
 // ---------------- avatars ----------------
 safe('avatar_unit_ids_and_defaults', () => {
   const ids = avatars.AVATAR_IDS
-  const members = [{ role: 'a' }, { role: 'b' }, { role: 'c', kind: 'verifier' }, { role: 'd' }]
+  const all = new Set(ids)
+  const want18 = ['baton', 'violin', 'cello', 'flute', 'trumpet', 'piano', 'tuning-fork', 'metronome', 'viola', 'double-bass', 'harp', 'clarinet', 'oboe', 'french-horn', 'trombone', 'timpani', 'saxophone', 'xylophone']
+  const team = [{ role: 'fixer' }, { role: 'tester' }, { role: 'docs' }, { role: 'checker', kind: 'verifier' }, { role: 'planner' }]
   const got = {
-    ids: ids.slice(),
-    cycle: members.filter((m) => m.kind !== 'verifier').map((m) => avatars.defaultAvatarFor(m, members)),
-    verifier: avatars.defaultAvatarFor(members[2], members),
-    stored: avatars.defaultAvatarFor({ role: 'a', avatar: 'piano' }, members),
+    n: ids.length, uniq: all.size, sameSet: JSON.stringify([...ids].sort()) === JSON.stringify([...want18].sort()),
+    pool: avatars.MEMBER_POOL.length, core: avatars.CORE_IDS.every((c) => all.has(c)),
+    roleMap: avatars.assignAvatars(team, { available: all }),
+    stored: avatars.defaultAvatarFor({ role: 'a', avatar: 'piano' }, team),
     bad: avatars.normalizeAvatar('../piano'),
     nodeD: avatars.avatarForNode('dispatcher'),
     nodeM: avatars.avatarForNode('monitor'),
+    labelsAll: ids.every((i) => avatars.AVATAR_LABELS[i]),
   }
-  rec('avatar_unit_ids_and_defaults', JSON.stringify(ids) === JSON.stringify(['baton', 'violin', 'cello', 'flute', 'trumpet', 'piano', 'tuning-fork', 'metronome']) && JSON.stringify(got.cycle) === JSON.stringify(['violin', 'cello', 'flute']) && got.verifier === 'tuning-fork' && got.stored === 'piano' && got.bad === undefined && got.nodeD === 'baton' && got.nodeM === 'metronome' && avatars.avatarSvg('baton').includes('<svg') && !avatars.avatarSvg('baton').includes('`'), got)
+  rec('avatar_unit_ids_and_defaults', got.n === 18 && got.uniq === 18 && got.sameSet && got.pool === 16 && got.core && JSON.stringify(got.roleMap) === JSON.stringify(['violin', 'xylophone', 'flute', 'tuning-fork', 'viola']) && got.stored === 'piano' && got.bad === undefined && got.nodeD === 'baton' && got.nodeM === 'metronome' && got.labelsAll && avatars.avatarSvg('baton').includes('<svg') && avatars.avatarSvg('harp').includes('<svg') && !avatars.avatarSvg('baton').includes('`'), got)
+})
+safe('avatar_unit_assignment_16_never_repeats_and_is_stable', () => {
+  const all = new Set(avatars.AVATAR_IDS)
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ role: 'm' + (i + 1) }))
+  const t16 = mk(16)
+  const a = avatars.assignAvatars(t16, { available: all })
+  const b = avatars.assignAvatars(t16, { available: all })
+  const a8 = avatars.assignAvatars(mk(8), { available: all })
+  const reserved = a.filter((x) => avatars.RESERVED_IDS.includes(x))
+  // append-only: the first 8 keep their instruments when the team grows
+  const prefixStable = JSON.stringify(a.slice(0, 8)) === JSON.stringify(a8)
+  // roles that map first, in every order, still never repeat
+  const roles = ['fixer', 'backend', 'frontend', 'tester', 'docs', 'designer', 'ops', 'planner', 'researcher', 'security', 'perf', 'release', 'editor', 'notifier', 'qa', 'dev'].map((r) => ({ role: r }))
+  const r = avatars.assignAvatars([{ role: 'checker', kind: 'verifier' }, ...roles.slice(0, 15)], { available: all })
+  const t17 = avatars.assignAvatars(mk(20), { available: all })
+  // a stored avatar is kept and reserved
+  const keep = avatars.assignAvatars([{ role: 'x1' }, { role: 'fixer', avatar: 'harp' }, { role: 'x3' }], { available: all })
+  rec('avatar_unit_assignment_16_never_repeats_and_is_stable', new Set(a).size === 16 && JSON.stringify(a) === JSON.stringify(b) && reserved.length === 0 && prefixStable && new Set(r).size === 16 && r[0] === 'tuning-fork' && t17.length === 20 && t17.every((x) => all.has(x)) && keep[1] === 'harp' && keep[0] !== 'harp' && keep[2] !== 'harp' && avatars.defaultAvatarFor({ role: 'm3' }, t16, { available: all }) === a[2], { a, r, keep })
+})
+safe('avatar_unit_assignment_falls_back_to_installed_set', () => {
+  const core = new Set(avatars.CORE_IDS)
+  const team = [{ role: 'fixer' }, { role: 'tester' }, { role: 'docs' }, { role: 'checker', kind: 'verifier' }, { role: 'planner' }, { role: 'ops' }, { role: 'x' }]
+  const a = avatars.assignAvatars(team, { available: core })
+  const some = avatars.assignAvatars(team, { available: new Set([...core, 'xylophone', 'viola']) })
+  const dir = mkdtempSync(join(tmpdir(), 'avfb-'))
+  try {
+    writeFileSync(join(dir, 'violin.png'), Buffer.from('89504e470d0a1a0a', 'hex'))
+    const miss = avatars.readAvatar(dir, 'viola', { builtinFallback: false })
+    const missBuiltin = avatars.readAvatar(join(dir, 'nothing-here'), 'harp', { builtinFallback: true })
+    const noAnim = avatars.readAvatar(dir, 'viola', { variant: 'webp' })
+    const ro = avatars.availableIds({ dir, now: 1e15 })
+    const ok = a.every((x) => core.has(x) && !avatars.RESERVED_IDS.includes(x)) && a[1] !== 'xylophone' && some[1] === 'xylophone' && some[4] === 'viola' && miss?.id === 'violin' && miss.type === 'image/png' && missBuiltin?.type === 'image/svg+xml' && noAnim === null && ro.has('violin') && !ro.has('viola') && ro.has('baton')
+    rec('avatar_unit_assignment_falls_back_to_installed_set', ok, { a, some, miss: miss && miss.id })
+  } finally { avatars.resetAvatarAvailability(); rmSync(dir, { recursive: true, force: true }) }
 })
 safe('avatar_unit_set_resolution_and_traversal', () => {
   const dir = mkdtempSync(join(tmpdir(), 'avset-'))
