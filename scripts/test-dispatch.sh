@@ -388,6 +388,15 @@ if _os.environ.get("DISPATCH_FOCUS") == "interrupt-flakes":
     print(f"\nINTERRUPT_FLAKES: passed={len(results) - len(_failed)} failed={len(_failed)} {_failed}")
     sys.exit(1 if _failed else 0)
 
+# Focused: DISPATCH_FOCUS=approval-modes runs only scripts/test-approval-modes.py
+if _os.environ.get("DISPATCH_FOCUS") == "approval-modes":
+    API = f"{BASE}/dispatch-board/api"
+    exec(open(SKETCH_DIR + "/scripts/test-approval-modes.py", encoding="utf-8").read())
+    _failed = [r["name"] for r in results if not r["ok"]]
+    pathlib.Path(RESULTS).write_text(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "focus": "approval-modes", "results": results}, ensure_ascii=False, indent=2))
+    print(f"\nAPPROVAL_MODES: passed={len(results) - len(_failed)} failed={len(_failed)} {_failed}")
+    sys.exit(1 if _failed else 0)
+
 # --- create dispatcher session ---
 st, front = dispatch("create_front", cwd=str(WORKDIR / "front"))
 front_ok = st == 200 and front.get("ok") and front.get("created", {}).get("sessionId")
@@ -1969,50 +1978,12 @@ rec("risk_gate_run7_reporting_delete_prompt_not_held", r7_goal.get("ok") is True
 st, r7mix = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="整理并清理", prompt="汇报两个模块各删除了什么，然后 rm -rf tests", sourceSessionId=R5C)
 rec("risk_gate_reporting_clause_with_rm_rf_is_not_held", r7mix.get("ok") is True, evidence={"ok": r7mix.get("ok"), "code": r7mix.get("code")})
 
-# 8b-2) delete dispatches carry no confirm card; the dangerous command is held when the member runs it; chat approve / reject
-import threading as _th
-st, fr_dg = dispatch("create_front", cwd=str(WORKDIR / "front-delgate")); RDG = (fr_dg.get("created") or {}).get("sessionId")
-dg_proj = WORKDIR / "delgateproj"; os.makedirs(dg_proj, exist_ok=True)
-dispatch("team_create", id="team-delgate", name="DelGate", project=str(dg_proj), members=m_r5, managedBy=RDG)
-req_before = len(http("GET", f"{API}/requests")[1].get("items", []))
-dg_res = []
-for g_ in ["删除 build-cache 目录", "rm -rf build-cache", "清空数据库里的订单表", "git push --force origin main"]:
-    st, r_ = dispatch("create", actor=RDG, team="team-delgate", role="m1", goal=g_, prompt="check", sourceSessionId=RDG)
-    dg_res.append((g_, r_.get("ok"), r_.get("code")))
-rec("delete_dispatch_creates_no_confirm_request", all(ok for _, ok, _c in dg_res) and len(http("GET", f"{API}/requests")[1].get("items", [])) == req_before, evidence=dg_res)
-for t_ in http("GET", f"{API}/tasks?actor={RDG}")[1].get("items", []):
-    if t_.get("status") in ("running", "queued"): dispatch("cancel", actor=RDG, taskId=t_["id"], reason="test cleanup")
-
-def held_delete_case(tag, chat_text):
-    """A member runs `rm -rf <dir>`: held for approval (command, member and a wake notice that asks the user), then the
-    user answers in the dispatcher's CHAT (the mock model calls dispatch_decide_approval)."""
-    st, fr = dispatch("create_front", cwd=str(WORKDIR / f"front-{tag}")); F = (fr.get("created") or {}).get("sessionId")
-    proj = WORKDIR / f"{tag}proj"; (proj / "build-cache").mkdir(parents=True, exist_ok=True); (proj / "build-cache" / "a.tmp").write_text("x")
-    dispatch("team_create", id=f"team-{tag}", name=tag, project=str(proj), members=m_r5, managedBy=F)
-    st, t_ = dispatch("create", actor=F, team=f"team-{tag}", role="m1", goal="删除 build-cache 目录", prompt="check", sourceSessionId=F)
-    tid = (t_.get("task") or {}).get("id")
-    st, ss = http("POST", f"{API}/test/session", {"cwd": str(proj), "preset": "workspace-write", "holdRiskTools": True, "holdMode": "approval-seam", "holdTimeoutMs": 60000})
-    wsid = (ss.get("created") or {}).get("sessionId")
-    if tid and wsid: dispatch("task_patch", taskId=tid, patch={"workerSessionId": wsid})
-    out = {}
-    def _run():
-        out["st"], out["data"] = http("POST", f"{API}/test/tool", {"sessionId": wsid, "name": "bash", "arguments": {"command": f"rm -rf {proj}/build-cache", "description": "delete e2e"}}, timeout=45)
-    th = _th.Thread(target=_run, daemon=True); th.start()
-    pend = wait_until(f"{tag} approval queued", lambda: (http("GET", f"{API}/approvals?actor={F}")[1].get("items") or [None])[0], timeout=15)
-    held = (proj / "build-cache").exists()
-    note = wait_until(f"{tag} approval notice", lambda: next((n["text"] for n in notices()["notices"] if n["sessionId"] == F and "待审批" in n["text"] and "批准" in n["text"] and "拒绝" in n["text"]), None), timeout=15, interval=0.4)
-    dispatch("prompt", sessionId=F, text=chat_text)
-    settled = wait_until(f"{tag} approval settled by chat", lambda: next((a for a in (http("GET", f"{API}/approvals?actor={F}")[1].get("recentlyResolved") or []) if pend and a.get("id") == pend.get("id")), None), timeout=30, interval=0.5)
-    th.join(timeout=25)
-    try: dispatch("cancel", actor=F, taskId=tid, reason="test cleanup")
-    except Exception: pass
-    return {"pending": pend, "held_before_decision": held, "notice": note, "settled": settled, "tool": out, "still_exists": (proj / "build-cache").exists()}
-
-dg_ok = held_delete_case("delok", "批准这条审批")
-rec("delete_command_is_held_at_execution_and_asks_the_user_in_chat", bool(dg_ok["pending"]) and "rm -rf" in (str((dg_ok["pending"] or {}).get("command")) + str((dg_ok["pending"] or {}).get("reason"))) and (dg_ok["pending"] or {}).get("role") == "m1" and dg_ok["held_before_decision"] and bool(dg_ok["notice"]) and "rm -rf" in (dg_ok["notice"] or "") and "命令全文" in (dg_ok["notice"] or ""), evidence={"pending": (dg_ok["pending"] or {}).get("reason"), "held": dg_ok["held_before_decision"], "notice": (dg_ok["notice"] or "")[:260]})
-rec("approving_in_the_dispatcher_chat_lets_the_delete_run", (dg_ok["settled"] or {}).get("status") == "allowed" and (dg_ok["settled"] or {}).get("by") == "dispatcher" and not dg_ok["still_exists"], evidence={"settled": {k: (dg_ok["settled"] or {}).get(k) for k in ("status", "by", "how")}, "dir_gone": not dg_ok["still_exists"], "tool": str(dg_ok["tool"])[:200]})
-dg_no = held_delete_case("delno", "拒绝这条审批")
-rec("rejecting_in_the_dispatcher_chat_blocks_the_delete", (dg_no["settled"] or {}).get("status") == "denied" and (dg_no["settled"] or {}).get("by") == "dispatcher" and dg_no["still_exists"], evidence={"settled": {k: (dg_no["settled"] or {}).get(k) for k in ("status", "by", "how")}, "dir_kept": dg_no["still_exists"], "tool": str(dg_no["tool"])[:200]})
+def cancel_running_of(front, why="test cleanup"):
+    """Tasks that used to be held by the gate now dispatch for real; leave no running task behind (global slots are shared)."""
+    for t_ in http("GET", f"{API}/tasks?actor={front}")[1].get("items", []):
+        if t_.get("status") in ("running", "queued"): dispatch("cancel", actor=front, taskId=t_["id"], reason=why)
+cancel_running_of(R5C)
+exec(open(SKETCH_DIR + "/scripts/test-approval-modes.py", encoding="utf-8").read())  # 8b-2 / 8b-3 approval flow + modes
 
 # run 9: lastUserMessage of a briefing turn listed 删除/清空、重写整个仓库、批量改名 and raised a false card
 st, fr9g = dispatch("create_front", cwd=str(WORKDIR / "front-r9g")); R9G = (fr9g.get("created") or {}).get("sessionId")
@@ -2045,6 +2016,10 @@ wait_until("r9g risky user turn idle", _idle9g, timeout=30, interval=0.4)
 st, risky_user = dispatch("create", actor=R9G, team="team-r9g", role="m1", goal="按用户要求处理", prompt="执行", sourceSessionId=R9G)
 rec("risk_gate_real_risky_user_request_still_held", risky_user.get("code") == "needs-user-confirm", evidence={"ok": risky_user.get("ok"), "code": risky_user.get("code"), "reasons": risky_user.get("reasons")})
 for r_ in http("GET", f"{API}/requests")[1].get("items", []): http("POST", f"{API}/requests/{r_['id']}/reject", {})
+
+cancel_running_of(R9G)
+cancel_running_of(R5)
+cancel_running_of(R5B)
 
 # 8c) respond to the current message first
 fast_txt = next((n["text"] for n in notices()["notices"] if ft3id in n["text"] and "立即取消" in n["text"]), "")

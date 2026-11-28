@@ -250,7 +250,7 @@ function decide(body) {
   // (Board updates used to be spliced mid-turn and ended these loops by accident; they now
   // arrive as their own wake-up turn, so the mock must end the turn itself.)
   const doneTools = toolCallsSinceLastUser(messages)
-  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_remember_preference', 'dispatch_draft_team', 'dispatch_member_add', 'dispatch_member_remove'].some((n) => doneTools.has(n))) {
+  if (['dispatch_create_task', 'dispatch_cancel', 'dispatch_reassign', 'dispatch_send_note', 'dispatch_decide_approval', 'dispatch_set_approval_mode', 'dispatch_remember_preference', 'dispatch_draft_team', 'dispatch_member_add', 'dispatch_member_remove'].some((n) => doneTools.has(n))) {
     return textReply(model, '已处理。')
   }
 
@@ -266,6 +266,9 @@ function decide(body) {
     const taskId = pickTask()
     if (taskId) return toolReply(model, 'dispatch_send_note', { taskId, note: '先补一个测试再继续。' })
   }
+  // `[mode:auto]` / `[mode:ask]` in the user's message: the model calls the session-level mode switch (the plugin still checks the user's words)
+  const modeTag = user.match(/\[mode:(auto|dispatcher|ask)\]/)
+  if (modeTag && can('dispatch_set_approval_mode')) return toolReply(model, 'dispatch_set_approval_mode', { mode: modeTag[1] })
   if (/批准|审批/.test(user)) {
     if (/列出|查看|有哪些/.test(user) && can('dispatch_list_approvals') && !hasToolResult(messages, 'dispatch_list_approvals')) {
       return toolReply(model, 'dispatch_list_approvals', {})

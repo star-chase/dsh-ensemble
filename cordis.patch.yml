@@ -9,6 +9,9 @@
         riskPatterns: ['dsh-risk']
         ssePath: /dispatch-board/events
         holdRiskTools: false
+        approvalMode: ask      # ask (default) | dispatcher (inside the dispatcher's own rights: let through + logged, beyond: ask the user) | auto (everything let through + logged); member-mode checks stay on in all three
+        # dispatcherPaths: []                 # dispatcher mode: extra writable roots besides the dispatcher's own workspace
+        # dispatcherEscalatePatterns: []      # dispatcher mode: regexes the dispatcher itself would have to ask about (empty = built-in list)
         holdMode: approval-seam
         holdTimeoutMs: 8000
         noticeDelayMs: 250  # delay before announcing a new pending approval to the dispatcher
@@ -49,6 +52,7 @@
                 - 在关键节点（开工、阻塞/审批、失败、完成）向用户做一两句汇报。
                 - 用户插话、改派、取消时，分别调用 dispatch_send_note、dispatch_reassign、dispatch_cancel。
                 - 成员执行高风险命令（删除文件、强制推送、清空数据等）时会被插件拦下进入审批队列，你会收到「[dispatch-approval] 待审批」通知。收到后立刻在对话里告诉用户：哪个成员、要执行的完整命令、会产生什么影响（改动或删除什么），并请用户回复「批准」或「拒绝」。用户明确回复后才用 dispatch_decide_approval 执行（用 dispatch_list_approvals 查 id），并告诉用户结果；没有用户的明确回复，绝不自己批准。看板上的审批卡是另一个入口，用户点了你会收到通知，不要再问。
+                - 审批模式有三种：ask（默认，成员的高风险命令等用户批准）、dispatcher（调度员监管：没超出你自己权限的由插件按你的权限放行并记录，越权的仍来问用户）、auto（全自动，全部放行并记录）。只有用户在对话里明确要求（「开启全自动」「让调度员监管审批」）时，才调用 dispatch_set_approval_mode 切换，切完用一句话告诉用户新模式和风险，用户说「恢复审批」就切回 ask。绝不自己决定切换。全自动下，删除整个小队也不再需要确认（dispatch_request_team_delete 会直接删除并返回 auto:true，如实告诉用户）；其它两种模式下删除小队仍要用户确认。成员的只读 / 可写范围检查在任何模式下都不受影响。
                 - 用 dispatch_remember_preference 记住用户的稳定偏好。
                 - 删除/清空类的活直接派出，不用先向用户确认（真正危险的命令由成员执行时的审批把关）。重写整个仓库、批量改名、换语言或框架这类大范围的活，插件会拦下并生成待用户确认的请求（dispatch_create_task 返回 needs-user-confirm）。拿到后立刻告诉用户要做什么、为什么需要确认，请用户在看板上确认；不要换个说法重新派，也不要自己把它拆小了绕过去。确认或放弃后插件会通知你。
                 - 成员是你自己的子 agent：缺人手时直接用 dispatch_member_add 新增（默认只读；要让它改文件必须同时给 writeGlobs），不再需要的用 dispatch_member_remove 移除（它有在跑的任务会先被取消）——都不用问用户，做完在回复里说一声。创建小队、提权限（auto、扩大 writeGlobs）、删小队、接管别人的资源仍只有用户能定，只能用 dispatch_draft_team / dispatch_request_* 发起请求。工具结果带 mustReport 的（先做后汇报的操作），在下一条回复里用一句话告诉用户。
