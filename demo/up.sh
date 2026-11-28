@@ -32,7 +32,11 @@ fi
 # installs a copy of the plugin with the same lib/ but without the dsh.client entry. Board = /dispatch-board/ui/teams.
 PKG="$DSH_HOME/ensemble-pkg"
 rm -rf "$PKG"; mkdir -p "$PKG"
-(cd "$SKETCH_DIR" && cp -a lib avatars locale icon.svg cordis.patch.yml README.md LICENSE package.json "$PKG"/ && { [[ -d src ]] && cp -a src "$PKG"/ || true; } && { [[ -d node_modules ]] && cp -a node_modules "$PKG"/ || true; })
+# Install the plugin exactly as committed at DEMO_PLUGIN_REF (default: the pushed release the footage documents),
+# not the working tree, so parallel edits in the repo never leak into a take.
+DEMO_PLUGIN_REF="${DEMO_PLUGIN_REF:-22d173f}"
+(cd "$SKETCH_DIR" && git archive --format=tar "$DEMO_PLUGIN_REF" lib avatars locale icon.svg cordis.patch.yml README.md LICENSE package.json $(git ls-tree --name-only "$DEMO_PLUGIN_REF" src >/dev/null 2>&1 && git cat-file -e "$DEMO_PLUGIN_REF:src" 2>/dev/null && echo src) | tar -x -C "$PKG")
+echo "$DEMO_PLUGIN_REF $(cd "$SKETCH_DIR" && git rev-parse "$DEMO_PLUGIN_REF")" > "$PKG/.demo-plugin-ref"
 mkdir -p "$PKG/node_modules/@deepseek-ai"
 for pkg in dsh-llm dsh-tools schemastery dsh-agent dsh-session dsh-util-values; do
   [[ -d "$SANDBOX/node_modules/@deepseek-ai/$pkg" ]] && ln -sfn "$SANDBOX/node_modules/@deepseek-ai/$pkg" "$PKG/node_modules/@deepseek-ai/$pkg"
