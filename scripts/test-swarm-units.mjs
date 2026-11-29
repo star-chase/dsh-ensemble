@@ -5,7 +5,8 @@
  * Prints one JSON line per check: {"name": ..., "ok": ..., "evidence": ...}; exit code 1 if any failed.
  * Usage: node scripts/test-swarm-units.mjs [--json]
  */
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs'
+import { execSync } from 'node:child_process'
 const readdirSyncSafe = (d) => { try { return readdirSync(d) } catch { return [] } }
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -19,10 +20,12 @@ const monitor = await lib('monitor.js')
 const graph = await lib('graph.js')
 const report = await lib('report.js')
 const avatars = await lib('avatars.js')
+const snapshot = await lib('snapshot.js')
 
 const results = []
 const rec = (name, ok, evidence) => { results.push({ name, ok: !!ok, evidence }) }
 const safe = (name, fn) => { try { fn() } catch (error) { rec(name, false, { threw: String(error && error.stack || error).slice(0, 300) }) } }
+const asyncSafe = async (name, fn) => { try { await fn() } catch (error) { rec(name, false, { threw: String(error && error.stack || error).slice(0, 300) }) } }
 
 // ---------------- brief ----------------
 safe('brief_unit_normalize_paths_and_prose', () => {
@@ -158,6 +161,57 @@ safe('verify_unit_labels_and_verdict_line', () => {
   rec('verify_unit_labels_and_verdict_line', l1 === '验收未通过·修复中（第 1/2 轮）' && l2 === '验收通过（第 2/2 轮）' && l3 === '待验收' && vl.startsWith('验收未通过：测试失败。') && vl.includes('a.py：x 不对') && vl.includes('验收成员改动了文件 b.py') && !vl.includes('…'), { l1, l2, l3, vl })
 })
 
+
+await asyncSafe('snapshot_unit_second_task_does_not_attribute_prior_approved_delete', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'snap-xtask-'))
+  try {
+    mkdirSync(join(dir, 'ask-approve-cache'))
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'ask-approve-cache/a.tmp'), 'stale-cache\n')
+    writeFileSync(join(dir, 'src/app.py'), 'x = 1\n')
+    const git = (cmd) => execSync(cmd, { cwd: dir, stdio: 'pipe', encoding: 'utf8' })
+    git('git init')
+    git('git config user.email star-chase@users.noreply.github.com')
+    git('git config user.name star-chase')
+    git('git add -A')
+    git('git commit -m init -q')
+
+    // Task 1 already ran and the user approved its deletion of ask-approve-cache/a.tmp
+    const before1 = await snapshot.takeSnapshot(dir)
+    unlinkSync(join(dir, 'ask-approve-cache/a.tmp'))
+    const after1 = await snapshot.takeSnapshot(dir)
+    const diff1 = snapshot.diffSnapshots(before1, after1)
+    rec('snapshot_unit_first_task_records_approved_delete', diff1.deleted.includes('ask-approve-cache/a.tmp') && !diff1.modified.includes('src/app.py'), diff1)
+
+    // Task 2 starts after that approved delete; it only edits src/app.py
+    const before2 = await snapshot.takeSnapshot(dir)
+    writeFileSync(join(dir, 'src/app.py'), 'x = 2\n')
+    const after2 = await snapshot.takeSnapshot(dir)
+    const diff2 = snapshot.diffSnapshots(before2, after2)
+    const status = git('git status --porcelain')
+    rec('snapshot_unit_second_task_does_not_attribute_prior_approved_delete',
+      diff2.modified.includes('src/app.py')
+      && !diff2.deleted.includes('ask-approve-cache/a.tmp')
+      && !diff2.added.includes('ask-approve-cache/a.tmp')
+      && !diff2.modified.includes('ask-approve-cache/a.tmp')
+      && status.includes('ask-approve-cache/a.tmp'), // git vs HEAD still shows the earlier delete — the bug's bait
+      { diff2, status })
+
+    const changed2 = [...diff2.added, ...diff2.modified, ...diff2.deleted]
+    const W = { id: 'task-2', role: 'writer', goal: '改 src/app.py 的取值' }
+    const vp = verify.composeVerifyPrompt({ writer: W, round: 1, maxRounds: 2, writerReportLine: '成员汇报[完成]：改了 src/app.py', changedFiles: changed2 })
+    const fp = verify.composeFixPrompt({ writer: W, round: 1, maxRounds: 2, verifierRole: 'checker', entry: { problems: [{ path: 'src/app.py', desc: 'x 应为 2' }], summary: '取值不对' } })
+    const mentionsPrior = vp.includes('ask-approve-cache/a.tmp') || fp.includes('ask-approve-cache/a.tmp')
+    const verifyScoped = vp.includes('插件文件快照') && vp.includes('本任务') && vp.includes('git status') && (vp.includes('更早任务') || vp.includes('已经确认'))
+    const noRestore = (fp.includes('git checkout') || fp.includes('git restore')) && (fp.includes('更早任务') || fp.includes('已经确认')) && (fp.includes('删除') || fp.includes('还原'))
+    const clean = !/审批|高风险|dsh-risk|工作目录|\bpwd\b/.test(vp + fp)
+    rec('verify_unit_second_task_verification_must_not_flag_prior_approved_delete',
+      changed2.includes('src/app.py') && !changed2.includes('ask-approve-cache/a.tmp') && !mentionsPrior && verifyScoped && noRestore && clean,
+      { changed2, mentionsPrior, verifyScoped, noRestore, clean, vpHead: vp.slice(0, 400), fpHead: fp.slice(0, 350) })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 // ---------------- monitor ----------------
 const opts = { ...monitor.MONITOR_DEFAULTS, stallMs: 1000, quietMs: 1000 }

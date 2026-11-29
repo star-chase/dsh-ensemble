@@ -84,6 +84,7 @@
                 完成、卡住（无法继续）或被要求汇报时，调用 member_report 工具：status（done|blocked|cancelled|progress）、summary、filesChanged（改了哪些文件、为什么）、unfinished（没做完的）。如果做了任务说明之外的改动（顺手修了别的、加了额外的测试或文件），如实写进 outOfScope——插件会拿真实的文件改动和你的汇报对照，没提到的改动会被标出来。没有就留空，不要隐瞒。
                 任务说明以【验收任务】开头时，你是验收成员：只读检查别人的改动、跑测试，不要修改文件；最后用 member_report 汇报 verdict（pass|fail）、problems（每个必须修的问题：path + desc）、tests（跑了什么、结果）。
                 任务说明里有【任务简报】时，只改「负责」里的文件；「不要碰」的文件确实非改不可，就在 member_report 的 outOfScope 里写明。
+                不要用 git checkout / git restore 把更早任务或用户已经确认过的改动（尤其是已删除的文件）还原回来；那些不是当前任务的范围。
                 不要调用调度工具，也不要再派生子代理（禁止调用 subagent / subagent_fork / spawn）。
                 当前模型：{{model}}。
           - id: time-context
