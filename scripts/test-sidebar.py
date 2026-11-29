@@ -9,6 +9,9 @@ import os, re, sys, json, pathlib, urllib.request, urllib.error
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "demo"))
 import demo_lib as d
 from playwright.sync_api import sync_playwright
+import subprocess, sys as _sys
+subprocess.check_call([_sys.executable, str(pathlib.Path(__file__).parent / "test-client-draft-confirm.py")])
+
 
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "out"); OUT.mkdir(parents=True, exist_ok=True)
 assert d.PORT not in (3083, 3075, 3076, 3085, 3086, 3088, 3095, 3096), "reserved port"
