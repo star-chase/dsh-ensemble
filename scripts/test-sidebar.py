@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless-browser proof for the in-shell 「合奏」 tab and sidebar row (DSH 0.2.1-rc.3, mock model, loopback).
+"""Headless-browser proof for the in-shell 「合奏」 tab and sidebar row (DSH 0.2.2-rc.5, mock model, loopback).
 
 Run against an instance started by scripts/sidebar-up.sh + demo/seed.py + a populated team:
   SB_ROOT=... DEMO_DSH_HOME=$SB_ROOT/home DEMO_PORT=3175 DEMO_MOCK_PORT=3176 python3 scripts/test-sidebar.py OUTDIR

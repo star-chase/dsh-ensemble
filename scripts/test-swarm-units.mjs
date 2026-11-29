@@ -158,6 +158,7 @@ safe('verify_unit_labels_and_verdict_line', () => {
   rec('verify_unit_labels_and_verdict_line', l1 === '验收未通过·修复中（第 1/2 轮）' && l2 === '验收通过（第 2/2 轮）' && l3 === '待验收' && vl.startsWith('验收未通过：测试失败。') && vl.includes('a.py：x 不对') && vl.includes('验收成员改动了文件 b.py') && !vl.includes('…'), { l1, l2, l3, vl })
 })
 
+
 // ---------------- monitor ----------------
 const opts = { ...monitor.MONITOR_DEFAULTS, stallMs: 1000, quietMs: 1000 }
 const now = 100000
@@ -428,7 +429,7 @@ const swarm = await lib('swarm-view.js')
 safe('swarm_view_unit_human_text_and_goal', () => {
   const h = swarm.humanText
   const wrapped = h('【用户最新指令（优先）】\n用户说：「修一下折扣」\n')
-  const sys = ['[dispatch-milestone] x', 'Current runtime context. foo', '【别的系统提示】'].map(h)
+  const sys = ['[dispatch-milestone] x', 'Current runtime context. foo', '【别的系统提示】', '<system-reminder>\nThe following information describes your current session:\n\nCurrent working directory: "/tmp".\n</system-reminder>'].map(h)
   const { goal, posts } = swarm.buildSwarmBoard({
     rows: [{ seq: 1, at: '2026-01-01T00:00:03Z', from: 'dispatcher', to: 'm:t/fixer', kind: 'dispatch', taskId: 'T1', label: 'x' }],
     tasks: [{ id: 'T1', goal: '修折扣', role: 'fixer', teamId: 't', brief: { owns: ['calc.py'], done: '通过' }, createdAt: '2026-01-01T00:00:03Z' }],

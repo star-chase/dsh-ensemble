@@ -81,6 +81,7 @@ function isNoiseUser(text) {
   return (
     t.startsWith('Current runtime context') ||
     t.startsWith('Time sampled while preparing') || // DSH's per-turn clock note (not the user's words)
+    t.startsWith('<system-reminder>') || // DSH 0.2.2+ runtime-context snapshot (cwd / sandbox / approval), injected as a user message
     t.startsWith('Generate the session title') ||
     t.startsWith('You are repeating the exact same tool call') ||
     /Create a concise title for an AI/.test(t)

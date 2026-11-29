@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real-model routing eval for dsh-ensemble (DSH 0.2.1-rc.3).
+# Real-model routing eval for dsh-ensemble (DSH 0.2.2-rc.5).
 # Isolated DSH_HOME + port 3087 on 127.0.0.1. Never touches 3083.
 # Uses DEEPSEEK_API_KEY from the environment only; never prints or writes the value.
 set -euo pipefail

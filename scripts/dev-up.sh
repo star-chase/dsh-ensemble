@@ -37,12 +37,12 @@ need_node
 mkdir -p "$SANDBOX" "$DSH_HOME" "$LOG_DIR" "$SANDBOX/sessions-scratch" "$SANDBOX/.npm-cache"
 
 if [[ ! -x "$SANDBOX/node_modules/.bin/dsh" ]]; then
-  echo "dev-up: installing @deepseek-ai/dsh@0.2.1-rc.3 under $SANDBOX"
+  echo "dev-up: installing @deepseek-ai/dsh@0.2.2-rc.5 under $SANDBOX"
   if [[ ! -f "$SANDBOX/package.json" ]]; then
     (cd "$SANDBOX" && npm init -y >/dev/null)
   fi
   # Box env may set NPM_CONFIG_PREFIX such that npm's local prefix becomes /.
-  env -u NPM_CONFIG_PREFIX npm install --prefix "$SANDBOX" --ignore-scripts --cache "$SANDBOX/.npm-cache" @deepseek-ai/dsh@0.2.1-rc.3
+  env -u NPM_CONFIG_PREFIX npm install --prefix "$SANDBOX" --ignore-scripts --cache "$SANDBOX/.npm-cache" @deepseek-ai/dsh@0.2.2-rc.5
 fi
 
 export PATH="$SANDBOX/node_modules/.bin:$PATH"

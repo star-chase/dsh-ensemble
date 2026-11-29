@@ -2,7 +2,7 @@
 # Video demo: isolated DSH (127.0.0.1:3095) + scripted demo mock model (127.0.0.1:3096).
 # Mock only (no real model keys), loopback only, never port 3083, own DSH_HOME.
 #   DEMO_HOME   neutral root shown on screen (default /home/dev); workdir = $DEMO_HOME/demo-repo
-#   DSH_SANDBOX where @deepseek-ai/dsh@0.2.1-rc.3 is installed (default ../../dsh-sandbox)
+#   DSH_SANDBOX where @deepseek-ai/dsh@0.2.2-rc.5 is installed (default ../../dsh-sandbox)
 set -euo pipefail
 SKETCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SANDBOX="${DSH_SANDBOX:-$SKETCH_DIR/../dsh-sandbox}"
@@ -28,8 +28,8 @@ stop_pidfile "$DSH_HOME/dsh.pid" "--port $PORT"; stop_pidfile "$DSH_HOME/mock.pi
 if [[ ! -f "$DSH_HOME/profiles/$PROFILE/package.json" ]]; then
   "$DSH" --profile "$PROFILE" --from-default-profile web --dump-config >"$LOG_DIR/dump.yml" || true
 fi
-# DSH 0.2.1-rc.3's web shell cannot boot lib/client.js (the board side panel; see notes), so the demo
-# installs a copy of the plugin with the same lib/ but without the dsh.client entry. Board = /dispatch-board/ui/teams.
+# This video demo installs a copy of the plugin with the same lib/ but without the dsh.client entry
+# (board = /dispatch-board/ui/teams), so the take does not depend on the web-shell client bundle.
 PKG="$DSH_HOME/ensemble-pkg"
 rm -rf "$PKG"; mkdir -p "$PKG"
 # Install the plugin exactly as committed at DEMO_PLUGIN_REF (default: the pushed release the footage documents),

@@ -59,7 +59,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ ! -x "$DSH" ]]; then
-  echo "test-approval: missing $DSH — run scripts/dev-up.sh first (or npm install @deepseek-ai/dsh@0.2.1-rc.3 under $SANDBOX)" >&2
+  echo "test-approval: missing $DSH — run scripts/dev-up.sh first (or npm install @deepseek-ai/dsh@0.2.2-rc.5 under $SANDBOX)" >&2
   exit 1
 fi
 

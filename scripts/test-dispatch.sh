@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isolated dispatch-agent e2e for dsh-ensemble (DSH 0.2.1-rc.3).
+# Isolated dispatch-agent e2e for dsh-ensemble (DSH 0.2.2-rc.5).
 # Independent DSH_HOME + profile + port 3085. Never touches 127.0.0.1:3083
 # or the reserved live DSH_HOME (sibling ../dsh-sandbox/dsh-home). No real / paid model keys.
 # Starts a loopback mock OpenAI server; stops only the processes it starts.
@@ -101,7 +101,7 @@ cleanup_notest() {
 trap 'cleanup_notest; cleanup' EXIT
 
 if [[ ! -x "$DSH" ]]; then
-  echo "test-dispatch: missing $DSH — install @deepseek-ai/dsh@0.2.1-rc.3 under $SANDBOX" >&2
+  echo "test-dispatch: missing $DSH — install @deepseek-ai/dsh@0.2.2-rc.5 under $SANDBOX" >&2
   exit 1
 fi
 
@@ -2509,7 +2509,7 @@ for _kind in ("cancel", "reassign"):
     rec(f"stale_board_{_kind}_click_after_text_wake_reply_is_not_flagged", _r["ok"] and bool(_r["after"]) and not any(e.get("stale") or e["text"].startswith("【过期回复") for e in _r["after"]), evidence={"after": [(e["seq"], e.get("stale"), e["text"][:40]) for e in _r["after"]]})
 
 
-# live dsh@0.2.1-rc.3 assistant-stream frames: only `start` has turn; chunks key by attemptId
+# live dsh@0.2.2-rc.5 assistant-stream frames: only `start` has turn; chunks key by attemptId
 _st_js = "import(process.argv[1]+'/lib/stream-text.js').then(m=>{const t=m.createStreamTextTracker();const agent={id:'s1',session:{id:'s1'}};const rows=[];const f=frame=>{const r=t.onFrame({agent,frame});if(r)rows.push(r)};f({type:'start',attemptId:'a1',revision:1,turn:2,step:1});f({type:'chunk',attemptId:'a1',revision:1,index:0,time:1,chunk:{type:'text-delta',index:0,text:'你好'}});f({type:'chunk',attemptId:'a1',revision:1,index:1,time:2,chunk:{type:'text-delta',index:0,text:'世界'}});f({type:'start',attemptId:'a2',revision:2,turn:5,step:1});f({type:'chunk',attemptId:'a2',revision:2,index:0,time:3,chunk:{type:'text-delta',index:0,text:'第二轮'}});console.log(JSON.stringify(rows))})"
 _st = json.loads(_sp.run(["node", "-e", _st_js, SKETCH_DIR], capture_output=True, text=True).stdout or "[]")
 rec("stream_text_hook_uses_start_frame_turn_when_chunk_has_none", len(_st) == 2 and _st[0].get("turn") == 2 and _st[0].get("preview") == "你好" and _st[1].get("turn") == 5 and _st[1].get("preview") == "第二轮", evidence=_st)

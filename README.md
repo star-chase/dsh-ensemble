@@ -10,7 +10,7 @@ The **Ensemble** plugin for [DeepSeek Harness (DSH)](https://www.npmjs.com/packa
 
 ![18 instrument avatars](docs/avatars-neon-overview.png)
 
-> **Status: research prototype.** Built for **`@deepseek-ai/dsh@0.2.1-rc.3`** and regression-tested with a mock model (`engines.dsh`: `>=0.2.1-rc.3 <0.3.0`); it does not promise to follow later DSH versions.
+> **Status: research prototype.** Built for **`@deepseek-ai/dsh@0.2.2-rc.5`** and regression-tested with a mock model (`engines.dsh`: `>=0.2.2-rc.5 <0.3.0`); it does not promise to follow later DSH versions.
 
 ## Features
 
@@ -78,7 +78,7 @@ When a team has a `kind: verifier` member (always read-only), a writer's finishe
 
 ## Install and use
 
-Requires Node 22.19+ or 24, and `@deepseek-ai/dsh@0.2.1-rc.3`.
+Requires Node 22.19+ or 24, and `@deepseek-ai/dsh@0.2.2-rc.5`.
 
 ```sh
 # prepare DSH in an isolated directory (do not reuse your everyday DSH_HOME)
@@ -101,7 +101,7 @@ After startup open a dispatcher session in DSH and click the "Ensemble" tab. The
 
 ### How to use
 
-**Start a dispatcher session.** There are no slash commands in this plugin (DSH 0.2.1-rc.3 lets a plugin register `/` commands through `ctx.commands.register`, but this plugin does not yet): you start by opening a session with the dispatcher agent.
+**Start a dispatcher session.** There are no slash commands in this plugin (DSH 0.2.2-rc.5 lets a plugin register `/` commands through `ctx.commands.register`, but this plugin does not yet): you start by opening a session with the dispatcher agent.
 
 1. In the DSH web UI click **New Session**, pick a workspace, and open the mode drop-down in the composer (it says "Standard mode"). The plugin adds two entries: **调度员** (the dispatcher, preset `dispatch-front`) and **执行工人** (the members' preset `dispatch-worker`; members are created by the dispatcher, you never start one yourself). Choose **调度员**. You can also make it the default for new sessions in Settings (agent presets).
 2. The workspace you pick is the dispatcher's working directory. It matters in `approvalMode: dispatcher` (see below), where it is the boundary of what the dispatcher may let through.
@@ -220,7 +220,7 @@ python3 eval/test_supervise_flow.py         # model-free self-check of the evalu
 - The Ensemble tab appears for every session (the plugin cannot hide it per session); sessions that belong to no team only show an explanation.
 - In the English UI the system tags and the fixed sub-headings the plugin wrote into the data are translated, but text written by the dispatcher / members, task titles and goals keep their original language; already stored system notices (such as monitor reminders) stay Chinese.
 - A single team can hold at most 12 members via the dispatcher; the avatar pool has only 16 member instruments, so larger teams repeat avatars.
-- Verified only on `@deepseek-ai/dsh@0.2.1-rc.3`.
+- Verified only on `@deepseek-ai/dsh@0.2.2-rc.5`.
 
 ## Roadmap
 
@@ -231,7 +231,7 @@ These are plans and are **not implemented**:
 - Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
 - Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
 - Show / hide the tab per session, bigger avatar pools and stage layouts for larger teams.
-- A slash command (for example `/ensemble`) that starts a dispatcher session in one step. DSH 0.2.1-rc.3 already lets a plugin register `/` commands through `ctx.commands.register`; this plugin does not yet.
+- A slash command (for example `/ensemble`) that starts a dispatcher session in one step. DSH 0.2.2-rc.5 already lets a plugin register `/` commands through `ctx.commands.register`; this plugin does not yet.
 - Sound effects for the stage graph: each instrument with its own timbre, off by default.
 
 ## Acknowledgements
