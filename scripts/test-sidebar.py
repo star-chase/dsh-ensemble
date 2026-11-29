@@ -349,6 +349,14 @@ with sync_playwright() as p:
     FAKE_APPROVAL = {"items": [{"id": "ap-i18n", "toolName": "bash", "reason": "rm -rf build"}]}
     FAKE_DRAFT = {"items": [{"id": "rq-i18n", "team": {"name": "docs-team", "description": "writes the docs", "members": [{"role": "scribe", "mode": "write", "clamped": True}]}}]}
     def fake_queue(page):
+        def patch_sb(route):
+            resp = route.fetch()
+            data = json.loads(resp.text())
+            if data.get("kind") != "none":
+                data["approvals"] = FAKE_APPROVAL["items"]
+                data["drafts"] = FAKE_DRAFT["items"]
+            route.fulfill(response=resp, content_type="application/json", body=json.dumps(data))
+        page.route(re.compile(r".*/dispatch-board/api/session-board\?.*"), patch_sb)
         page.route(re.compile(r".*/dispatch-board/api/approvals\?.*"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(FAKE_APPROVAL)))
         page.route(re.compile(r".*/dispatch-board/api/requests\?.*"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(FAKE_DRAFT)))
     def chrome_text(page):
@@ -406,7 +414,7 @@ with sync_playwright() as p:
     set_dsh_lang(pg, "zh")
     check("i18n: changing DSH's language back to Chinese switches the open view live", "关系图" in pg.locator(".sw-top").inner_text() and "@调度员" in pg.locator('[data-sw="stage"]').text_content())
     pg.screenshot(path=str(OUT / "34-i18n-zh-stage.png"))
-    pg.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/requests\?.*"))
+    pg.unroute(re.compile(r".*/dispatch-board/api/session-board\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/approvals\?.*")); pg.unroute(re.compile(r".*/dispatch-board/api/requests\?.*"))
 
     # right-Sidebar page = the SAME Ensemble component in a narrower layout (public sidebarRightTabs + sidebar.right.pane.tab seat)
     GUIDE_RE = re.compile("这个会话的完整合奏视图|The full Ensemble view of this session")
@@ -422,10 +430,17 @@ with sync_playwright() as p:
     posted = []
     def serve_approvals(route):
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"items": list(state["items"])}))
+    def serve_sb_approvals(route):
+        resp = route.fetch()
+        data = json.loads(resp.text())
+        if data.get("kind") != "none":
+            data["approvals"] = list(state["items"])
+        route.fulfill(response=resp, content_type="application/json", body=json.dumps(data))
     def serve_approve(route):
         posted.append(route.request.url.split("?")[0].rsplit("/", 2)[-2:]); state["items"] = []
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
     ctx_ = pg.context
+    ctx_.route(re.compile(r".*/dispatch-board/api/session-board\?.*"), serve_sb_approvals)
     ctx_.route(re.compile(r".*/dispatch-board/api/approvals\?.*"), serve_approvals)
     ctx_.route(re.compile(r".*/dispatch-board/api/approvals/ap-sync/approve.*"), serve_approve)
     for lang, tab_name, guide_prefix in (("zh", "合奏", ""), ("en", "Ensemble", "")):

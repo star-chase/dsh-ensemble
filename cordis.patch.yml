@@ -6,14 +6,15 @@
       name: dsh-ensemble
       config:
         riskTools: [bash]
-        riskPatterns: ['dsh-risk']
+        # riskPatterns: []                    # omitted = built-in destructive patterns (rm -r/-rf, git reset --hard, git push --force, DROP/TRUNCATE TABLE, sudo, dd, ...)
         ssePath: /dispatch-board/events
         holdRiskTools: true
         approvalMode: ask      # ask (default) | dispatcher (inside the dispatcher's own rights: let through + logged, beyond: ask the user) | auto (everything let through + logged); member-mode checks stay on in all three
         # dispatcherPaths: []                 # dispatcher mode: extra writable roots besides the dispatcher's own workspace
         # dispatcherEscalatePatterns: []      # dispatcher mode: regexes the dispatcher itself would have to ask about (empty = built-in list)
+        # trustedCidrs: []                    # extra client IPs/CIDRs besides loopback (e.g. Docker bridge subnet; can also be set via DSH_ENSEMBLE_TRUSTED_CIDRS)
         holdMode: approval-seam
-        holdTimeoutMs: 8000
+        holdTimeoutMs: 600000
         noticeDelayMs: 250  # delay before announcing a new pending approval to the dispatcher
         passNoticeDelayMs: 800  # debounce before telling the dispatcher about a rule-based pass (dispatcher / auto); rapid passes batch
         wakeDebounceMs: 300   # idle dispatcher: debounce before a completion wake prompt

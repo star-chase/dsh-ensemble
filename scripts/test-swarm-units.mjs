@@ -5,7 +5,7 @@
  * Prints one JSON line per check: {"name": ..., "ok": ..., "evidence": ...}; exit code 1 if any failed.
  * Usage: node scripts/test-swarm-units.mjs [--json]
  */
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, symlinkSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 const readdirSyncSafe = (d) => { try { return readdirSync(d) } catch { return [] } }
 import { tmpdir } from 'node:os'
@@ -622,6 +622,123 @@ safe('ownership_unit_paths_overlap_both_ways', () => {
     rec('ownership_unit_legacy_scope_state_dropped_on_read', false, { threw: String(error && error.stack || error).slice(0, 300) })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
+// ---------------- P0/P1 security, storage, isolation & client regression checks ----------------
+const modesMod = await lib('modes.js')
+const memMod = await lib('memory.js')
+
+safe('modes_unit_default_risk_patterns_cover_real_destructive_commands', () => {
+  const res = modesMod.DEFAULT_RISK_PATTERNS.map((p) => new RegExp(p, 'i'))
+  const hit = (cmd) => res.some((re) => re.test(cmd))
+  const risky = ['rm -rf build', 'rm -r old', 'git reset --hard HEAD~1', 'git clean -fd', 'git push --force origin main', 'drop table users;', 'TRUNCATE TABLE orders', 'sudo apt update', 'dd if=/dev/zero of=x', 'chmod -R 777 .']
+  const calm = ['echo hello', 'git status', 'ls -la', 'pytest -q', 'cat README.md']
+  const patchYml = readFileSync(join(here, '..', 'cordis.patch.yml'), 'utf8')
+  const timeoutOk = /holdTimeoutMs:\s*600000/.test(patchYml) && !/^\s*riskPatterns:\s*\['dsh-risk'\]/m.test(patchYml)
+  rec('modes_unit_default_risk_patterns_cover_real_destructive_commands', risky.every(hit) && !calm.some(hit) && timeoutOk, { risky: risky.map(hit), calm: calm.map(hit), timeoutOk })
+})
+
+safe('modes_unit_multiline_and_cd_bash_targets_and_checkToolCall', () => {
+  const t1 = modesMod.bashWriteTargets('echo hi\nrm -rf /outside/file')
+  const t2 = modesMod.bashWriteTargets('cd /outside\nrm -rf secret.txt')
+  const t3 = modesMod.bashWriteTargets('echo hi > ok.txt\nrm -rf /outside/dir')
+  const d1 = modesMod.checkToolCall({ mode: 'write', cwd: '/work/proj', toolName: 'bash', args: { command: 'echo hi\nrm -rf /outside/file' } })
+  const d2 = modesMod.checkToolCall({ mode: 'write', cwd: '/work/proj', toolName: 'bash', args: { command: 'cd /outside\nrm -rf secret.txt' } })
+  const ok = modesMod.checkToolCall({ mode: 'write', cwd: '/work/proj', toolName: 'bash', args: { command: 'echo hi > ok.txt\nrm -rf sub/tmp' } })
+  rec('modes_unit_multiline_and_cd_bash_targets_and_checkToolCall',
+    t1.includes('/outside/file') && t2.includes('/outside/secret.txt') && t3.includes('ok.txt') && t3.includes('/outside/dir')
+    && d1?.code === 'outside-cwd' && d2?.code === 'outside-cwd' && ok === null,
+    { t1, t2, t3, d1, d2, ok })
+})
+
+safe('modes_unit_insideCwd_blocks_symlink_escape', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sym-unit-'))
+  try {
+    const cwd = join(root, 'workspace')
+    const outside = join(root, 'outside')
+    mkdirSync(cwd, { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'secret.txt'), 'secret')
+    symlinkSync(outside, join(cwd, 'escape'))
+    const escapedExisting = modesMod.insideCwd(cwd, join(cwd, 'escape', 'secret.txt'))
+    const escapedNew = modesMod.insideCwd(cwd, join(cwd, 'escape', 'new-file.txt'))
+    const normal = modesMod.insideCwd(cwd, join(cwd, 'nested', 'ok.txt'))
+    const denied = modesMod.checkToolCall({ mode: 'write', cwd, toolName: 'write', args: { target_file: join(cwd, 'escape', 'pwn.txt') } })
+    rec('modes_unit_insideCwd_blocks_symlink_escape', !escapedExisting && !escapedNew && normal && denied?.code === 'outside-cwd', { escapedExisting, escapedNew, normal, denied })
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+safe('modes_unit_analyzeBashForDispatcher_rejects_interpreters_and_substitutions', () => {
+  const good = modesMod.analyzeBashForDispatcher('rm -rf /proj/cache', { cwd: '/proj' })
+  const goodCd = modesMod.analyzeBashForDispatcher('cd /proj/sub && rm -rf tmp', { cwd: '/proj' })
+  const py = modesMod.analyzeBashForDispatcher('echo hi > ok.txt && python3 -c "import os; os.remove(\'/outside\')"', { cwd: '/proj' })
+  const sub = modesMod.analyzeBashForDispatcher('rm -rf $(echo /outside)', { cwd: '/proj' })
+  const findDel = modesMod.analyzeBashForDispatcher('find /outside -delete', { cwd: '/proj' })
+  const multi = modesMod.analyzeBashForDispatcher('echo hi > ok.txt\nrm -rf /outside/dir', { cwd: '/proj' })
+  rec('modes_unit_analyzeBashForDispatcher_rejects_interpreters_and_substitutions',
+    good.verifiable && good.targets.includes('/proj/cache')
+    && goodCd.verifiable && goodCd.targets.includes('/proj/sub/tmp')
+    && !py.verifiable && !sub.verifiable && !findDel.verifiable
+    && multi.verifiable && multi.targets.includes('/outside/dir'),
+    { good, goodCd, py, sub, findDel, multi })
+})
+
+safe('auth_unit_trusted_cidrs_for_docker_bridge', () => {
+  const req = (addr) => ({ socket: { remoteAddress: addr } })
+  const empty = authMod.parseTrustedCidrs([])
+  const dockerRules = authMod.parseTrustedCidrs(['172.18.0.2/16', 'bad-cidr/99', '10.0.0.5'])
+  const loopOk = authMod.isClientAllowed(req('127.0.0.1'), empty) && authMod.isClientAllowed(req('::1'), empty) && authMod.isClientAllowed(req('::ffff:127.0.0.1'), empty)
+  const bridgeBlockedByDefault = !authMod.isClientAllowed(req('172.18.0.1'), empty) && !authMod.isClientAllowed(req('::ffff:172.18.0.1'), empty)
+  const bridgeAllowed = authMod.isClientAllowed(req('172.18.0.1'), dockerRules) && authMod.isClientAllowed(req('::ffff:172.18.0.1'), dockerRules) && authMod.isClientAllowed(req('10.0.0.5'), dockerRules)
+  const othersBlocked = !authMod.isClientAllowed(req('172.19.0.1'), dockerRules) && !authMod.isClientAllowed(req('8.8.8.8'), dockerRules)
+  rec('auth_unit_trusted_cidrs_for_docker_bridge', loopOk && bridgeBlockedByDefault && bridgeAllowed && othersBlocked, { loopOk, bridgeBlockedByDefault, bridgeAllowed, othersBlocked })
+})
+
+{
+  const { createStore, isSafeStorageId } = await lib('store.js')
+  const dir = mkdtempSync(join(tmpdir(), 'store-safe-'))
+  try {
+    writeFileSync(join(dir, 'tasks.json'), '{not-valid-json')
+    const store = createStore(dir)
+    const filesAfterBoot = readdirSyncSafe(dir)
+    const backedUp = filesAfterBoot.some((f) => f.startsWith('tasks.json.corrupt.'))
+    store.upsertTask({ id: 't1', status: 'running' })
+    const noTmpLeft = !readdirSyncSafe(dir).some((f) => f.endsWith('.tmp'))
+    const badIds = ['../evil', 'a/b', 'a\\b', '..hidden', '', 'x\0y']
+    const goodIds = ['team-demo', 'req-1234abcd', '小队_1']
+    let overlayThrew = false; try { store.overlayPath('../evil') } catch { overlayThrew = true }
+    let blockedThrew = false; try { store.blockedPath('a/b') } catch { blockedThrew = true }
+    let draftThrew = false; try { store.putDraft({ id: '../evil' }) } catch { draftThrew = true }
+    // Cross-dispatcher preference and convention isolation
+    store.remember('lang', 'zh', 'a', 'dispA')
+    store.setConvention('*', 'dispA-only-rule', null, 'dispA')
+    const aPrefs = store.preferences('dispA')
+    const bPrefs = store.preferences('dispB')
+    const aConv = store.getConvention('/proj', 'dispA')
+    const bConv = store.getConvention('/proj', 'dispB')
+    const bMem = memMod.buildMemoryText(store, { project: '/proj', dispatcherId: 'dispB' })
+    const aMem = memMod.buildMemoryText(store, { project: '/proj', dispatcherId: 'dispA' })
+    rec('store_unit_atomic_corrupt_backup_id_guard_and_isolation',
+      backedUp && noTmpLeft
+      && badIds.every((x) => !isSafeStorageId(x)) && goodIds.every((x) => isSafeStorageId(x))
+      && overlayThrew && blockedThrew && draftThrew
+      && aPrefs.lang?.value === 'zh' && !bPrefs.lang
+      && aConv === 'dispA-only-rule' && bConv === null
+      && aMem.includes('dispA-only-rule') && !bMem.includes('dispA-only-rule') && !bMem.includes('lang: zh'),
+      { backedUp, noTmpLeft, overlayThrew, blockedThrew, draftThrew, aConv, bConv })
+  } catch (error) {
+    rec('store_unit_atomic_corrupt_backup_id_guard_and_isolation', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
+  const hasActorSse = clientSrc.includes("new EventSource(B + '/events' + q(actor))") && !clientSrc.includes("new EventSource(B + '/events')")
+  const has30sPoll = clientSrc.includes('POLL_FALLBACK_MS = 30000')
+  const hasTier3 = ['delete_team', 'risky_task', 'member_change'].every((k) => clientSrc.includes(`kind === '${k}'`))
+  const hasApprovalDetails = clientSrc.includes('data-approval-cmd') && clientSrc.includes("T('ov.ap.member'")
+  const cssFixed = !clientSrc.includes('!important}}{margin-left:auto') && clientSrc.includes('.sw-links{margin-left:auto')
+  const effectWrap = clientSrc.includes("ctx.effect(() => ctx.slots.inject('conversation.view'")
+  rec('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', hasActorSse && has30sPoll && hasTier3 && hasApprovalDetails && cssFixed && effectWrap, { hasActorSse, has30sPoll, hasTier3, hasApprovalDetails, cssFixed, effectWrap })
+})
+
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)
