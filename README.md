@@ -12,6 +12,19 @@ The **Ensemble** plugin for [DeepSeek Harness (DSH)](https://www.npmjs.com/packa
 
 > **Status: research prototype.** Built for **`@deepseek-ai/dsh@0.2.2-rc.5`** and regression-tested with a mock model (`engines.dsh`: `>=0.2.2-rc.5 <0.3.0`); it does not promise to follow later DSH versions.
 
+## How it differs from a typical agent team
+
+The difference is one of emphasis: making dispatch usable, not claiming better speed or accuracy. The comparison below is about common practices, not about any particular framework.
+
+| | Typical agent team | dsh-ensemble |
+|---|---|---|
+| Entry | You often configure roles yourself and watch each member | You talk only to the dispatcher, in one sentence; it splits the work and assigns it. Per the dispatcher's briefing, it asks at most one or two precise questions, and only when the goal or scope is unclear. You can interject, reassign or cancel in the same conversation at any time. |
+| Risk | Approvals are often all-or-nothing: everything is held, or almost nothing is | Three approval modes (`approvalMode`: `ask` / `dispatcher` / `auto`, default `ask`). Risky tools are held by default (`holdRiskTools` defaults to `true`). In `dispatcher` / `auto`, every rule-based pass is reported to the dispatcher in chat as a `[dispatch-pass]` notice (rapid passes are batched). In `dispatcher` mode, a path outside the dispatcher's workspace escalates to you; a write outside a member's own cwd is hard-blocked and never reaches approval. |
+| Verification | Often no separate verifier, or the review looks at the whole tree as it stands | At the start of each task the plugin snapshots the working directory. When a team has a verifier, verification is a separate read-only task: the plugin hands it this task's snapshot diff and tells it to judge only those changes, not earlier tasks or changes you already approved. A failure sends the problems back to the writer for a bounded fix-and-re-verify loop. |
+| Visibility | Progress is often scattered across each member's chat | The Ensemble tab (Overview, Board, Members, Graph) and the right sidebar show member status, pending approvals and the collaboration live (kept in sync over SSE). |
+
+In a real-API evaluation (2026-11-29, deepseek-flash, thinking off, weekend off-peak), all 3 planted bugs were fixed, all 13 tests passed, and the cost was about $0.057. The evaluation harness and earlier results are in [`eval/README.md`](eval/README.md) and [`eval/REPORT.md`](eval/REPORT.md).
+
 ## Features
 
 ### The "Ensemble" session tab
