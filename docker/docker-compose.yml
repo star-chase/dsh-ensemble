@@ -1,0 +1,26 @@
+# Host port is loopback-only. Do not change the left-hand side to 0.0.0.0.
+# Pass model keys at run time; do not put them in this file or in the image.
+#
+# From the repo root:
+#   docker compose -f docker/docker-compose.yml up --build
+#
+# Untested in the environment that added this file: that machine had no `docker` command.
+
+services:
+  dsh-ensemble:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "127.0.0.1:3085:3085"
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DSH_PORT: "3085"
+      DSH_PUBLIC_URL: http://127.0.0.1:3085
+    volumes:
+      - dsh-home:/data/dsh-home
+      - ${DSH_WORKSPACE:-.}:/workspace
+    working_dir: /workspace
+
+volumes:
+  dsh-home:

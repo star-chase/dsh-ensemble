@@ -1,0 +1,25 @@
+# Keep the image to the plugin runtime files. Never copy secrets or home data.
+.git
+.gitignore
+.node_modules
+node_modules
+.sandbox
+dsh-home*
+.env
+.env.*
+.credentials.yaml
+*.pem
+*.log
+logs
+eval
+docs
+**/*open-demo.html
+coverage
+playwright-report
+test-results
+.DS_Store
+__pycache__
+.pytest_cache
+*.pyc
+/workspace
+docker-data

@@ -76,26 +76,93 @@
 
 ## 安装与使用
 
-需要 Node 22.19+ 或 24，以及 `@deepseek-ai/dsh@0.2.2-rc.5`。
+需要 Node 22.19+ 或 24，以及兼容范围内的 DSH：`@deepseek-ai/dsh@>=0.2.2-rc.5 <0.3.0`（针对 **0.2.2-rc.5** 开发）。
+
+本插件**没有**发布到 npm。公开源上的包名 `dsh-ensemble` 是另一个项目，`npm install dsh-ensemble` 装到的不是这一份。请从 GitHub 取：
 
 ```sh
-# 在隔离目录里准备 DSH（不要复用日常的 DSH_HOME）
-export DSH_HOME="$PWD/dsh-home"
-# 用官方 web 模板初始化 profile（直接 plugin add 一个新名字只会装 dsh-base，没有 Web UI），
-# 然后把本插件加进去：
-dsh plugin --profile dispatch add "$PWD"
-
-# 只绑定回环地址启动
-dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
+git clone https://github.com/star-chase/dsh-ensemble
+cd dsh-ensemble
 ```
 
-更省事的隔离脚本是 `./scripts/dev-up.sh`：安装锁定版本的 dsh、用 web 模板建 profile、把本目录加进插件、在 `127.0.0.1:3085` 启动。用环境变量覆盖目录：
+日常 DSH 的数据目录是 `~/.dsh`（除非你设置了 `$DSH_HOME`）。日常用的 CLI Web profile 是 `web`（`dsh web` 或 `dsh --profile web`）。`dsh plugin` 必须带 `--profile <名字>`。
 
-- `DSH_SANDBOX`：安装与数据的根目录（默认仓库下的 `.sandbox/`，已 gitignore）
-- `DSH_HOME`：DSH 数据目录（必须与日常实例分开）
-- `DSH_PORT`：端口（默认 3085）
+### A. 交给 agent 安装
 
-启动后在 DSH 里打开调度员会话，点「合奏」页签即可。终端会打印一次性配对码，只给脚本 / 测试用（`POST /dispatch-board/api/pair`）。
+把下面这段提示词交给能在你这台机器上跑命令的编程 agent（DSH 自己、Claude Code、Cursor 等）。它应当把本插件装进你日常使用的 DSH，并回报结果；不许用 sudo，也不许改动你没点名的 profile。
+
+```
+请把 dsh-ensemble 插件（https://github.com/star-chase/dsh-ensemble）安装到我日常使用的 DeepSeek Harness（DSH）里，并告诉我你做了什么。
+
+约束：
+- 不要用 sudo。不要改动我用来开 Web UI 的 profile 以外的 profile（默认是 `web`）。不要用 npm 装的 `dsh` 去动保留给 Electron 的 `desktop` profile。不要在我已经占用的端口上再起一个 DSH，也不要把一次性/开发用的 DSH_HOME 当成日常目录来用。
+- 前置：Node 22.19+ 或 24；`dsh --version` 必须满足 >=0.2.2-rc.5 <0.3.0。如果没有 DSH 或版本不在范围内，停下来告诉我如何安装 `@deepseek-ai/dsh@0.2.2-rc.5`。
+- 本插件不在 npm 上（那里的 `dsh-ensemble` 是另一个项目）。如需克隆上面的仓库，先问我放在哪（默认用我平时放源码的合理目录）。不要执行 `npm install dsh-ensemble`。
+- 日常数据目录是已设置的 `$DSH_HOME`，否则是 `~/.dsh`。在克隆目录里用这条精确命令添加：`dsh plugin --profile web add "$PWD"`（或传入克隆的绝对路径）。如果我用的是自命名的 Web profile，先问名字，再执行 `dsh plugin --profile <名字> add <路径>`。若该 profile 还不存在，先用官方 web 模板创建（`dsh --profile <名字> --from-default-profile web --dump-config`）；绝不要只对一个新名字执行 `dsh plugin --profile <新名字> add`——那样只会初始化 dsh-base，没有 Web UI。
+- 检查是否装上：`dsh plugin --profile web list` 应能看到 `dsh-ensemble`；`dsh --profile web --dump-config` 里应有 `dsh-ensemble` 条目以及「调度员」「执行工人」预设。不要改写我的 profile / home 的 `cordis.patch.yml`，除非我要求；若我希望默认值不是 `approvalMode: ask` / `holdRiskTools: true`，先提出 patch 草案并等我同意（针对某一 id 的 patch 会整份替换该条目的 `config`，要保留的键必须全部重写；从仓库里的 `cordis.patch.yml` 复制 `dsh-ensemble` 那一项）。
+- 如果 DSH 已经在跑，告诉我重启平时用的 `dsh web`（或那个 profile），插件才会加载。之后我应能在「新会话」的模式下拉里看到「调度员」和「执行工人」，并有「合奏」页签。可选：在设置的 Agent 预设里把「调度员」设成新会话默认。
+- 回报：DSH 版本、克隆路径、用的 profile 和 DSH_HOME、你实际执行的命令、list / dump-config 的依据、是否还需要我重启、以及你没有改动的东西。
+```
+
+### B. 手动安装到日常 DSH
+
+在克隆目录里：
+
+```sh
+# 日常数据目录下的默认 Web profile（~/.dsh，或你设置的 $DSH_HOME）
+dsh plugin --profile web add "$PWD"
+```
+
+然后重启你平时用的 DSH（`dsh web` 或 `dsh --profile web`）。添加或移除插件包要等进程启动时才会加载。若官方 Web profile 开了 HMR，之后改该 profile 的 `cordis.patch.yml` 有可能不必重启；若没看到变化，再重启一次。
+
+**自命名 profile。** 如果你平时启动的是另一个 Web profile：
+
+```sh
+dsh plugin --profile <名字> add "$PWD"
+```
+
+若要新建一个仍带 Web UI 的自命名 profile，先从官方 `web` 模板复制，再添加插件（不要省略模板步骤：只对一个新名字执行 `dsh plugin` 只会装上 `dsh-base`，没有 Web UI）：
+
+```sh
+dsh --profile <名字> --from-default-profile web --dump-config   # 只初始化 profile，不开服务
+dsh plugin --profile <名字> add "$PWD"
+```
+
+Web UI 在 `web` profile（以及从该模板创建的自命名 profile）上。npm 安装的 `dsh` 不能启动或管理保留给 Electron 的 `desktop` profile；那种情况请用 Desktop 应用自带的命令。
+
+**确认已加载。** 重启后，点「新会话」，打开模式下拉（默认显示「标准模式」），应能看到 **调度员**（`dispatch-front`）和 **执行工人**（`dispatch-worker`）。开一个调度员会话，点 **「合奏」** 页签（右侧栏里是同一套界面）。也可以在设置的 Agent 预设里把「调度员」设成新会话的默认。命令行还可运行 `dsh plugin --profile web list`（应列出 `dsh-ensemble`）和 `dsh --profile web --dump-config`（应包含 `dsh-ensemble` 条目）。
+
+**配置。** 默认值写在插件里（`approvalMode: ask`、`holdRiskTools: true` 等）。日常使用要改的话，编辑 profile 的 patch：`$DSH_HOME/profiles/web/cordis.patch.yml`（或 `$DSH_HOME/profiles/<名字>/cordis.patch.yml`；未设置 `$DSH_HOME` 时就是 `~/.dsh/profiles/web/cordis.patch.yml`）。第一次初始化后这个文件是空数组 `[]`。patch 是一段 YAML 数组；**针对 `id: dsh-ensemble` 的条目会整份替换它的 `config`**，想保留的键都要重写。稳妥的做法是从本仓库的 `cordis.patch.yml` 复制 `dsh-ensemble` 那一块，只改你需要的值，例如 `approvalMode`（`ask` | `dispatcher` | `auto`）或 `holdRiskTools`。也可以在调度员对话里为当前会话切换模式（「开启全自动」「让调度员监管审批」「恢复审批」）；这次切换只记在内存里，重启后回到 profile 里的值。
+
+**更新。** 在克隆目录里 `git pull`。profile 以路径链接依赖这个目录，只要没挪位置就不必再执行 `plugin add`。然后重启 DSH。若你移动了克隆：`dsh plugin --profile web add /path/to/dsh-ensemble`。
+
+**移除。**
+
+```sh
+dsh plugin --profile web remove dsh-ensemble
+```
+
+（自命名 profile 把 `web` 换成 `<名字>`。）重启 DSH 才会卸下。这不会删除克隆，也不会删除 `$DSH_HOME/dispatch-board/`（插件写入的状态）。
+
+**状态与沙箱。** 插件把看板、任务和记忆写在 `$DSH_HOME/dispatch-board/`。成员会话沿用 DSH 自己的沙箱设置（该会话的工作区和权限预设）；插件并不替代这条边界。
+
+### C. 用 Docker 运行
+
+仓库里的 `docker/Dockerfile` 和 `docker/docker-compose.yml` 会安装锁定的 `@deepseek-ai/dsh@0.2.2-rc.5`，把本插件加入 `web` profile，并提供 Web UI。**加入这些文件的环境里没有 `docker` 命令，镜像尚未在该环境构建或运行**，请在你本机构建并验证后再当作已测试。
+
+在仓库根目录执行（不要把 API 密钥写进镜像或 compose 文件，只在运行时传入）：
+
+```sh
+# 宿主端口只绑回环；容器内绑的是一块具体网卡地址
+#（DSH 拒绝 0.0.0.0 这类通配地址）
+docker compose -f docker/docker-compose.yml up --build
+```
+
+等价的 `docker run` 形态：`--publish 127.0.0.1:3085:3085`，给 `DSH_HOME` 一个卷（容器内 `/data/dsh-home`），把工作区挂到 `/workspace`，需要真实模型时加 `-e DEEPSEEK_API_KEY`（或你所用提供方的环境变量）。只打开 `http://127.0.0.1:3085`。一次性配对码打在容器的标准输出里（`docker compose logs`），当作秘密保管，只给脚本用（`POST /dispatch-board/api/pair`）。停止：`docker compose -f docker/docker-compose.yml down`。
+
+### 隔离试用与开发
+
+若想试用、又不碰日常的 `~/.dsh`，请另设 `$DSH_HOME`，并用 web 模板创建一个自命名 profile；或者跑 `./scripts/dev-up.sh`（在 `.sandbox/` 下安装锁定版本的 dsh，profile 为 `dispatch-dev`，监听 `127.0.0.1:3085`）。可用 `DSH_SANDBOX`、`DSH_HOME`、`DSH_PORT` 覆盖路径和端口。启动后打开调度员会话，点「合奏」页签即可。终端会打印配对码，只给脚本 / 测试用。
 
 ### 怎么用
 
@@ -224,7 +291,7 @@ python3 eval/test_supervise_flow.py         # 评测监督端的无模型自检
 
 以下是计划，**尚未实现**：
 
-- 跟进后续 DSH 版本（目前锁定 rc.3），并在稳定版发布后放宽 `engines.dsh`。
+- 跟进后续 DSH 版本（目前锁定 0.2.2-rc.5），并在稳定版发布后放宽 `engines.dsh`。
 - 渠道集成（飞书 / GitHub 等）。
 - 对简报 / 验收 / 监控 / 协作图做真实模型评测（目前只有 mock 回归）。
 - 更强的成员隔离：目前依赖 DSH 原生沙箱 + 启发式硬检查，没有容器级隔离。

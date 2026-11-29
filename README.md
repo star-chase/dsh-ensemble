@@ -78,26 +78,93 @@ When a team has a `kind: verifier` member (always read-only), a writer's finishe
 
 ## Install and use
 
-Requires Node 22.19+ or 24, and `@deepseek-ai/dsh@0.2.2-rc.5`.
+Requires Node 22.19+ or 24, and a DSH in the plugin's compatibility range: `@deepseek-ai/dsh@>=0.2.2-rc.5 <0.3.0` (developed against **0.2.2-rc.5**).
+
+This plugin is **not** published on npm. The package name `dsh-ensemble` on the public registry belongs to a different project; `npm install dsh-ensemble` will not install this one. Get it from GitHub:
 
 ```sh
-# prepare DSH in an isolated directory (do not reuse your everyday DSH_HOME)
-export DSH_HOME="$PWD/dsh-home"
-# initialise the profile from the official web template (adding a new name with plugin add
-# only installs dsh-base, which has no Web UI), then add this plugin:
-dsh plugin --profile dispatch add "$PWD"
-
-# start bound to loopback only
-dsh --profile dispatch --no-open --host 127.0.0.1 --port 3085
+git clone https://github.com/star-chase/dsh-ensemble
+cd dsh-ensemble
 ```
 
-The easier isolated route is `./scripts/dev-up.sh`: it installs the pinned dsh, creates a profile from the web template, adds this directory as a plugin and starts on `127.0.0.1:3085`. Override locations with environment variables:
+The everyday DSH home is `~/.dsh` unless you set `$DSH_HOME`. The everyday CLI Web profile is `web` (`dsh web` or `dsh --profile web`). `dsh plugin` always needs `--profile <name>`.
 
-- `DSH_SANDBOX`: root for installs and data (default `.sandbox/` in the repo, git-ignored)
-- `DSH_HOME`: DSH data directory (must differ from your everyday instance)
-- `DSH_PORT`: port (default 3085)
+### A. Let an agent install it
 
-After startup open a dispatcher session in DSH and click the "Ensemble" tab. The terminal prints a one-time pairing code, for scripts / tests only (`POST /dispatch-board/api/pair`).
+Paste the following into any coding agent (DSH itself, Claude Code, Cursor, …) that can run commands on your machine. It should install this plugin into your everyday DSH and report back; it must not use sudo or touch profiles you did not name.
+
+```
+Install the dsh-ensemble plugin (https://github.com/star-chase/dsh-ensemble) into my everyday DeepSeek Harness (DSH), then tell me what you did.
+
+Constraints:
+- No sudo. Do not change any profile other than the one I use for the Web UI (default: `web`). Do not touch the reserved `desktop` profile with the npm `dsh` CLI. Do not start a second DSH on a port I already use, and do not reuse a throwaway/dev DSH_HOME.
+- Prerequisites: Node 22.19+ or 24; `dsh --version` must satisfy >=0.2.2-rc.5 <0.3.0. If DSH is missing or out of range, stop and tell me how to install `@deepseek-ai/dsh@0.2.2-rc.5`.
+- This plugin is not on npm (the name `dsh-ensemble` there is another project). Clone the repo above if needed (ask me where, default a sensible directory I already use for source). Do not `npm install dsh-ensemble`.
+- Everyday home is `$DSH_HOME` if set, otherwise `~/.dsh`. Add the clone with the exact command: `dsh plugin --profile web add "$PWD"` (run it from the clone, or pass the absolute path). If I use a named Web profile instead, ask me the name and use `dsh plugin --profile <name> add <path>`. If that named profile does not exist yet, create it from the official web template first (`dsh --profile <name> --from-default-profile web --dump-config`); never `dsh plugin --profile <newname> add` alone — that initialises dsh-base only, with no Web UI.
+- Check it landed: `dsh plugin --profile web list` should show `dsh-ensemble`, and `dsh --profile web --dump-config` should contain the `dsh-ensemble` entry and the 调度员 / 执行工人 presets. Do not overwrite my profile or home `cordis.patch.yml` unless I ask; if I want a default other than `approvalMode: ask` / `holdRiskTools: true`, propose a patch and wait for approval (a patch replaces that entry's whole config, so restate every key I want to keep; copy the `dsh-ensemble` entry from the repo's `cordis.patch.yml`).
+- If DSH is already running, tell me to restart my usual `dsh web` (or that profile) so the plugin loads. I should then see 调度员 and 执行工人 in the New Session mode drop-down, and an Ensemble / 合奏 tab. Optional: I can set 调度员 as the default preset in Settings.
+- Report: DSH version, clone path, profile and DSH_HOME used, the exact commands you ran, list/dump-config evidence, whether a restart is still needed, and anything you did not change.
+```
+
+### B. Install it yourself into everyday DSH
+
+From the clone:
+
+```sh
+# default Web profile under the everyday home (~/.dsh, or $DSH_HOME if you set it)
+dsh plugin --profile web add "$PWD"
+```
+
+Then restart the DSH you already use (`dsh web` or `dsh --profile web`). Adding or removing a plugin package is picked up at startup. If the official Web profile has HMR enabled, later edits to that profile's `cordis.patch.yml` may apply without a restart; if you do not see the change, restart.
+
+**Named profile.** If you already boot a different Web profile:
+
+```sh
+dsh plugin --profile <name> add "$PWD"
+```
+
+To create a new named profile that still has the Web UI, copy the official `web` template first, then add the plugin (do not skip the template — `dsh plugin` on a fresh name only installs `dsh-base`, which has no Web UI):
+
+```sh
+dsh --profile <name> --from-default-profile web --dump-config   # initialises the profile, does not serve
+dsh plugin --profile <name> add "$PWD"
+```
+
+The Web UI lives on the `web` profile (and on named profiles created from that template). The npm-installed `dsh` will not boot or manage the reserved Electron `desktop` profile; use the Desktop app's bundled command for that.
+
+**Check that it loaded.** After restart, New Session → the mode drop-down (it says "Standard mode") should list **调度员** (`dispatch-front`) and **执行工人** (`dispatch-worker`). Open a 调度员 session and click the **Ensemble** / **合奏** tab (the same view is also in the right sidebar). Optionally, make 调度员 the default for new sessions in Settings (agent presets). From the CLI you can also run `dsh plugin --profile web list` (should show `dsh-ensemble`) and `dsh --profile web --dump-config` (should include the `dsh-ensemble` entry).
+
+**Config.** Defaults ship in the plugin (`approvalMode: ask`, `holdRiskTools: true`, …). To change them for everyday use, edit the profile patch `$DSH_HOME/profiles/web/cordis.patch.yml` (or `$DSH_HOME/profiles/<name>/cordis.patch.yml`; if `$DSH_HOME` is unset, that is `~/.dsh/profiles/web/cordis.patch.yml`). After a first-time init this file is an empty array `[]`. A patch is a YAML array of loader entries; **targeting `id: dsh-ensemble` replaces that entry's whole `config`**, so restate every key you want to keep. The practical way is to copy the `dsh-ensemble` block from this repo's `cordis.patch.yml` and change only the values you need, for example `approvalMode` (`ask` | `dispatcher` | `auto`) or `holdRiskTools`. You can also switch the mode for the current session in the dispatcher chat ("turn on full auto", "let the dispatcher supervise approvals", "restore approvals"); that switch is memory-only and goes back to the profile value after a restart.
+
+**Update.** In the clone, `git pull`. The profile depends on this directory as a path link, so you do not need to run `plugin add` again unless you moved the clone. Restart DSH. If you moved it: `dsh plugin --profile web add /path/to/dsh-ensemble`.
+
+**Remove.**
+
+```sh
+dsh plugin --profile web remove dsh-ensemble
+```
+
+(or `--profile <name>`). Restart DSH so it unloads. This does not delete the clone or `$DSH_HOME/dispatch-board/` (plugin state).
+
+**State and sandbox.** The plugin writes its board, tasks and memory under `$DSH_HOME/dispatch-board/`. Member sessions use DSH's ordinary sandbox settings (the session workspace and permission preset); the plugin does not replace that boundary.
+
+### C. Run it in Docker
+
+A `docker/Dockerfile` and `docker/docker-compose.yml` in this repo install pinned `@deepseek-ai/dsh@0.2.2-rc.5`, add this plugin to a `web` profile, and serve the UI. **These images have not been built or run in the environment that added them** (that machine had no `docker` command); treat the files as untested until you have built them locally.
+
+From the repo root (do not put API keys in the image or in the compose file; pass the key at run time):
+
+```sh
+# host port is loopback-only; the container binds a concrete interface address
+# (DSH rejects wildcard binds such as 0.0.0.0)
+docker compose -f docker/docker-compose.yml up --build
+```
+
+Equivalent `docker run` shape: `--publish 127.0.0.1:3085:3085`, a volume for `DSH_HOME` (`/data/dsh-home`), a workspace mount at `/workspace`, and `-e DEEPSEEK_API_KEY` (or your provider's env) when you want a real model. Open only `http://127.0.0.1:3085`. The one-time pairing code is printed on the container's stdout (`docker compose logs`); treat it like a secret, and use it only for scripts (`POST /dispatch-board/api/pair`). Stop with `docker compose -f docker/docker-compose.yml down`.
+
+### Isolated trial / development
+
+To try the plugin without touching your everyday `~/.dsh`, use a separate `$DSH_HOME` and a named profile created from the web template, or run `./scripts/dev-up.sh` (installs the pinned dsh under `.sandbox/`, profile `dispatch-dev`, `127.0.0.1:3085`). Override with `DSH_SANDBOX`, `DSH_HOME`, and `DSH_PORT`. After startup, open a dispatcher session and click the Ensemble tab. The terminal prints the pairing code for scripts / tests.
 
 ### How to use
 
@@ -226,7 +293,7 @@ python3 eval/test_supervise_flow.py         # model-free self-check of the evalu
 
 These are plans and are **not implemented**:
 
-- Follow later DSH versions (currently pinned to rc.3) and relax `engines.dsh` once a stable release exists.
+- Follow later DSH versions (currently pinned to 0.2.2-rc.5) and relax `engines.dsh` once a stable release exists.
 - Channel integrations (Feishu / GitHub, ...).
 - Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
 - Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
