@@ -53,7 +53,7 @@ OVERLAY="$LOG_DIR/demo.overlay.yml"
 cat >"$OVERLAY" <<YAML
 - id: dsh-ensemble
   config:
-    holdRiskTools: false
+    holdRiskTools: true
     riskTools: [bash]
     riskPatterns: ['dsh-risk']
     holdMode: approval-seam

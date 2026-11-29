@@ -99,6 +99,9 @@ au_edges = [r for r in (au_gr.get("rows") or []) if r.get("kind") == "auto-appro
 rec("auto_mode_allow_is_logged_in_feed", len(au_feed) >= 2 and len(au_edges) >= 2 and all(p.get("tag") == "自动放行" for p in au_feed), evidence={"feed": [(p.get("tag"), p.get("kind")) for p in au_feed][:3], "edges": len(au_edges)})
 au_notes = [n["text"][:120] for n in notices()["notices"] if n["sessionId"] == AU and "[dispatch-approval] 待审批" in n["text"]]
 rec("auto_mode_sends_no_approval_notice", not au_notes, evidence=au_notes or "no [dispatch-approval] wake")
+au_pass = wait_until("auto pass notice", lambda: next((n["text"] for n in notices()["notices"] if n["sessionId"] == AU and "[dispatch-pass]" in n["text"] and "自动放行" in n["text"]), None), timeout=8, interval=0.3)
+au_pass_all = "\n".join(n["text"] for n in notices()["notices"] if n["sessionId"] == AU and "[dispatch-pass]" in n["text"])
+rec("auto_mode_pass_notifies_the_dispatcher", bool(au_pass) and "cache-seam" in au_pass_all and "cache-bypass" in au_pass_all and "dispatch_cancel" in au_pass_all, evidence=(au_pass_all or "")[:500])
 # member-mode checks are role definitions, not approvals: a read-only member is never waved through, even in auto mode
 st, t_ro = dispatch("create", actor=AU, team="team-auto", role="ro", goal="只读审阅", prompt="check", sourceSessionId=AU)
 ro_sid = (t_ro.get("task") or {}).get("workerSessionId") or (t_ro.get("task") or {}).get("executionId")
@@ -187,6 +190,9 @@ for hold_mode, tag_ in (("approval-seam", "cache"), ("pre-execute-bypass", "cach
 st, dp_sb = http("GET", f"{API}/session-board?sessionId={DP}")
 dp_feed = [p for p in (dp_sb.get("posts") or []) if p.get("kind") == "dispatcher-approval"]
 rec("dispatcher_mode_allow_is_logged_in_feed", len(dp_feed) >= 2 and all(p.get("tag") == "调度员放行" for p in dp_feed) and dp_sb.get("approvalMode") == "dispatcher", evidence={"feed": [(p.get("tag"), p.get("kind")) for p in dp_feed][:3], "mode": dp_sb.get("approvalMode")})
+dp_pass = wait_until("dp pass notice", lambda: next((n["text"] for n in notices()["notices"] if n["sessionId"] == DP and "[dispatch-pass]" in n["text"] and "调度员放行" in n["text"]), None), timeout=8, interval=0.3)
+dp_pass_all = "\n".join(n["text"] for n in notices()["notices"] if n["sessionId"] == DP and "[dispatch-pass]" in n["text"])
+rec("dispatcher_mode_pass_notifies_the_dispatcher", bool(dp_pass) and "dispatch_cancel" in dp_pass_all and ("cache" in dp_pass_all or "cache2" in dp_pass_all) and "工作目录" in dp_pass_all, evidence=(dp_pass_all or "")[:500])
 # inside the workspace, but the command is one the dispatcher itself would have to ask about (network): escalated
 ws_c = worker_session_at(dp_proj, "approval-seam")
 if dp_tid and ws_c: dispatch("task_patch", taskId=dp_tid, patch={"workerSessionId": ws_c})

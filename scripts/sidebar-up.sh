@@ -52,7 +52,7 @@ REPO_HOME="${DEMO_HOME:-$ROOT/dm}"; mkdir -p "$REPO_HOME"
 cat >"$OVERLAY" <<YAML
 - id: dsh-ensemble
   config:
-    holdRiskTools: false
+    holdRiskTools: true
     riskTools: [bash]
     riskPatterns: ['dsh-risk']
     holdMode: approval-seam

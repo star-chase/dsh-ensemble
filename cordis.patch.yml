@@ -1,5 +1,5 @@
-# Host plugin plus two agent presets. Default holdRiskTools stays false so a
-# live dispatch-dev instance (e.g. :3083) is unchanged if this file reloads.
+# Host plugin plus two agent presets. holdRiskTools defaults to true: risky member
+# commands are held for approval unless the profile turns the switch off.
 # Dispatcher tools are only composed into dispatch-front (agent-scoped).
 - insert:
     - id: dsh-ensemble
@@ -8,13 +8,14 @@
         riskTools: [bash]
         riskPatterns: ['dsh-risk']
         ssePath: /dispatch-board/events
-        holdRiskTools: false
+        holdRiskTools: true
         approvalMode: ask      # ask (default) | dispatcher (inside the dispatcher's own rights: let through + logged, beyond: ask the user) | auto (everything let through + logged); member-mode checks stay on in all three
         # dispatcherPaths: []                 # dispatcher mode: extra writable roots besides the dispatcher's own workspace
         # dispatcherEscalatePatterns: []      # dispatcher mode: regexes the dispatcher itself would have to ask about (empty = built-in list)
         holdMode: approval-seam
         holdTimeoutMs: 8000
         noticeDelayMs: 250  # delay before announcing a new pending approval to the dispatcher
+        passNoticeDelayMs: 800  # debounce before telling the dispatcher about a rule-based pass (dispatcher / auto); rapid passes batch
         wakeDebounceMs: 300   # idle dispatcher: debounce before a completion wake prompt
         wakeBusyPollMs: 400   # busy dispatcher: poll interval, events coalesce into one prompt
         workspaces: []        # extra allowed workspace roots for the team UI / dispatcher team drafts

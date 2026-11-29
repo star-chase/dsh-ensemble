@@ -124,6 +124,7 @@ if [[ "${EVAL_MOCK:-0}" == "1" ]]; then
   cat >"$OVERLAY" <<YAML
 - id: dsh-ensemble
   config:
+    # smoke run: turn holding off (plugin default is now true) so the mock harness is not blocked on approvals
     holdRiskTools: false
     holdTimeoutMs: 30000
     testRoutes: true
