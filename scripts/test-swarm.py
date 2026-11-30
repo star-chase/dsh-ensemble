@@ -530,9 +530,26 @@ def run_swarm():
         mx = max((r.get("seq") or 0) for r in rows2) if rows2 else 0
         st, gs = http("GET", f"{SW_API}/graph?actor={SV}&since={mx - 2}")
         rec("graph_since_for_incremental_replay", all((r.get("seq") or 0) > mx - 2 for r in gs.get("rows") or []) and len(gs.get("rows") or []) <= 2, evidence=len(gs.get("rows") or []))
+        db_f = _pl.Path(_o.environ.get("DSH_HOME", "")) / "dispatch-board" / "board.db"
         f = _pl.Path(_o.environ.get("DSH_HOME", "")) / "dispatch-board" / "interactions.json"
-        ok = wait_until("graph persisted", lambda: f.exists() and len(_j.loads(f.read_text()).get("rows") or []) > 5, timeout=8)
-        rec("graph_persisted_without_secrets", bool(ok) and (TOKEN not in f.read_text() if f.exists() and TOKEN else True), evidence={"exists": f.exists()})
+        def _graph_persisted():
+            if db_f.exists():
+                import sqlite3
+                con = sqlite3.connect(str(db_f))
+                try:
+                    n = con.execute("SELECT COUNT(*) FROM interactions").fetchone()[0]
+                    return n > 5
+                finally:
+                    con.close()
+            return f.exists() and len(_j.loads(f.read_text()).get("rows") or []) > 5
+        ok = wait_until("graph persisted", _graph_persisted, timeout=8)
+        no_secret = True
+        if TOKEN:
+            if db_f.exists():
+                no_secret = TOKEN.encode("utf-8") not in db_f.read_bytes()
+            elif f.exists():
+                no_secret = TOKEN not in f.read_text()
+        rec("graph_persisted_without_secrets", bool(ok) and no_secret, evidence={"db": db_f.exists(), "json": f.exists()})
         st, gu = http("GET", f"{SW_API}/graph", token=None)
         rec("graph_needs_identity", st in (401, 403), evidence={"status": st})
     sw_guard("graph", graph_flow)

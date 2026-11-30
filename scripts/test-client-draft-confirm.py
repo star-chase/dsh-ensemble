@@ -3,7 +3,7 @@ confirmDraft/rejectDraft return user-only if actor is present in query, header, 
 """
 import pathlib, re, sys
 src = (pathlib.Path(__file__).resolve().parents[1] / "lib" / "client.js").read_text()
-m = re.search(r"draft:\s*async\s*\(id,\s*ok\)\s*=>\s*\{(.*?)\n        \},", src, re.S)
+m = re.search(r"draft:\s*async\s*\(id,\s*ok\)\s*=>\s*\{(.*?)\n\s*\},", src, re.S)
 if not m:
     print("FAIL: could not find go.draft in lib/client.js")
     sys.exit(1)

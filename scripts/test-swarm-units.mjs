@@ -270,9 +270,11 @@ safe('graph_unit_log_ring_persist_reload', () => {
     const d1 = again.list({ dispatcherId: 'D1' })
     const lim = again.list({ limit: 2 })
     const since = again.list({ since: 6 })
+    const persistedBefore = again.size()
     const next = again.record({ from: 'user', to: 'dispatcher', kind: 'message', label: 'x'.repeat(200) })
-    const persisted = JSON.parse(readFileSync(file, 'utf8')).rows.length
-    rec('graph_unit_log_ring_persist_reload', bad === null && seen.length === 7 && rows.length === 5 && rows[0].seq === 3 && d1.every((r) => r.dispatcherId === 'D1') && lim.length === 2 && since.length === 1 && next.seq === 8 && next.label.length === 80 && persisted === 5, { rows: rows.map((r) => r.seq), d1: d1.length, since: since.length, next: next.seq })
+    const hasDb = readdirSyncSafe(dir).includes('board.db')
+    log.close?.(); again.close?.()
+    rec('graph_unit_log_ring_persist_reload', bad === null && seen.length === 7 && rows.length === 5 && rows[0].seq === 3 && d1.every((r) => r.dispatcherId === 'D1') && lim.length === 2 && since.length === 1 && next.seq === 8 && next.label.length === 80 && persistedBefore === 5 && hasDb, { rows: rows.map((r) => r.seq), d1: d1.length, since: since.length, next: next.seq, persistedBefore, hasDb })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 safe('graph_unit_build_weights_and_nodes', () => {
@@ -527,7 +529,7 @@ safe('swarm_view_unit_member_add_remove_are_posts', () => {
 
 // ---------------- client i18n (lib/client.js, evaluated without a browser) ----------------
 const clientSrc = readFileSync(join(here, '..', 'lib', 'client.js'), 'utf8')
-const i18nSrc = clientSrc.slice(clientSrc.indexOf('const DICT'), clientSrc.indexOf('const VST = new Proxy'))
+const i18nSrc = clientSrc.slice(clientSrc.search(/(?:const|var) DICT\b/), clientSrc.search(/(?:const|var) VST = new Proxy/))
 const makeI18n = ({ nav = 'en-US', dsh = null } = {}) => {
   const ls = { v: null, getItem() { return this.v }, setItem(k, v) { this.v = v }, removeItem() { this.v = null } }
   const hooks = { useState: (x) => [x, () => {}], useEffect: () => {} }
@@ -544,7 +546,7 @@ safe('i18n_unit_dictionaries_have_the_same_keys_and_placeholders', () => {
 })
 safe('i18n_unit_every_T_key_used_in_the_client_exists', () => {
   const { DICT } = makeI18n()
-  const used = [...clientSrc.matchAll(/\bT\('([\w.\-]+)'/g)].map((m) => m[1])
+  const used = [...clientSrc.matchAll(/\bT\(['"]([\w.\-]+)['"]/g)].map((m) => m[1])
   const missing = [...new Set(used)].filter((k) => !k.endsWith('.')).filter((k) => DICT.zh[k] == null || DICT.en[k] == null)
   const dyn = ['st.running', 'st.queued', 'st.succeeded', 'st.failed', 'st.cancelled', 'st.needs-takeover', 'vst.suggested', 'vst.passed', 'vst.unavailable', 'mode.readonly', 'mode.write', 'mode.auto'].filter((k) => DICT.zh[k] == null || DICT.en[k] == null)
   rec('i18n_unit_every_T_key_used_in_the_client_exists', used.length > 80 && !missing.length && !dyn.length, { used: used.length, missing, dyn })
@@ -564,7 +566,7 @@ safe('i18n_unit_T_interpolation_and_fallback', () => {
 safe('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', () => {
   const { TAG_EN, tagLabel, srvText } = makeI18n({ dsh: 'en' })
   const src = readFileSync(join(here, '..', 'lib', 'swarm-view.js'), 'utf8')
-  const tags = [...new Set([...src.matchAll(/'([\u4e00-\u9fff]{2,5})'/g)].map((m) => m[1]))].filter((t) => /^(派单|插话|取消|改派|交验收|复验|验收问题|完成|失败|监控|请求审批|审批决定|新成员|移除成员|受阻|部分完成|通过|未通过|无结论|汇报|验收)$/.test(t))
+  const tags = [...new Set([...src.matchAll(/['"]([\u4e00-\u9fff]{2,5})['"]/g)].map((m) => m[1]))].filter((t) => /^(派单|插话|取消|改派|交验收|复验|验收问题|完成|失败|监控|请求审批|审批决定|新成员|移除成员|受阻|部分完成|通过|未通过|无结论|汇报|验收)$/.test(t))
   const missing = tags.filter((t) => !TAG_EN[t])
   const body = srvText('负责：`a.py`、`b.py`\n不要碰：`c.py`\n完成标准：pytest\n改了：\n- x\n没做完：y\n测试：`pytest`')
   rec('i18n_unit_every_stored_tag_has_an_english_label_and_bodies_translate', tags.length >= 15 && !missing.length && tagLabel('派单') === 'Dispatch' && makeI18n({ dsh: 'zh' }).tagLabel('派单') === '派单' && body.includes('Owns: `a.py`, `b.py`') && body.includes('Must not touch:') && body.includes('Done when: pytest') && body.includes('Changed:') && body.includes('Tests: `pytest`'), { tags: tags.length, missing, body })
@@ -730,14 +732,279 @@ safe('auth_unit_trusted_cidrs_for_docker_bridge', () => {
 }
 
 safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
-  const hasActorSse = clientSrc.includes("new EventSource(B + '/events' + q(actor))") && !clientSrc.includes("new EventSource(B + '/events')")
-  const has30sPoll = clientSrc.includes('POLL_FALLBACK_MS = 30000')
-  const hasTier3 = ['delete_team', 'risky_task', 'member_change'].every((k) => clientSrc.includes(`kind === '${k}'`))
-  const hasApprovalDetails = clientSrc.includes('data-approval-cmd') && clientSrc.includes("T('ov.ap.member'")
+  const hasActorSse = /new EventSource\(B \+ ['"]\/events['"] \+ q\(actor\)\)/.test(clientSrc) && !/new EventSource\(B \+ ['"]\/events['"]\)/.test(clientSrc)
+  const has30sPoll = /POLL_FALLBACK_MS = (?:30000|3e4)/.test(clientSrc)
+  const hasTier3 = ['delete_team', 'risky_task', 'member_change'].every((k) => new RegExp(`kind === ['"]${k}['"]`).test(clientSrc))
+  const hasApprovalDetails = clientSrc.includes('data-approval-cmd') && /T\(['"]ov\.ap\.member['"]/.test(clientSrc)
   const cssFixed = !clientSrc.includes('!important}}{margin-left:auto') && clientSrc.includes('.sw-links{margin-left:auto')
-  const effectWrap = clientSrc.includes("ctx.effect(() => ctx.slots.inject('conversation.view'")
+  const effectWrap = /ctx\.effect\(\s*\(\)\s*=>\s*ctx\.slots\.inject\(\s*['"]conversation\.view['"]/.test(clientSrc)
   rec('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', hasActorSse && has30sPoll && hasTier3 && hasApprovalDetails && cssFixed && effectWrap, { hasActorSse, has30sPoll, hasTier3, hasApprovalDetails, cssFixed, effectWrap })
 })
+
+// ---------------- Phase 2: SQLite migration & Git-aware snapshot ----------------
+{
+  const { createStore } = await lib('store.js')
+  const { createInteractionLog } = await lib('graph.js')
+  const dir = mkdtempSync(join(tmpdir(), 'sqlite-migrate-'))
+  try {
+    writeFileSync(join(dir, 'tasks.json'), JSON.stringify({ items: [{ id: 'task-legacy-1', goal: 'legacy task', status: 'succeeded', dispatcherId: 'disp-1', workerSessionId: 'w-1' }] }))
+    writeFileSync(join(dir, 'teams.json'), JSON.stringify({ items: [{ id: 'team-legacy', name: 'Legacy', project: '/proj', ownerId: 'disp-1', scope: { teams: ['x'] }, members: [{ role: 'dev', mode: 'write' }] }] }))
+    writeFileSync(join(dir, 'preferences.json'), JSON.stringify({ items: { globalKey: { value: 'g' } }, byDispatcher: { 'disp-1': { lang: { value: 'zh' } } } }))
+    writeFileSync(join(dir, 'conventions.json'), JSON.stringify({ items: { '*': { text: 'global-conv' } }, byDispatcher: { 'disp-1': { '/proj': { text: 'proj-conv' } } } }))
+    writeFileSync(join(dir, 'dispatchers.json'), JSON.stringify({ items: { 'disp-1': { id: 'disp-1', sessionId: 's-1', scope: { teams: ['x'] } } }, bindings: { 's-1': 'disp-1' } }))
+    writeFileSync(join(dir, 'audit.json'), JSON.stringify({ items: [{ id: 'audit-old', dispatcherId: 'disp-1', action: 'disable_team', summary: 'old', reported: false }] }))
+    writeFileSync(join(dir, 'permission-prefs.json'), JSON.stringify({ silent: { quiet_approvals: true } }))
+    writeFileSync(join(dir, 'team-drafts.json'), JSON.stringify({ items: [{ id: 'req-1', status: 'pending', dispatcherId: 'disp-1', kind: 'team' }] }))
+    writeFileSync(join(dir, 'interactions.json'), JSON.stringify({ rows: [{ seq: 3, from: 'user', to: 'dispatcher', kind: 'message', dispatcherId: 'disp-1', label: 'hi' }] }))
+
+    const s1 = createStore(dir)
+    const g1 = createInteractionLog({ file: join(dir, 'interactions.json'), db: s1.db })
+    const migratedOk =
+      s1.getTask('task-legacy-1')?.goal === 'legacy task'
+      && s1.getTeam('team-legacy')?.name === 'Legacy'
+      && !('scope' in (s1.getTeam('team-legacy') || {}))
+      && !('scope' in (s1.getDispatcher('disp-1') || {}))
+      && s1.preferences('disp-1').lang?.value === 'zh'
+      && s1.getConvention('/proj', 'disp-1') === 'proj-conv'
+      && s1.listAudit().length === 1
+      && s1.permissionPrefs().silent?.quiet_approvals === true
+      && s1.getDraft('req-1')?.status === 'pending'
+      && g1.size() === 1
+      && g1.list({ dispatcherId: 'disp-1' })[0]?.seq === 3
+    s1.upsertTask({ id: 'task-new-2', goal: 'sqlite native', status: 'running', dispatcherId: 'disp-1' })
+    g1.record({ from: 'dispatcher', to: 'm:team-legacy/dev', kind: 'dispatch', dispatcherId: 'disp-1', taskId: 'task-new-2' })
+    s1.close()
+
+    const s2 = createStore(dir)
+    const g2 = createInteractionLog({ file: join(dir, 'interactions.json'), db: s2.db })
+    const reopenOk =
+      s2.getTask('task-new-2')?.goal === 'sqlite native'
+      && s2.getTask('task-legacy-1')?.status === 'succeeded'
+      && g2.size() === 2
+      && g2.list({ dispatcherId: 'disp-1', since: 3 }).length === 1
+      && readdirSyncSafe(dir).includes('board.db')
+      && readdirSyncSafe(dir).includes('tasks.json.migrated')
+    s2.close()
+    rec('sqlite_unit_migration_from_legacy_json_and_reopen', migratedOk && reopenOk, { migratedOk, reopenOk })
+  } catch (error) {
+    rec('sqlite_unit_migration_from_legacy_json_and_reopen', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+{
+  const { execFileSync } = await import('node:child_process')
+  const { takeSnapshot, diffSnapshots, pruneSnapshotFiles } = await lib('snapshot.js')
+  const repo = mkdtempSync(join(tmpdir(), 'snap-git-'))
+  const snapDir = mkdtempSync(join(tmpdir(), 'snap-prune-'))
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo })
+    writeFileSync(join(repo, 'a.txt'), 'alpha\n')
+    writeFileSync(join(repo, 'b.txt'), 'beta\n')
+    mkdirSync(join(repo, 'dist'), { recursive: true })
+    writeFileSync(join(repo, 'dist', 'bundle.js'), 'ignored\n')
+    execFileSync('git', ['add', 'a.txt', 'b.txt'], { cwd: repo })
+    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo })
+
+    const s0 = await takeSnapshot(repo)
+    writeFileSync(join(repo, 'a.txt'), 'alpha-edited\n')
+    writeFileSync(join(repo, 'new.txt'), 'untracked\n')
+    unlinkSync(join(repo, 'b.txt'))
+    const s1 = await takeSnapshot(repo)
+    const d1 = diffSnapshots(s0, s1)
+
+    // Revert a.txt back to exact committed bytes: hash must match ls-files blob SHA-1 (no false modification)
+    writeFileSync(join(repo, 'a.txt'), 'alpha\n')
+    const s2 = await takeSnapshot(repo)
+    const d02 = diffSnapshots(s0, s2)
+    // Subsequent task starting from s1 sees only changes made after s1, never prior deleted b.txt
+    const d12 = diffSnapshots(s1, s2)
+
+    // Prune test: 4 finished tasks + 1 active task, retain 2 finished -> removes 2 oldest finished tasks
+    for (const id of ['task-a', 'task-b', 'task-c', 'task-d', 'task-active']) {
+      writeFileSync(join(snapDir, `${id}.0.json`), '{}')
+      writeFileSync(join(snapDir, `${id}.state.json`), '{}')
+    }
+    const removed = await pruneSnapshotFiles(snapDir, new Set(['task-active']), 2)
+    const left = readdirSyncSafe(snapDir)
+
+    const ok =
+      s0.mode === 'git' && s1.mode === 'git'
+      && !('dist/bundle.js' in s0.files)
+      && JSON.stringify(d1) === JSON.stringify({ added: ['new.txt'], modified: ['a.txt'], deleted: ['b.txt'] })
+      && JSON.stringify(d02) === JSON.stringify({ added: ['new.txt'], modified: [], deleted: ['b.txt'] })
+      && JSON.stringify(d12) === JSON.stringify({ added: [], modified: ['a.txt'], deleted: [] })
+      && removed === 4 && left.includes('task-active.0.json') && left.length === 6
+    rec('snapshot_unit_git_fast_path_accuracy_revert_and_prune', ok, { mode: s0.mode, d1, d02, d12, removed, left: left.length })
+  } catch (error) {
+    rec('snapshot_unit_git_fast_path_accuracy_revert_and_prune', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+    rmSync(snapDir, { recursive: true, force: true })
+  }
+}
+
+// ---------------- Phase 3: DSH adapter, token budget breaker, /ensemble command, worktree, P2 cleanups ----------------
+{
+  const { createDshAdapter } = await lib('dsh-adapter.js')
+  const aNoPreset = createDshAdapter({ agents: { get: () => null }, sessionController: {} })
+  const aFalsyPreset = createDshAdapter({ agents: { get: () => null }, sessionController: {}, permissionPresets: { optionOf: () => null } })
+  const aLivePreset = createDshAdapter({
+    agents: { get: (id) => (id === 's1' ? { session: { header: { cwd: '/proj' } } } : null) },
+    sessionController: {},
+    permissionPresets: { optionOf: (k) => (k === 'auto' ? { id: 'auto' } : null), current: () => 'read-only' },
+    tokenMeter: { measure: () => ({ totalTokens: 1200, surfaceTokens: 900 }) },
+  })
+  const pol = aLivePreset.resolveSandboxPolicy(aLivePreset.getSession('s1'))
+  const polMissing = aNoPreset.resolveSandboxPolicy(null)
+  const tok = aLivePreset.measureTokens('s1')
+  rec(
+    'adapter_unit_auto_preset_live_sandbox_and_tokens',
+    !aNoPreset.autoPresetLive() && !aFalsyPreset.autoPresetLive() && aLivePreset.autoPresetLive()
+      && pol.mode === 'read-only' && pol.workspaceRoot === '/proj'
+      && polMissing.mode === 'read-only'
+      && tok?.totalTokens === 1200 && tok?.surfaceTokens === 900,
+    { pol, polMissing, tok },
+  )
+}
+
+{
+  const { createStore } = await lib('store.js')
+  const { createDshAdapter } = await lib('dsh-adapter.js')
+  const { createBudgetTracker } = await lib('budget.js')
+  const dir = mkdtempSync(join(tmpdir(), 'budget-unit-'))
+  try {
+    const store = createStore(dir)
+    let curTokens = 400
+    const adapter = createDshAdapter({
+      agents: { get: (id) => (id === 'w1' ? { session: { id: 'w1' } } : null) },
+      sessionController: {},
+      tokenMeter: { measure: () => ({ totalTokens: curTokens, surfaceTokens: curTokens }) },
+    })
+    store.upsertTask({ id: 'task-b1', status: 'running', role: 'dev', dispatcherId: 'D1', workerSessionId: 'w1' })
+    const tripped = []
+    const budget = createBudgetTracker({
+      adapter,
+      store,
+      config: { taskTokenBudget: 1000, dispatcherTokenBudget: 1200 },
+      onTaskLimitExceeded: (task, usage, limit) => { tripped.push({ id: task.id, total: usage.totalTokens, limit }) },
+    })
+    const r1 = await budget.recordSessionUsage('w1')
+    const chk1 = budget.checkDispatcherBudget('D1')
+    curTokens = 1250
+    const r2 = await budget.recordSessionUsage('w1')
+    const r3 = await budget.recordSessionUsage('w1') // must not double-trip
+    const chk2 = budget.checkDispatcherBudget('D1')
+    const sum = budget.summary({ dispatcherId: 'D1' })
+    const auditHit = store.listAudit().some((a) => a.action === 'token_budget_exceeded')
+    store.close()
+    rec(
+      'budget_unit_tracker_and_circuit_breaker',
+      !r1.tripped && chk1.ok && r2.tripped && !r3.tripped && tripped.length === 1 && !chk2.ok && sum.totalTokens === 1250 && sum.exceededTasks.includes('task-b1') && auditHit,
+      { r1, r2, chk1, chk2, tripped, sum: { total: sum.totalTokens, exceeded: sum.exceededTasks }, auditHit },
+    )
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+{
+  const { executeEnsembleCommand, registerEnsembleCommand } = await lib('commands.js')
+  const { createDshAdapter } = await lib('dsh-adapter.js')
+  const registered = []
+  const adapter = createDshAdapter({
+    agents: { get: () => null },
+    sessionController: {},
+    commands: { register: (spec) => { registered.push(spec); return () => {} } },
+  })
+  const fakeBoard = {
+    listTeams: async () => ({ items: [{ id: 't1' }] }),
+    listTasks: async () => ({ items: [{ id: 'task-1', role: 'dev', status: 'running', goal: 'fix bug' }] }),
+    listApprovals: () => ({ items: [] }),
+    approvalModeOf: () => 'ask',
+    setApprovalMode: () => ({ ok: false, error: 'user-request-required' }),
+    budgetSummary: () => ({ ok: true, totalTokens: 500, taskTokenBudget: 2000, dispatcherTokenBudget: 0, taskCount: 1, exceededTasks: [] }),
+  }
+  const dispose = registerEnsembleCommand({ adapter, board: fakeBoard })
+  const st = await executeEnsembleCommand({ board: fakeBoard, sessionId: 's1', argsText: 'status' })
+  const bg = await executeEnsembleCommand({ board: fakeBoard, sessionId: 's1', argsText: 'budget' })
+  const hp = await executeEnsembleCommand({ board: fakeBoard, sessionId: 's1', argsText: 'help' })
+  dispose()
+  rec(
+    'commands_unit_ensemble_slash_command',
+    registered.length === 1 && registered[0].name === 'ensemble'
+      && st.ok && st.text.includes('小队 1 个') && st.text.includes('task-1')
+      && bg.ok && bg.text.includes('500 tokens')
+      && hp.ok && hp.text.includes('/ensemble status'),
+    { reg: registered.length, st: st.text.slice(0, 80), bg: bg.text.slice(0, 80) },
+  )
+}
+
+{
+  const { execFileSync } = await import('node:child_process')
+  const { createTaskWorktree, inspectTaskWorktree, mergeTaskWorktree, discardTaskWorktree } = await lib('worktree.js')
+  const repo = mkdtempSync(join(tmpdir(), 'wt-repo-'))
+  const wtRoot = mkdtempSync(join(tmpdir(), 'wt-root-'))
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo })
+    writeFileSync(join(repo, 'app.txt'), 'v1\n')
+    execFileSync('git', ['add', 'app.txt'], { cwd: repo })
+    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo })
+
+    const c1 = await createTaskWorktree({ repoDir: repo, worktreesRoot: wtRoot, taskId: 'task-wt1' })
+    const c2 = await createTaskWorktree({ repoDir: repo, worktreesRoot: wtRoot, taskId: 'task-wt2' })
+    writeFileSync(join(c1.worktree.path, 'feature.txt'), 'from-worktree\n')
+    writeFileSync(join(c2.worktree.path, 'scratch.txt'), 'discard-me\n')
+    const insp = await inspectTaskWorktree(c1.worktree)
+    // Main repo still clean before merge
+    const isolatedBeforeMerge = !readdirSyncSafe(repo).includes('feature.txt')
+    const merged = await mergeTaskWorktree(c1.worktree, { commitMessage: 'merge feature' })
+    const landedInMain = readFileSync(join(repo, 'feature.txt'), 'utf8') === 'from-worktree\n'
+    const discarded = await discardTaskWorktree(c2.worktree)
+    const notInMain = !readdirSyncSafe(repo).includes('scratch.txt')
+    rec(
+      'worktree_unit_create_inspect_merge_and_discard',
+      c1.ok && c2.ok && insp.ok && insp.dirtyFiles.includes('feature.txt') && isolatedBeforeMerge && merged.ok && landedInMain && discarded.ok && notInMain,
+      { c1: c1.ok, insp, isolatedBeforeMerge, merged, landedInMain, discarded, notInMain },
+    )
+  } catch (error) {
+    rec('worktree_unit_create_inspect_merge_and_discard', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+    rmSync(wtRoot, { recursive: true, force: true })
+  }
+}
+
+{
+  const svMod = await lib('swarm-view.js')
+  safe('p2_unit_unified_verdict_and_nudge_dedupe', () => {
+    const rAccept = report.normalizeReport({ status: 'done', summary: 'ok', verdict: 'accepted' })
+    const rNeedsFix = report.normalizeReport({ status: 'done', summary: 'bad', verdict: 'needs_fix' })
+    const rZhPass = report.normalizeReport({ status: 'done', summary: 'ok', verdict: '验收通过' })
+    const rZhFail = report.normalizeReport({ status: 'done', summary: 'bad', verdict: '验收未通过' })
+    const vSame = verify.normalizeVerdict('accepted') === 'pass' && verify.normalizeVerdict('needs_fix') === 'fail'
+    const b = svMod.buildSwarmBoard({
+      events: [{ type: 'user/message', at: '2026-01-01T00:00:05.000Z', text: '[dispatch-monitor] 任务卡住了' }],
+      rows: [
+        { seq: 1, at: '2026-01-01T00:00:05.500Z', from: 'monitor', to: 'dispatcher', kind: 'nudge', label: '任务卡住' },
+        { seq: 2, at: '2026-01-01T00:02:00.000Z', from: 'monitor', to: 'dispatcher', kind: 'nudge', label: '另一条无事件监控' },
+      ],
+      tasks: [],
+    })
+    const nudges = b.posts.filter((p) => p.kind === 'nudge')
+    rec(
+      'p2_unit_unified_verdict_and_nudge_dedupe',
+      rAccept.ok && rAccept.report.verdict === 'pass'
+        && rNeedsFix.ok && rNeedsFix.report.verdict === 'fail'
+        && rZhPass.ok && rZhPass.report.verdict === 'pass'
+        && rZhFail.ok && rZhFail.report.verdict === 'fail'
+        && vSame
+        && nudges.length === 2 && nudges[0].text.includes('任务卡住了') && nudges[1].text.includes('另一条无事件监控'),
+      { nudges: nudges.map((x) => x.text) },
+    )
+  })
+}
 
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
