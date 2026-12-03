@@ -884,6 +884,23 @@ safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
 }
 
 {
+  // Slash commands must reach DSH in its real shape: { name, description, input:{hint}, handler({agent, rawInput}) }.
+  const { createDshAdapter } = await lib('dsh-adapter.js')
+  const { registerEnsembleCommands } = await lib('commands.js')
+  const defs = []
+  const registry = { register: (d) => { defs.push(d); return () => {} } }
+  const adapter = createDshAdapter({ agents: { get: () => null }, sessionController: {} })
+  const board = { store: {}, adapter, listTeams: async () => ({ items: [] }), listTasks: async () => ({ items: [] }),
+    listApprovals: () => [], approvalModeOf: () => 'ask', budgetSummary: () => ({ ok: true, totalTokens: 0, taskCount: 0 }) }
+  registerEnsembleCommands({ adapter, board, registry })
+  const ens = defs.find((d) => d.name === 'ensemble')
+  const res = ens && await ens.handler({ agent: { session: { id: 's1' } }, rawInput: ' help' })
+  rec('commands_unit_real_dsh_registry_shape_and_handler',
+    defs.length === 4 && defs.every((d) => typeof d.handler === 'function' && typeof d.description === 'string' && !('execute' in d))
+      && ens.input && typeof ens.input.hint === 'string' && res?.kind === 'success' && /斜杠命令/.test(res.text), { names: defs.map((d) => d.name), res })
+}
+
+{
   const { createStore } = await lib('store.js')
   const { createDshAdapter } = await lib('dsh-adapter.js')
   const { createBudgetTracker } = await lib('budget.js')

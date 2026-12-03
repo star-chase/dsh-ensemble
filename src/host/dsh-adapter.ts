@@ -222,11 +222,38 @@ export function createDshAdapter(ctx: DshContext) {
     }
   }
 
-  function registerCommand(spec: Record<string, any>): () => void {
+  /**
+   * Register a slash command with DSH's `commands` registry. The real registry takes
+   * `{ name, description, input: { hint }, handler({ agent, rawInput }) => { kind, text } }`;
+   * our specs are written as `{ name, description, usage, execute(input) }` and translated here.
+   * `registry` is the `commands` service from a child context that injects it (the plugin's own
+   * context does not inject it, so reading `ctx.commands` there throws in cordis).
+   */
+  function registerCommand(spec: Record<string, any>, registry?: any): () => void {
     try {
-      // Property access must stay inside try: cordis throws when `commands` is not injected.
-      if (typeof ctx.commands?.register !== 'function') return () => {}
-      const dispose = ctx.commands.register(spec)
+      const reg = registry ?? ctx.commands // property access must stay inside try
+      if (typeof reg?.register !== 'function') return () => {}
+      const execute = spec.execute
+      const definition =
+        typeof execute === 'function' && typeof spec.handler !== 'function'
+          ? {
+              name: spec.name,
+              description: spec.description,
+              ...(spec.usage ? { input: { hint: String(spec.usage).replace(/^\/\S+\s*/, '') || spec.usage } } : {}),
+              async handler(invocation: any) {
+                try {
+                  const sessionId = invocation?.agent?.session?.id ?? invocation?.agent?.id ?? null
+                  const cwd = invocation?.agent?.session?.header?.cwd ?? null
+                  const res: any = await execute({ sessionId, cwd, args: String(invocation?.rawInput ?? '').trim() })
+                  const text = String(res?.text ?? res?.error ?? '')
+                  return res && res.ok === false ? { kind: 'error', text: text || 'failed' } : { kind: 'success', text }
+                } catch (error) {
+                  return { kind: 'error', text: String((error as any)?.message || error) }
+                }
+              },
+            }
+          : spec
+      const dispose = reg.register(definition)
       return typeof dispose === 'function' ? dispose : () => {}
     } catch {
       return () => {}

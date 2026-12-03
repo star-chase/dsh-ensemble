@@ -107,7 +107,14 @@ export function apply(ctx: DshContext, config: Record<string, any>): void {
   store.reloadDeclared().catch((error: any) => hooks.pushTrace({ hook: 'declared:load', error: String(error) }))
 
   const handler = createHttpHandler({ ctx, config, store, auth, board, hub, hooks })
-  ctx.effect(() => registerEnsembleCommands({ adapter: board.adapter, board }), 'dsh-ensemble: slash commands')
+  // `commands` is not part of this plugin's required injections (a missing registry must not block the
+  // plugin), so register through a child that activates only once the service is available.
+  ;(ctx as any).inject(['commands'], (sub: any) => {
+    sub.effect(
+      () => registerEnsembleCommands({ adapter: board.adapter, board, registry: sub.commands }),
+      'dsh-ensemble: slash commands',
+    )
+  })
   ctx.effect(() => () => store.close(), 'dsh-ensemble: sqlite cleanup')
   ctx.effect(
     () =>

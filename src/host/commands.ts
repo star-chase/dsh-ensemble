@@ -462,45 +462,66 @@ function parseCommandInput(input: any = {}) {
   return { sessionId: sessionId ? String(sessionId) : null, argsText, cwd }
 }
 
-export function registerEnsembleCommands({ adapter, board }: { adapter: DshAdapter; board: any }): () => void {
+export function registerEnsembleCommands({
+  adapter,
+  board,
+  registry,
+}: {
+  adapter: DshAdapter
+  board: any
+  /** DSH `commands` service (from a child context that injects it); defaults to the adapter's ctx. */
+  registry?: any
+}): () => void {
   const disposers = [
-    adapter.registerCommand({
-      name: 'ensemble',
-      description:
-        '启动调度员会话或查看合奏小队状态（start | status | dag | worktrees | budget | approvals | mode | help）',
-      usage: '/ensemble [start [目标] | status | dag | worktrees | budget | approvals | mode | help]',
-      async execute(input: any = {}) {
-        const { sessionId, argsText, cwd } = parseCommandInput(input)
-        return executeEnsembleCommand({ board, adapter, sessionId, argsText, cwd })
+    adapter.registerCommand(
+      {
+        name: 'ensemble',
+        description:
+          '启动调度员会话或查看合奏小队状态（start | status | dag | worktrees | budget | approvals | mode | help）',
+        usage: '/ensemble [start [目标] | status | dag | worktrees | budget | approvals | mode | help]',
+        async execute(input: any = {}) {
+          const { sessionId, argsText, cwd } = parseCommandInput(input)
+          return executeEnsembleCommand({ board, adapter, sessionId, argsText, cwd })
+        },
       },
-    }),
-    adapter.registerCommand({
-      name: 'approve',
-      description: '批准一条或全部待审批的成员高风险命令（/approve [id|all]）',
-      usage: '/approve [approvalId|all]',
-      async execute(input: any = {}) {
-        const { sessionId, argsText } = parseCommandInput(input)
-        return executeApproveCommand({ board, sessionId, argsText, allow: true })
+      registry,
+    ),
+    adapter.registerCommand(
+      {
+        name: 'approve',
+        description: '批准一条或全部待审批的成员高风险命令（/approve [id|all]）',
+        usage: '/approve [approvalId|all]',
+        async execute(input: any = {}) {
+          const { sessionId, argsText } = parseCommandInput(input)
+          return executeApproveCommand({ board, sessionId, argsText, allow: true })
+        },
       },
-    }),
-    adapter.registerCommand({
-      name: 'reject',
-      description: '拒绝一条或全部待审批的成员高风险命令（/reject [id|all]）',
-      usage: '/reject [approvalId|all]',
-      async execute(input: any = {}) {
-        const { sessionId, argsText } = parseCommandInput(input)
-        return executeApproveCommand({ board, sessionId, argsText, allow: false })
+      registry,
+    ),
+    adapter.registerCommand(
+      {
+        name: 'reject',
+        description: '拒绝一条或全部待审批的成员高风险命令（/reject [id|all]）',
+        usage: '/reject [approvalId|all]',
+        async execute(input: any = {}) {
+          const { sessionId, argsText } = parseCommandInput(input)
+          return executeApproveCommand({ board, sessionId, argsText, allow: false })
+        },
       },
-    }),
-    adapter.registerCommand({
-      name: 'mode',
-      description: '查看或切换当前会话的审批模式（ask | dispatcher | auto）',
-      usage: '/mode [ask|dispatcher|auto]',
-      async execute(input: any = {}) {
-        const { sessionId, argsText } = parseCommandInput(input)
-        return executeModeCommand({ board, sessionId, argsText })
+      registry,
+    ),
+    adapter.registerCommand(
+      {
+        name: 'mode',
+        description: '查看或切换当前会话的审批模式（ask | dispatcher | auto）',
+        usage: '/mode [ask|dispatcher|auto]',
+        async execute(input: any = {}) {
+          const { sessionId, argsText } = parseCommandInput(input)
+          return executeModeCommand({ board, sessionId, argsText })
+        },
       },
-    }),
+      registry,
+    ),
   ]
   return () => {
     for (const fn of disposers) {
