@@ -383,12 +383,21 @@ export function createBoardCore({
     const members: Record<string, any> = {}
     for (const m of team.members || []) {
       const mine = tasks.filter((t: any) => t.role === m.role)
+      const running = mine.filter((t: any) => t.status === 'running' || t.status === 'starting').length
       members[m.role] = {
-        running: mine.filter((t: any) => t.status === 'running' || t.status === 'starting').length,
-        queued: mine.filter((t: any) => t.status === 'queued').length,
-        maxConcurrent: m.maxConcurrent || 1,
-        lifecycle: memberMode(team, m),
+        role: m.role,
+        preset: m.preset,
+        model: m.model,
+        description: m.description || null,
+        lifecycle: m.lifecycle || 'ephemeral',
+        mode: m.mode || DEFAULT_MODE,
+        writeGlobs: m.writeGlobs || null,
+        cwd: m.cwd || team.project || null,
         sessionId: m.sessionId || null,
+        maxConcurrent: m.maxConcurrent,
+        running,
+        queued: mine.filter((t: any) => t.status === 'queued').length,
+        free: running < (m.maxConcurrent || 1),
       }
     }
     return {

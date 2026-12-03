@@ -291,7 +291,7 @@ export function createTeamDrafts(core: BoardCore) {
       return { ok: true, blocked: true, team: res.team, message: res.team?.blockedMessage }
     }
     notify?.({ type: 'team', kind: 'deleted', teamId: tid })
-    return { ok: true, deleted: res.deleted, teamId: tid }
+    return { ok: true, deleted: res.deleted ? tid : false, teamId: tid }
   }
 
   function requestBase(actor: any, kind: string, summary: string, extra: Record<string, any>) {
