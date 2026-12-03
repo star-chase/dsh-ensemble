@@ -51,7 +51,7 @@ export async function startDispatcherSession({
   }
   const resolvedCwd =
     String(cwd || '').trim() ||
-    (sessionId ? adapter.sessionCwd(sessionId) : null) ||
+    (sessionId ? await adapter.sessionCwd(sessionId) : null) ||
     store?.workspacesDir ||
     process.cwd()
   try {

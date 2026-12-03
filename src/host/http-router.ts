@@ -258,7 +258,7 @@ export function createHttpHandler({
     if (pathname === '/dispatch-board/api/options' && req.method === 'GET') {
       const u = new URL(req.url ?? '/', 'http://127.0.0.1')
       const sid = u.searchParams.get('sessionId') || actorOf(req) || ''
-      const curCwd = sid ? board.adapter?.sessionCwd?.(sid) : null
+      const curCwd = sid ? await board.adapter?.sessionCwd?.(sid) : null
       const teams = store.listTeams()
       const presets = new Set(['dispatch-worker'])
       const models = new Map<string, any>()
