@@ -223,8 +223,9 @@ export function createDshAdapter(ctx: DshContext) {
   }
 
   function registerCommand(spec: Record<string, any>): () => void {
-    if (typeof ctx.commands?.register !== 'function') return () => {}
     try {
+      // Property access must stay inside try: cordis throws when `commands` is not injected.
+      if (typeof ctx.commands?.register !== 'function') return () => {}
       const dispose = ctx.commands.register(spec)
       return typeof dispose === 'function' ? dispose : () => {}
     } catch {

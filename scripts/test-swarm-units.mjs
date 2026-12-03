@@ -870,6 +870,20 @@ safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
 }
 
 {
+  // Regression: cordis ctx throws on property access when a service is not injected.
+  const { createDshAdapter } = await lib('dsh-adapter.js')
+  const throwing = new Proxy({ agents: { get: () => null }, sessionController: {} }, {
+    get(target, prop) {
+      if (prop === 'commands') throw new Error('cannot get property "commands" without inject')
+      return target[prop]
+    },
+  })
+  let a, off, threw = null
+  try { a = createDshAdapter(throwing); off = a.registerCommand({ name: 'x' }) } catch (e) { threw = String(e) }
+  rec('adapter_unit_register_command_survives_missing_commands_inject', !threw && typeof off === 'function' && off() === undefined, { threw })
+}
+
+{
   const { createStore } = await lib('store.js')
   const { createDshAdapter } = await lib('dsh-adapter.js')
   const { createBudgetTracker } = await lib('budget.js')
