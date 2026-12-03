@@ -48,6 +48,7 @@ export function statusOf(body: any): number {
   if (body.code === 'dispatcher-online') return 409
   if (body.code === 'needs-confirm') return 400
   if (body.code === 'needs-user-confirm') return 409
+  if (['merge-conflict', 'main-dirty', 'worktree-not-active', 'dep-failed'].includes(body.code)) return 409
   if (body.code === 'policy-loosen') return 400
   if (body.code === 'user-only') return 403
   if (
@@ -59,6 +60,11 @@ export function statusOf(body: any): number {
       'role-required',
       'duplicate-role',
       'bad-team-id',
+      'no-worktree',
+      'bad-depends-on',
+      'unknown-dep',
+      'dep-cycle',
+      'bad-workflow',
     ].includes(body.code)
   ) {
     return 400

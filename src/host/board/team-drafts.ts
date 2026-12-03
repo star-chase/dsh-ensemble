@@ -19,6 +19,8 @@ export const REQUEST_LABEL: Record<string, string> = {
   team: '创建小队',
   delete_team: '删除小队',
   member_change: '加成员 / 提权限',
+  worktree_merge: '合并隔离分支',
+  worktree_discard: '丢弃隔离改动',
 }
 
 function slugOf(name: string): string {
@@ -220,6 +222,22 @@ export function createTeamDrafts(core: BoardCore) {
       createdAt: existing.createdAt,
       createdBy: existing.createdBy,
     })
+    if (Array.isArray(patch.members)) {
+      for (const m of team.members || []) {
+        if (!m.sessionId) continue
+        const live = workers.parentAgent(m.sessionId)
+        if (live) {
+          workers.applyMode(m.sessionId, {
+            mode: m.mode,
+            writeGlobs: m.writeGlobs,
+            cwd: workers.modeOf(m.sessionId)?.cwd || m.cwd || team.project,
+            role: m.role,
+            teamId: team.id,
+            agent: live,
+          })
+        }
+      }
+    }
     notify?.({ type: 'team', kind: 'updated', teamId: id, team, overlay: Boolean(team.overlay) })
     return { ok: true, team, overlay: Boolean(team.overlay), source: team.source }
   }
@@ -367,6 +385,11 @@ export function createTeamDrafts(core: BoardCore) {
       'verify',
       'verifyWith',
       'verifyTeam',
+      'worktree',
+      'dependsOn',
+      'workflowId',
+      'stepKey',
+      'stage',
     ]) {
       if (input[k] !== undefined) pick[k] = input[k]
     }
@@ -419,12 +442,24 @@ export function createTeamDrafts(core: BoardCore) {
         `验收策略：${vLabel[t.verify.policy]}${t.verify.role ? `（${t.verify.role}）` : ''}，最多 ${t.verify.maxRounds} 轮`,
       )
     }
+    if (t.worktreeIsolation) {
+      lines.push('隔离模式：Git Worktree 隔离（每个写手任务在独立分支工作树执行，验收后由用户决定合并或丢弃）')
+    }
     for (const n of draft.notes || []) lines.push(`注意：${n}`)
     lines.push('请把这份草稿的内容告诉用户，并请用户在看板上确认或放弃；确认后该小队归你所有。')
     return lines.join('\n')
   }
 
-  async function draftTeam({ actor, prompt, name, description, project, members, verify }: any = {}) {
+  async function draftTeam({
+    actor,
+    prompt,
+    name,
+    description,
+    project,
+    members,
+    verify,
+    worktreeIsolation,
+  }: any = {}) {
     if (!actor) return { ok: false, error: 'actor is required' }
     if (storeIsWorker(actor)) return { ok: false, code: 'worker-forbidden', error: 'worker 会话不能起草小队' }
     const teamName = String(name || '').trim()
@@ -500,6 +535,7 @@ export function createTeamDrafts(core: BoardCore) {
         project: teamProject,
         members: out,
         ...(normalizeVerifyPolicy(verify) ? { verify: normalizeVerifyPolicy(verify) } : {}),
+        ...(worktreeIsolation ? { worktreeIsolation: true } : {}),
       },
       notes,
     }
@@ -536,13 +572,40 @@ export function createTeamDrafts(core: BoardCore) {
     const base = draft.team
     const e = edits && typeof edits === 'object' ? edits : {}
     const byRole = new Map((Array.isArray(e.members) ? e.members : []).map((m: any) => [m.role, m]))
-    const members = base.members.map((m: any) => {
+    const mergeMemberPatch = (m: any, patch: any) => {
       const { clamped: _clamped, ...rest } = m
-      const patch: any = byRole.get(m.role) || {}
-      const mode = isMemberMode(patch.mode) ? patch.mode : rest.mode
+      const kind = patch.kind !== undefined ? (patch.kind === 'verifier' ? 'verifier' : undefined) : rest.kind
+      const rawMode = isMemberMode(patch.mode) ? patch.mode : rest.mode
+      const mode = kind === 'verifier' ? 'readonly' : rawMode
       const writeGlobs = patch.writeGlobs !== undefined ? normalizeGlobs(patch.writeGlobs) : rest.writeGlobs
-      return { ...rest, mode, writeGlobs: mode === 'write' ? writeGlobs : undefined }
-    })
+      const model = patch.model !== undefined ? String(patch.model || '').trim() || undefined : rest.model
+      const provider = patch.provider !== undefined ? String(patch.provider || '').trim() || undefined : rest.provider
+      const lifecycle =
+        patch.lifecycle === 'resident' || patch.lifecycle === 'ephemeral' ? patch.lifecycle : rest.lifecycle
+      const description =
+        patch.description !== undefined ? String(patch.description || '').trim() || undefined : rest.description
+      const cwd = patch.cwd !== undefined ? (patch.cwd ? normalizeProject(String(patch.cwd)) : undefined) : rest.cwd
+      return {
+        ...rest,
+        kind,
+        mode,
+        writeGlobs: mode === 'write' ? writeGlobs : undefined,
+        model,
+        provider,
+        lifecycle,
+        description,
+        cwd,
+      }
+    }
+    const members =
+      e.replaceMembers && Array.isArray(e.members) && e.members.length
+        ? e.members
+            .map((raw: any) => {
+              const old = (base.members || []).find((x: any) => x.role === raw.role)
+              return old ? mergeMemberPatch(old, raw) : normalizeMember(raw)
+            })
+            .filter((m: any) => m.role)
+        : base.members.map((m: any) => mergeMemberPatch(m, byRole.get(m.role) || {}))
     const created: any = await createTeam({
       id: base.id,
       name: String(e.name || base.name).trim() || base.name,
@@ -551,6 +614,9 @@ export function createTeamDrafts(core: BoardCore) {
       members,
       ...((e.verify !== undefined ? normalizeVerifyPolicy(e.verify) : base.verify)
         ? { verify: e.verify !== undefined ? normalizeVerifyPolicy(e.verify) : base.verify }
+        : {}),
+      ...((e.worktreeIsolation !== undefined ? Boolean(e.worktreeIsolation) : Boolean(base.worktreeIsolation))
+        ? { worktreeIsolation: true }
         : {}),
       createdBy: draft.dispatcherId,
       ownerId: draft.dispatcherId,
@@ -839,6 +905,43 @@ export function createTeamDrafts(core: BoardCore) {
     return putRequest(req, '已发起成员/权限变更请求')
   }
 
+  function requestWorktreeAction({ actor, op, task, strategy = 'merge', commitMessage, reason, inspect }: any = {}) {
+    const kind = op === 'discard' ? 'worktree_discard' : 'worktree_merge'
+    const branch = task.worktree?.branch || task.id
+    const verb = op === 'discard' ? '丢弃隔离改动' : `合并隔离分支（${strategy === 'squash' ? 'squash' : 'merge'}）`
+    const files = Array.isArray(inspect?.files)
+      ? inspect.files.slice(0, 30).map((f: any) => (typeof f === 'string' ? f : f?.path || String(f)))
+      : []
+    const conflicts = Array.isArray(inspect?.conflicts) ? inspect.conflicts.slice(0, 15) : []
+    const req = requestBase(actor, kind, `${verb}：${branch}（${short(task.goal, 40)}）`, {
+      op,
+      taskId: task.id,
+      teamId: task.teamId || undefined,
+      role: task.role || undefined,
+      goal: short(task.goal, 120),
+      branch,
+      strategy: op === 'merge' ? strategy : undefined,
+      commitMessage: op === 'merge' ? commitMessage : undefined,
+      files,
+      conflicts,
+      mainDirty: Boolean(inspect?.mainDirty),
+      diffStat: inspect?.diffStat ? String(inspect.diffStat).slice(0, 800) : undefined,
+      reason: reason ? String(reason).slice(0, 400) : undefined,
+      fingerprint: JSON.stringify([kind, task.id, branch, op === 'merge' ? strategy : null]),
+    })
+    const put = putRequest(req, `已发起${verb}请求`)
+    return {
+      ok: false,
+      code: 'needs-user-confirm',
+      requestId: put.request.id,
+      duplicate: put.duplicate || undefined,
+      branch,
+      files,
+      conflicts,
+      message: `${verb}影响主工作区，已生成待确认请求 ${put.request.id}，在用户于看板确认前不会执行。请把改动摘要告诉用户，并请用户在看板「智能体小队」页查看 Diff 后确认合并或丢弃。`,
+    }
+  }
+
   async function confirmRequest(req: any, edits: any) {
     if (req.kind === 'delete_team') {
       const res: any = await deleteTeam({ teamId: req.teamId, confirm: true })
@@ -860,13 +963,20 @@ export function createTeamDrafts(core: BoardCore) {
       const eMode = new Map((Array.isArray(edits?.members) ? edits.members : []).map((m: any) => [m.role, m]))
       const pick = (m: any) => {
         const e: any = eMode.get(m.role)
-        return e && isMemberMode(e.mode)
-          ? {
-              ...m,
-              mode: e.mode,
-              writeGlobs: e.mode === 'write' ? normalizeGlobs(e.writeGlobs ?? m.writeGlobs) : undefined,
-            }
-          : m
+        if (!e) return m
+        const nextMode = isMemberMode(e.mode) ? e.mode : m.mode
+        return {
+          ...m,
+          mode: m.kind === 'verifier' ? 'readonly' : nextMode,
+          writeGlobs:
+            (m.kind === 'verifier' ? 'readonly' : nextMode) === 'write'
+              ? normalizeGlobs(e.writeGlobs ?? m.writeGlobs)
+              : undefined,
+          ...(e.model !== undefined ? { model: String(e.model || '').trim() || undefined } : {}),
+          ...(e.provider !== undefined ? { provider: String(e.provider || '').trim() || undefined } : {}),
+          ...(e.lifecycle === 'resident' || e.lifecycle === 'ephemeral' ? { lifecycle: e.lifecycle } : {}),
+          ...(e.description !== undefined ? { description: String(e.description || '').trim() || undefined } : {}),
+        }
       }
       const byRole = new Map((req.modes || []).map((m: any) => [m.role, pick(m)]))
       const members = (team.members || []).map((m: any) =>
@@ -922,6 +1032,68 @@ export function createTeamDrafts(core: BoardCore) {
         }
       }
       return { ok: true, task: res.task, requestId: req.id }
+    }
+    if (req.kind === 'worktree_merge') {
+      const strategy = edits?.strategy === 'squash' ? 'squash' : edits?.strategy === 'merge' ? 'merge' : req.strategy
+      const res: any = await core.tasks.mergeTaskWorktree(req.taskId, {
+        actor: req.actor,
+        strategy,
+        commitMessage: edits?.commitMessage || req.commitMessage,
+        allowDirtyMain: Boolean(edits?.allowDirtyMain),
+        confirmed: true,
+      })
+      if (!res.ok) return res
+      store.removeDraft(req.id)
+      notify?.({
+        type: 'team',
+        kind: 'draft-confirmed',
+        draftId: req.id,
+        teamId: req.teamId,
+        actor: req.dispatcherId,
+        dispatcherId: req.dispatcherId,
+      })
+      const sess = store.sessionOf(req.dispatcherId)
+      if (sess) {
+        try {
+          core.wake.wakeDispatcher(
+            sess,
+            `[dispatch-board] 用户已确认合并隔离分支 ${req.branch}（任务 ${req.taskId}，策略 ${strategy || 'merge'}，提交 ${String(res.mergeCommit || '').slice(0, 12)}）。主工作区已更新，工作树已清理。`,
+            { key: `req:${req.id}`, action: core.wake.noteUserAction(sess, `用户确认合并 ${req.branch}`) },
+          )
+        } catch {
+          /* gone */
+        }
+      }
+      return { ok: true, ...res, requestId: req.id }
+    }
+    if (req.kind === 'worktree_discard') {
+      const res: any = await core.tasks.discardTaskWorktree(req.taskId, {
+        actor: req.actor,
+        confirmed: true,
+      })
+      if (!res.ok) return res
+      store.removeDraft(req.id)
+      notify?.({
+        type: 'team',
+        kind: 'draft-confirmed',
+        draftId: req.id,
+        teamId: req.teamId,
+        actor: req.dispatcherId,
+        dispatcherId: req.dispatcherId,
+      })
+      const sess = store.sessionOf(req.dispatcherId)
+      if (sess) {
+        try {
+          core.wake.wakeDispatcher(
+            sess,
+            `[dispatch-board] 用户已确认丢弃隔离分支 ${req.branch}（任务 ${req.taskId}），主工作区未受影响。`,
+            { key: `req:${req.id}`, action: core.wake.noteUserAction(sess, `用户确认丢弃 ${req.branch}`) },
+          )
+        } catch {
+          /* gone */
+        }
+      }
+      return { ok: true, ...res, requestId: req.id }
     }
     return { ok: false, error: `unknown request kind ${req.kind}` }
   }
@@ -1026,6 +1198,7 @@ export function createTeamDrafts(core: BoardCore) {
     rejectDraft,
     requestTeamDelete,
     requestMemberChange,
+    requestWorktreeAction,
     riskGate,
     getPermissionPrefs,
     setPermissionPrefs,

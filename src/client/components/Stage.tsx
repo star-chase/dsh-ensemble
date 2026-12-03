@@ -6,6 +6,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { h } from '../h.js'
 import { srvText, T, tagLabel } from '../i18n.js'
 import { avUrl, clip, dur, hhmmss, reducedMotion, replay } from '../model.js'
+import { DagView } from './DagView.js'
 import { Avatar, CompactCtx, curveOf, quad, useDrag } from './Shared.js'
 
 const STG = {
@@ -1276,7 +1277,7 @@ function Mentions({ model, cur, lastPost, go, sessionId }: any) {
 
 export function Graph({ model, state, go, cursor, setCursor, live, setLive }: any) {
   const { posts, people } = model
-  const [view, setView] = useState<'stage' | 'mentions'>('stage')
+  const [view, setView] = useState<'stage' | 'dag' | 'mentions'>('stage')
   const [playing, setPlaying] = useState(false)
   const [pacing, setPacing] = useState('even')
   const [speed, setSpeed] = useState(1)
@@ -1379,10 +1380,28 @@ export function Graph({ model, state, go, cursor, setCursor, live, setLive }: an
           ● {T('g.live')}
         </button>
         <span className="sw-seg">
-          <button type="button" className={view === 'stage' ? 'on' : ''} onClick={() => setView('stage')}>
+          <button
+            type="button"
+            className={view === 'stage' ? 'on' : ''}
+            data-graph-view="stage"
+            onClick={() => setView('stage')}
+          >
             {T('g.stage')}
           </button>
-          <button type="button" className={view === 'mentions' ? 'on' : ''} onClick={() => setView('mentions')}>
+          <button
+            type="button"
+            className={view === 'dag' ? 'on' : ''}
+            data-graph-view="dag"
+            onClick={() => setView('dag')}
+          >
+            {T('g.dag')}
+          </button>
+          <button
+            type="button"
+            className={view === 'mentions' ? 'on' : ''}
+            data-graph-view="mentions"
+            onClick={() => setView('mentions')}
+          >
             {T('g.mentions')}
           </button>
         </span>
@@ -1401,6 +1420,8 @@ export function Graph({ model, state, go, cursor, setCursor, live, setLive }: an
 
       {view === 'stage' ? (
         <Stage model={model} rp={rp} cur={cur} lastPost={lastPost} go={go} speed={speed} sessionId={state.sessionId} />
+      ) : view === 'dag' ? (
+        <DagView tasks={state.tasks || []} go={go} />
       ) : (
         <Mentions model={model} cur={cur} lastPost={lastPost} go={go} sessionId={state.sessionId} />
       )}

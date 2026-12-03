@@ -908,34 +908,83 @@ safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
 }
 
 {
-  const { executeEnsembleCommand, registerEnsembleCommand } = await lib('commands.js')
+  const { executeEnsembleCommand, executeSlashCommand, registerEnsembleCommands } = await lib('commands.js')
   const { createDshAdapter } = await lib('dsh-adapter.js')
   const registered = []
+  const createdSessions = []
+  const queuedPrompts = []
   const adapter = createDshAdapter({
-    agents: { get: () => null },
-    sessionController: {},
+    agents: { get: (id) => (id === 's-std' ? { session: { id: 's-std', header: { cwd: '/work', agentPreset: 'default' } } } : null) },
+    sessionController: {
+      async create(opts) {
+        const sid = `disp-${createdSessions.length + 1}`
+        createdSessions.push({ sid, ...opts })
+        return { sessionId: sid, ...opts }
+      },
+      async prompt(req) {
+        queuedPrompts.push(req)
+        return { ok: true }
+      },
+    },
     commands: { register: (spec) => { registered.push(spec); return () => {} } },
   })
+  const decided = []
+  let pendingList = [
+    { id: 'ap-1111', role: 'dev', toolName: 'bash', command: 'rm -rf tmp' },
+    { id: 'ap-2222', role: 'dev', toolName: 'bash', command: 'git clean -fd' },
+  ]
+  let curMode = 'ask'
+  const modeCalls = []
   const fakeBoard = {
-    listTeams: async () => ({ items: [{ id: 't1' }] }),
-    listTasks: async () => ({ items: [{ id: 'task-1', role: 'dev', status: 'running', goal: 'fix bug' }] }),
-    listApprovals: () => ({ items: [] }),
-    approvalModeOf: () => 'ask',
-    setApprovalMode: () => ({ ok: false, error: 'user-request-required' }),
+    adapter,
+    listTeams: async ({ actor }) => ({ items: actor === 's-std' ? [] : [{ id: 't1' }] }),
+    listTasks: async ({ actor }) => ({ items: actor === 's-std' ? [] : [{ id: 'task-1', role: 'dev', status: 'running', goal: 'fix bug' }] }),
+    listApprovals: () => ({ items: pendingList, recentlyResolved: [] }),
+    decideApproval: (id, allow, opts) => {
+      decided.push({ id, allow, by: opts?.by })
+      pendingList = pendingList.filter((x) => x.id !== id)
+      return { ok: true, id, allow }
+    },
+    approvalModeOf: () => curMode,
+    setApprovalMode: ({ mode, via }) => {
+      modeCalls.push({ mode, via })
+      if (via !== 'slash') return { ok: false, error: 'user-request-required' }
+      const previous = curMode
+      curMode = mode
+      return { ok: true, mode, previous, warning: 'switched' }
+    },
     budgetSummary: () => ({ ok: true, totalTokens: 500, taskTokenBudget: 2000, dispatcherTokenBudget: 0, taskCount: 1, exceededTasks: [] }),
   }
-  const dispose = registerEnsembleCommand({ adapter, board: fakeBoard })
+  const dispose = registerEnsembleCommands({ adapter, board: fakeBoard })
   const st = await executeEnsembleCommand({ board: fakeBoard, sessionId: 's1', argsText: 'status' })
   const bg = await executeEnsembleCommand({ board: fakeBoard, sessionId: 's1', argsText: 'budget' })
   const hp = await executeEnsembleCommand({ board: fakeBoard, sessionId: 's1', argsText: 'help' })
+  // /ensemble from standard session starts a dispatcher in one step
+  const autoStart = await executeSlashCommand({ board: fakeBoard, adapter, sessionId: 's-std', rawText: '/ensemble' })
+  const goalStart = await executeSlashCommand({ board: fakeBoard, adapter, sessionId: 's1', rawText: '/ensemble start fix unit tests' })
+  // /approve ambiguity, prefix match, /reject all
+  const ambig = await executeSlashCommand({ board: fakeBoard, sessionId: 's1', rawText: '/approve' })
+  const byPrefix = await executeSlashCommand({ board: fakeBoard, sessionId: 's1', rawText: '/approve ap-11' })
+  const autoSingle = await executeSlashCommand({ board: fakeBoard, sessionId: 's1', rawText: '/reject' })
+  // /mode direct via slash + no false positive on natural language
+  const modeSwitch = await executeSlashCommand({ board: fakeBoard, sessionId: 's1', rawText: '/mode dispatcher' })
+  const naturalIgnored = await executeSlashCommand({ board: fakeBoard, sessionId: 's1', rawText: '请批准一下刚才那个改动' })
   dispose()
+  const regNames = registered.map((r) => r.name).sort().join(',')
   rec(
     'commands_unit_ensemble_slash_command',
-    registered.length === 1 && registered[0].name === 'ensemble'
+    regNames === 'approve,ensemble,mode,reject'
       && st.ok && st.text.includes('小队 1 个') && st.text.includes('task-1')
       && bg.ok && bg.text.includes('500 tokens')
-      && hp.ok && hp.text.includes('/ensemble status'),
-    { reg: registered.length, st: st.text.slice(0, 80), bg: bg.text.slice(0, 80) },
+      && hp.ok && hp.text.includes('/approve') && hp.text.includes('/mode')
+      && autoStart?.ok && autoStart.subcommand === 'start' && autoStart.data?.sessionId === 'disp-1'
+      && goalStart?.ok && goalStart.data?.sessionId === 'disp-2' && queuedPrompts.some((p) => p.sessionId === 'disp-2' && p.content?.[0]?.text === 'fix unit tests')
+      && ambig && !ambig.ok && ambig.data?.code === 'ambiguous-approval'
+      && byPrefix?.ok && decided.some((d) => d.id === 'ap-1111' && d.allow === true && d.by === 'human')
+      && autoSingle?.ok && decided.some((d) => d.id === 'ap-2222' && d.allow === false && d.by === 'human')
+      && modeSwitch?.ok && curMode === 'dispatcher' && modeCalls.some((c) => c.mode === 'dispatcher' && c.via === 'slash')
+      && naturalIgnored === null,
+    { regNames, autoStart: autoStart?.subcommand, decided, curMode, naturalIgnored },
   )
 }
 
@@ -975,6 +1024,535 @@ safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
     rmSync(wtRoot, { recursive: true, force: true })
   }
 }
+
+{
+  const { execFileSync } = await import('node:child_process')
+  const { existsSync } = await import('node:fs')
+  const {
+    createTaskWorktree,
+    inspectTaskWorktree,
+    exportWorktreePatch,
+    mergeTaskWorktree,
+    discardTaskWorktree,
+  } = await lib('worktree.js')
+  const repo = mkdtempSync(join(tmpdir(), 'wt-full-repo-'))
+  const wtRoot = mkdtempSync(join(tmpdir(), 'wt-full-root-'))
+  const patchDir = mkdtempSync(join(tmpdir(), 'wt-full-patch-'))
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo })
+    mkdirSync(join(repo, 'packages', 'app'), { recursive: true })
+    writeFileSync(join(repo, 'app.txt'), 'line1\nline2\n')
+    writeFileSync(join(repo, 'packages', 'app', 'index.js'), 'export const v = 1\n')
+    execFileSync('git', ['add', '.'], { cwd: repo })
+    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo })
+
+    const c1 = await createTaskWorktree({ repoDir: join(repo, 'packages', 'app'), worktreesRoot: wtRoot, taskId: 'task-wt-a' })
+    const c2 = await createTaskWorktree({ repoDir: repo, worktreesRoot: wtRoot, taskId: 'task-wt-b' })
+    // Verify subdir awareness
+    const subdirOk = c1.ok && c1.worktree.relSubdir === 'packages/app' && c1.worktree.cwd === join(c1.worktree.path, 'packages/app') && existsSync(c1.worktree.cwd)
+    // Writer A modifies tracked file + adds untracked file
+    writeFileSync(join(c1.worktree.path, 'app.txt'), 'line1\nfrom-worker-a\n')
+    writeFileSync(join(c1.worktree.cwd, 'extra.js'), 'export const extra = 42\n')
+    // Writer B makes a conflicting edit to app.txt
+    writeFileSync(join(c2.worktree.path, 'app.txt'), 'line1\nfrom-worker-b\n')
+
+    const inspA = await inspectTaskWorktree(c1.worktree, { includeDiff: true })
+    const pathsA = (inspA.files || []).map((f) => f.path)
+    const diffHasUntracked = inspA.ok
+      && pathsA.includes('app.txt')
+      && pathsA.includes('packages/app/extra.js')
+      && inspA.mergeable === true
+      && inspA.conflicts.length === 0
+      && inspA.diff.includes('export const extra = 42')
+      && inspA.diff.includes('from-worker-a')
+
+    // Patch export + verify patch applies cleanly to untouched main
+    const patched = await exportWorktreePatch(c1.worktree, { patchesDir: patchDir, taskId: 'task-wt-a', title: 'Add extra export' })
+    let patchAppliesClean = false
+    if (patched.ok && existsSync(patched.patchFile)) {
+      execFileSync('git', ['apply', '--check', patched.patchFile], { cwd: repo })
+      patchAppliesClean = true
+    }
+
+    // Dirty main guard refuses merge
+    writeFileSync(join(repo, 'app.txt'), 'uncommitted-main\n')
+    const dirtyBlocked = await mergeTaskWorktree(c1.worktree, { strategy: 'squash', commitMessage: 'squash A' })
+    execFileSync('git', ['checkout', '--', 'app.txt'], { cwd: repo })
+
+    // Squash merge succeeds cleanly
+    const mergedA = await mergeTaskWorktree(c1.worktree, { strategy: 'squash', commitMessage: 'squash A' })
+    const landedA = mergedA.ok
+      && mergedA.strategy === 'squash'
+      && Boolean(mergedA.mergeCommit)
+      && readFileSync(join(repo, 'packages', 'app', 'extra.js'), 'utf8').includes('42')
+
+    // Now B conflicts against updated main: pre-check catches it and merge refuses cleanly
+    const inspB = await inspectTaskWorktree(c2.worktree)
+    const conflictDetected = inspB.ok && inspB.mergeable === false && inspB.conflicts.includes('app.txt')
+    const conflictMerge = await mergeTaskWorktree(c2.worktree, { commitMessage: 'try merge B' })
+    const mainCleanAfterConflict = execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim() === ''
+    await discardTaskWorktree(c2.worktree)
+
+    rec(
+      'worktree_unit_untracked_diff_conflict_check_patch_and_squash',
+      subdirOk
+        && diffHasUntracked
+        && patched.ok && patchAppliesClean && Boolean(patched.prTitle) && Boolean(patched.applyCommand)
+        && !dirtyBlocked.ok && dirtyBlocked.code === 'main-dirty'
+        && landedA
+        && conflictDetected
+        && !conflictMerge.ok && conflictMerge.code === 'merge-conflict'
+        && mainCleanAfterConflict,
+      { subdirOk, diffHasUntracked, patchAppliesClean, dirtyBlocked: dirtyBlocked.code, landedA, conflictDetected, conflictMerge: conflictMerge.code, mainCleanAfterConflict },
+    )
+  } catch (error) {
+    rec('worktree_unit_untracked_diff_conflict_check_patch_and_squash', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+    rmSync(wtRoot, { recursive: true, force: true })
+    rmSync(patchDir, { recursive: true, force: true })
+  }
+}
+
+{
+  const { execFileSync } = await import('node:child_process')
+  const { existsSync } = await import('node:fs')
+  const { createStore } = await lib('store.js')
+  const { createBoard } = await lib('board.js')
+  const { executeEnsembleCommand } = await lib('commands.js')
+  const repo = mkdtempSync(join(tmpdir(), 'wt-board-repo-'))
+  const dataDir = mkdtempSync(join(tmpdir(), 'wt-board-data-'))
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo })
+    writeFileSync(join(repo, 'core.js'), 'export const x = 1\n')
+    execFileSync('git', ['add', '.'], { cwd: repo })
+    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo })
+
+    const sessions = new Map()
+    const prompts = new Map()
+    let seq = 0
+    sessions.set('disp-wt', { id: 'disp-wt', session: { id: 'disp-wt', header: { cwd: repo }, events: [] } })
+    const ctx = {
+      agents: { get: (id) => sessions.get(id) || null },
+      sessionController: {
+        async create({ cwd, agentPreset }) {
+          const id = `wt-sess-${++seq}`
+          sessions.set(id, { id, session: { id, header: { cwd, agentPreset }, events: [] } })
+          return { sessionId: id, cwd, agentPreset }
+        },
+        async prompt(req) {
+          const sid = typeof req === 'string' ? req : req?.sessionId
+          const text = typeof req === 'string' ? '' : (req?.content || []).map((c) => c?.text || '').join('\n')
+          const list = prompts.get(sid) || []
+          list.push(text)
+          prompts.set(sid, list)
+          return { ok: true }
+        },
+        async cancel() { return { ok: true } },
+        async archive() { return { ok: true } },
+        async list() { return [] },
+      },
+    }
+    const store = createStore(dataDir)
+    const board = createBoard({ ctx, store, config: {} })
+    await board.createTeam({
+      id: 'team-wt',
+      name: 'Worktree Team',
+      project: repo,
+      ownerId: 'disp-wt',
+      worktreeIsolation: true,
+      verify: { policy: 'auto', maxRounds: 2 },
+      members: [
+        { role: 'dev', mode: 'write', lifecycle: 'resident', description: 'writes code' },
+        { role: 'checker', mode: 'readonly', kind: 'verifier', lifecycle: 'resident', description: 'reviews code' },
+      ],
+    })
+    // 1. Writer launches in isolated worktree (ephemeral even though member is resident!)
+    const created = await board.createTask({ actor: 'disp-wt', team: 'team-wt', role: 'dev', goal: 'update core.js' })
+    const wtTask = created.task
+    const writerInWt = created.ok
+      && wtTask.worktree?.status === 'active'
+      && wtTask.cwd === wtTask.worktree.cwd
+      && wtTask.workerMode === 'ephemeral'
+    // Simulate writer editing inside isolated worktree
+    writeFileSync(join(wtTask.worktree.path, 'core.js'), 'export const x = 2\n')
+    const mainUntouched = readFileSync(join(repo, 'core.js'), 'utf8') === 'export const x = 1\n'
+
+    // 2. Writer finishes -> auto-verifier is accepted (no cwd-mismatch!) and runs inside writer's worktree
+    await board.memberReport({ sessionId: wtTask.workerSessionId, status: 'done', summary: 'bumped x to 2' })
+    await board.pushMilestone(store.getTask(wtTask.id), 'done', 'completed')
+    const afterWriter = store.getTask(wtTask.id)
+    const verifyTaskId = afterWriter.verification?.current
+    const verifyTask = verifyTaskId ? store.getTask(verifyTaskId) : null
+    const verifierPrompt = verifyTask ? (prompts.get(verifyTask.workerSessionId) || []).join('\n') : ''
+    const verifierInWt = Boolean(verifyTask)
+      && verifyTask.cwd === wtTask.worktree.cwd
+      && verifyTask.workerMode === 'ephemeral'
+      && verifierPrompt.includes(wtTask.worktree.branch)
+      && verifierPrompt.includes('git diff')
+
+    // Complete verification with pass
+    await board.memberReport({ sessionId: verifyTask.workerSessionId, status: 'done', verdict: 'pass', summary: 'looks good' })
+    await board.pushMilestone(store.getTask(verifyTask.id), 'pass', 'completed')
+    const verifiedPass = store.getTask(wtTask.id)?.verification?.status === 'passed'
+
+    // 3. /ensemble worktrees lists active worktree
+    const wtCmd = await executeEnsembleCommand({ board, sessionId: 'disp-wt', argsText: 'worktrees' })
+    const cmdOk = wtCmd.ok && wtCmd.text.includes(wtTask.worktree.branch) && wtCmd.data?.items?.length === 1
+
+    // 4. Patch export works via board
+    const patchRes = await board.exportTaskWorktreePatch(wtTask.id, { actor: 'disp-wt' })
+    const patchOk = patchRes.ok && existsSync(patchRes.patchFile) && store.getTask(wtTask.id)?.worktree?.patchFile === patchRes.patchFile
+
+    // 5. Dispatcher merge triggers Tier-3 user confirm card (ask mode, user hasn't asked to merge)
+    const reqMerge = await board.mergeTaskWorktree(wtTask.id, { actor: 'disp-wt', strategy: 'squash' })
+    const draftItem = board.listDrafts().items.find((d) => d.id === reqMerge.requestId)
+    const tier3Gated = !reqMerge.ok
+      && reqMerge.code === 'needs-user-confirm'
+      && draftItem?.kind === 'worktree_merge'
+      && Array.isArray(draftItem?.files) && draftItem.files.includes('core.js')
+
+    // 6. User confirms Tier-3 card (no actor) -> executes real merge into main repo!
+    const confirmed = await board.confirmDraft({ id: reqMerge.requestId })
+    const mergedTask = store.getTask(wtTask.id)
+    const mergedCleanly = confirmed.ok
+      && mergedTask.worktree.status === 'merged'
+      && Boolean(mergedTask.worktree.mergeCommit)
+      && readFileSync(join(repo, 'core.js'), 'utf8') === 'export const x = 2\n'
+      && board.graphView({ actor: 'disp-wt' }).rows.some((e) => e.kind === 'worktree-merge')
+
+    // 7. Per-task worktree override + direct user discard (no actor, like UI button)
+    await board.createTeam({
+      id: 'team-plain',
+      name: 'Plain Team',
+      project: repo,
+      ownerId: 'disp-wt',
+      members: [{ role: 'dev', mode: 'write' }],
+    })
+    const t2 = await board.createTask({ actor: 'disp-wt', team: 'team-plain', role: 'dev', goal: 'experimental edit', worktree: true })
+    writeFileSync(join(t2.task.worktree.path, 'temp.txt'), 'throwaway\n')
+    const disc = await board.discardTaskWorktree(t2.task.id)
+    const discardOk = t2.ok && t2.task.worktree?.status === 'active' && disc.ok && store.getTask(t2.task.id)?.worktree?.status === 'discarded' && !existsSync(join(repo, 'temp.txt'))
+
+    store.close()
+    rec(
+      'worktree_unit_board_verify_tier3_confirm_patch_discard_and_cmd',
+      writerInWt && mainUntouched && verifierInWt && verifiedPass && cmdOk && patchOk && tier3Gated && mergedCleanly && discardOk,
+      { writerInWt, mainUntouched, verifierInWt, verifiedPass, cmdOk, patchOk, tier3Gated, mergedCleanly, discardOk },
+    )
+  } catch (error) {
+    rec('worktree_unit_board_verify_tier3_confirm_patch_discard_and_cmd', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+    rmSync(dataDir, { recursive: true, force: true })
+  }
+}
+
+safe('worktree_unit_client_diff_and_tier3_ui_wired', () => {
+  const hasTier3Wt = ['worktree_merge', 'worktree_discard'].every((k) => new RegExp(`kind === ['"]${k}['"]`).test(clientSrc))
+  const hasButtons = ['data-wt-diff', 'data-wt-merge', 'data-wt-squash', 'data-wt-patch', 'data-wt-discard'].every((s) => clientSrc.includes(s))
+  const wtStart = clientSrc.indexOf('wtInspect:')
+  const wtEnd = clientSrc.indexOf('confirmDraftWithEdits:', wtStart)
+  const wtBlock = wtStart >= 0 && wtEnd > wtStart ? clientSrc.slice(wtStart, wtEnd) : ''
+  const userOnlyRoutes = wtBlock.includes('/worktree?diff=1') && wtBlock.includes('/worktree/merge') && wtBlock.includes('/worktree/patch') && wtBlock.includes('/worktree/discard') && !wtBlock.includes('actor')
+  rec('worktree_unit_client_diff_and_tier3_ui_wired', hasTier3Wt && hasButtons && userOnlyRoutes, { hasTier3Wt, hasButtons, userOnlyRoutes })
+})
+
+{
+  const { createStore } = await lib('store.js')
+  const { createBoard } = await lib('board.js')
+  const dir = mkdtempSync(join(tmpdir(), 'mgmt-board-'))
+  try {
+    const store = createStore(dir)
+    const sessions = new Map()
+    sessions.set('disp-m1', { id: 'disp-m1', session: { id: 'disp-m1', header: { cwd: store.workspacesDir, agentPreset: 'dispatch-front' }, events: [] } })
+    const ctx = {
+      agents: { get: (id) => sessions.get(id) || null },
+      sessionController: {
+        async create({ cwd, agentPreset }) {
+          const id = `m-sess-${sessions.size + 1}`
+          sessions.set(id, { id, session: { id, header: { cwd, agentPreset }, events: [] } })
+          return { sessionId: id, cwd, agentPreset }
+        },
+        async prompt() { return { ok: true } },
+        async cancel() { return { ok: true } },
+        async list() { return [] },
+      },
+    }
+    const board = createBoard({ ctx, store, config: {} })
+    // 1. Draft a team and confirm with user edits (writeGlobs, model, provider, lifecycle, worktreeIsolation)
+    const drafted = await board.draftTeam({
+      actor: 'disp-m1',
+      name: 'Original Team',
+      members: [{ role: 'dev', mode: 'write', description: 'codes' }],
+    })
+    const confirmed = await board.confirmDraft({
+      id: drafted.draft.id,
+      edits: {
+        name: 'Edited Team',
+        worktreeIsolation: true,
+        verify: { policy: 'suggest', maxRounds: 3 },
+        members: [{ role: 'dev', mode: 'write', writeGlobs: ['src/**', 'tests/**'], provider: 'openai', model: 'gpt-5', lifecycle: 'resident' }],
+      },
+    })
+    const team = confirmed.team
+    const dev = team?.members?.find((m) => m.role === 'dev')
+    const draftEditsOk = drafted.ok && confirmed.ok
+      && team.name === 'Edited Team'
+      && team.worktreeIsolation === true
+      && team.verify?.policy === 'suggest' && team.verify?.maxRounds === 3
+      && JSON.stringify(dev?.writeGlobs) === '["src/**","tests/**"]'
+      && dev?.provider === 'openai' && dev?.model === 'gpt-5' && dev?.lifecycle === 'resident'
+
+    // 2. Approval mode via slash/http succeeds without fuzzy NL regex, while tool still requires explicit user text
+    const toolBlocked = board.setApprovalMode({ actor: 'disp-m1', mode: 'dispatcher' })
+    const slashOk = board.setApprovalMode({ actor: 'disp-m1', mode: 'dispatcher', via: 'slash' })
+    const httpOk = board.setApprovalMode({ actor: 'disp-m1', mode: 'ask', via: 'http' })
+
+    // 3. Approval settlement persists approval_decided in SQLite audit log
+    store.upsertTask({ id: 'task-ap1', status: 'running', role: 'dev', teamId: team.id, dispatcherId: 'disp-m1', sourceSessionId: 'disp-m1', workerSessionId: 'w-ap1' })
+    board.onApprovalSettled({ id: 'ap-hist-1', status: 'allowed', by: 'human', how: 'http-approve', sessionId: 'w-ap1', role: 'dev', toolName: 'bash', command: 'rm -rf build' })
+    const auditItems = board.listAudit({ actor: 'disp-m1' }).items
+    const auditRecorded = auditItems.some((a) => a.action === 'approval_decided' && a.detail?.approvalId === 'ap-hist-1')
+      && auditItems.some((a) => a.action === 'approval_mode_changed' && a.detail?.via === 'slash')
+
+    // 4. One-step dispatcher launcher works via board.startDispatcher
+    const launched = await board.startDispatcher({ sessionId: 'disp-m1', goal: 'audit repo' })
+    const launchOk = launched.ok && Boolean(launched.sessionId) && launched.preset === 'dispatch-front'
+
+    store.close()
+    rec(
+      'board_unit_draft_edits_mode_via_slash_audit_history_and_launcher',
+      draftEditsOk && !toolBlocked.ok && toolBlocked.code === 'user-request-required' && slashOk.ok && httpOk.ok && auditRecorded && launchOk,
+      { draftEditsOk, toolBlocked: toolBlocked.code, slashOk: slashOk.ok, httpOk: httpOk.ok, auditRecorded, launchOk },
+    )
+  } catch (error) {
+    rec('board_unit_draft_edits_mode_via_slash_audit_history_and_launcher', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+safe('client_unit_management_ui_draft_editor_and_audit_panel', () => {
+  const hasDraftEditor = ['data-edit-draft', 'data-draft-editor', 'data-confirm-edited'].every((s) => clientSrc.includes(s))
+  const hasTeamMgmt = ['data-team-create-btn', 'data-team-create-form', 'data-team-editor', 'data-member-editor', 'data-member-add-form'].every((s) => clientSrc.includes(s))
+  const hasAuditPanel = ['"audit-panel"', '"approval-history"', '"audit-log"', 'data-set-mode', 'data-pref-toggle'].every((s) => clientSrc.includes(s))
+  const hasLauncher = ['"launcher"', 'data-launch-dispatcher', '/api/session/start-dispatcher'].every((s) => clientSrc.includes(s))
+  const confirmStart = clientSrc.indexOf('confirmDraftWithEdits:')
+  const confirmEnd = clientSrc.indexOf('createTeam:', confirmStart)
+  const confirmNoActor = confirmStart >= 0 && confirmEnd > confirmStart && !clientSrc.slice(confirmStart, confirmEnd).includes('actor')
+  const updateStart = clientSrc.indexOf('updateTeam:')
+  const updateEnd = clientSrc.indexOf('setApprovalMode:', updateStart)
+  const teamNoActor = updateStart >= 0 && updateEnd > updateStart && !clientSrc.slice(updateStart, updateEnd).includes('actor')
+  rec(
+    'client_unit_management_ui_draft_editor_and_audit_panel',
+    hasDraftEditor && hasTeamMgmt && hasAuditPanel && hasLauncher && confirmNoActor && teamNoActor,
+    { hasDraftEditor, hasTeamMgmt, hasAuditPanel, hasLauncher, confirmNoActor, teamNoActor },
+  )
+})
+
+{
+  const dag = await lib('dag.js')
+  safe('dag_unit_cycle_detection_topo_waves_and_handoff_prompt', () => {
+    const wf = dag.validateWorkflowSpec([
+      { key: 'docs', stage: '文档', goal: 'update docs', dependsOn: ['integrate'] },
+      { key: 'impl-a', stage: '实现', goal: 'module A', dependsOn: ['design'] },
+      { key: 'research', stage: '调研', goal: 'audit codebase' },
+      { key: 'impl-b', stage: '实现', goal: 'module B', dependsOn: ['design'] },
+      { key: 'integrate', stage: '集成测试', goal: 'run e2e', dependsOn: ['impl-a', 'impl-b'] },
+      { key: 'design', stage: '设计', goal: 'write spec', dependsOn: ['research'] },
+    ])
+    const waveMap = wf.ok ? Object.fromEntries(wf.steps.map((s) => [s.key, s.wave])) : {}
+    const cyc = dag.validateWorkflowSpec([
+      { key: 'a', goal: 'A', dependsOn: ['b'] },
+      { key: 'b', goal: 'B', dependsOn: ['a'] },
+    ])
+    const selfDep = dag.validateWorkflowSpec([{ key: 'a', goal: 'A', dependsOn: ['a'] }])
+    const unk = dag.validateWorkflowSpec([{ key: 'a', goal: 'A', dependsOn: ['missing'] }])
+    const hf = dag.extractHandoff(
+      {
+        id: 'task-r1',
+        stepKey: 'research',
+        stage: '调研',
+        role: 'analyst',
+        goal: 'audit api',
+        report: { summary: 'found 2 bottlenecks', filesChanged: [{ path: 'docs/audit.md', why: 'report' }], tests: 'pytest ok' },
+        verification: { status: 'passed' },
+      },
+      ['docs/audit.md', 'src/api.ts'],
+    )
+    const block = dag.composeHandoffBlock([hf])
+    rec(
+      'dag_unit_cycle_detection_topo_waves_and_handoff_prompt',
+      wf.ok
+        && waveMap.research === 0
+        && waveMap.design === 1
+        && waveMap['impl-a'] === 2 && waveMap['impl-b'] === 2
+        && waveMap.integrate === 3
+        && waveMap.docs === 4
+        && !cyc.ok && cyc.code === 'dep-cycle'
+        && !selfDep.ok && selfDep.code === 'dep-cycle'
+        && !unk.ok && unk.code === 'unknown-dep'
+        && block.includes('上游前置任务产物交接')
+        && block.includes('found 2 bottlenecks')
+        && block.includes('docs/audit.md')
+        && block.includes('已验收通过'),
+      { waveMap, cyc: cyc.code, selfDep: selfDep.code, unk: unk.code },
+    )
+  })
+}
+
+{
+  const { createStore } = await lib('store.js')
+  const { createBoard } = await lib('board.js')
+  const { executeSlashCommand } = await lib('commands.js')
+  const proj = mkdtempSync(join(tmpdir(), 'dag-proj-'))
+  const dataDir = mkdtempSync(join(tmpdir(), 'dag-data-'))
+  try {
+    writeFileSync(join(proj, 'README.md'), 'init\n')
+    const sessions = new Map()
+    const prompts = new Map()
+    let seq = 0
+    sessions.set('disp-dag', { id: 'disp-dag', session: { id: 'disp-dag', header: { cwd: proj, agentPreset: 'dispatch-front' }, events: [] } })
+    const ctx = {
+      agents: { get: (id) => sessions.get(id) || null },
+      sessionController: {
+        async create({ cwd, agentPreset }) {
+          const id = `dag-sess-${++seq}`
+          sessions.set(id, { id, session: { id, header: { cwd, agentPreset }, events: [] } })
+          return { sessionId: id, cwd, agentPreset }
+        },
+        async prompt(req) {
+          const sid = typeof req === 'string' ? req : req?.sessionId
+          const text = typeof req === 'string' ? '' : (req?.content || []).map((c) => c?.text || '').join('\n')
+          const list = prompts.get(sid) || []
+          list.push(text)
+          prompts.set(sid, list)
+          return { ok: true }
+        },
+        async cancel() { return { ok: true } },
+        async archive() { return { ok: true } },
+        async list() { return [] },
+      },
+    }
+    const store = createStore(dataDir)
+    const board = createBoard({ ctx, store, config: {} })
+    await board.createTeam({
+      id: 'team-dag',
+      name: 'Orchestra',
+      project: proj,
+      ownerId: 'disp-dag',
+      verify: { policy: 'off', maxRounds: 2 },
+      members: [
+        { role: 'analyst', mode: 'write', maxConcurrent: 2, description: 'research' },
+        { role: 'dev-a', mode: 'write', maxConcurrent: 2, description: 'module A' },
+        { role: 'dev-b', mode: 'write', maxConcurrent: 2, description: 'module B' },
+        { role: 'qa', mode: 'write', maxConcurrent: 2, description: 'integration test' },
+        { role: 'checker', mode: 'readonly', kind: 'verifier', description: 'verifier' },
+      ],
+    })
+
+    // 1. Launch diamond workflow: research -> [impl-a (with verifyWith: checker), impl-b] -> integrate
+    const wf = await board.createWorkflow({
+      actor: 'disp-dag',
+      name: 'Diamond Delivery',
+      team: 'team-dag',
+      steps: [
+        { key: 'research', stage: '调研', role: 'analyst', goal: 'audit architecture' },
+        { key: 'impl-a', stage: '实现', role: 'dev-a', goal: 'build module A', dependsOn: ['research'], verifyWith: 'checker' },
+        { key: 'impl-b', stage: '实现', role: 'dev-b', goal: 'build module B', dependsOn: ['research'] },
+        { key: 'integrate', stage: '集成测试', role: 'qa', goal: 'run integration tests', dependsOn: ['impl-a', 'impl-b'] },
+      ],
+    })
+    const ids = wf.keyToTaskId || {}
+    const tResearch = store.getTask(ids.research)
+    const tA0 = store.getTask(ids['impl-a'])
+    const tB0 = store.getTask(ids['impl-b'])
+    const tInt0 = store.getTask(ids.integrate)
+    const initOk = wf.ok
+      && tResearch?.status === 'running'
+      && tA0?.status === 'blocked' && tA0.blockedBy.includes(ids.research)
+      && tB0?.status === 'blocked' && tB0.blockedBy.includes(ids.research)
+      && tInt0?.status === 'blocked' && tInt0.blockedBy.length === 2
+
+    // 2. Finish research (writing notes.md) -> impl-a & impl-b BOTH unlock in parallel with handoff prompt!
+    writeFileSync(join(proj, 'notes.md'), 'arch findings\n')
+    await board.memberReport({ sessionId: tResearch.workerSessionId, status: 'done', summary: 'research complete: split A and B' })
+    await board.pushMilestone(store.getTask(ids.research), 'research done', 'completed')
+    const tA1 = store.getTask(ids['impl-a'])
+    const tB1 = store.getTask(ids['impl-b'])
+    const promptA = (prompts.get(tA1?.workerSessionId) || []).join('\n')
+    const promptB = (prompts.get(tB1?.workerSessionId) || []).join('\n')
+    const wave2Unlocked = tA1?.status === 'running' && tB1?.status === 'running'
+      && promptA.includes('research complete: split A and B') && promptA.includes('notes.md')
+      && promptB.includes('research complete: split A and B') && promptB.includes('notes.md')
+
+    // 3. Finish impl-a (triggers verifier!) & impl-b -> integrate MUST stay blocked while impl-a is verifying!
+    writeFileSync(join(proj, 'mod-a.js'), 'export const a = 1\n')
+    await board.memberReport({ sessionId: tA1.workerSessionId, status: 'done', summary: 'module A implemented' })
+    await board.pushMilestone(store.getTask(ids['impl-a']), 'A done', 'completed')
+    writeFileSync(join(proj, 'mod-b.js'), 'export const b = 2\n')
+    await board.memberReport({ sessionId: tB1.workerSessionId, status: 'done', summary: 'module B implemented' })
+    await board.pushMilestone(store.getTask(ids['impl-b']), 'B done', 'completed')
+    const tIntWhileVerifying = store.getTask(ids.integrate)
+    const tAVerifyId = store.getTask(ids['impl-a'])?.verification?.current
+    const waitsForVerify = Boolean(tAVerifyId) && tIntWhileVerifying?.status === 'blocked'
+
+    // 4. Verifier passes impl-a -> integrate automatically unlocks with BOTH handoffs!
+    const vTask = store.getTask(tAVerifyId)
+    await board.memberReport({ sessionId: vTask.workerSessionId, status: 'done', verdict: 'pass', summary: 'A verified ok' })
+    await board.pushMilestone(store.getTask(vTask.id), 'pass', 'completed')
+    const tInt2 = store.getTask(ids.integrate)
+    const promptInt = (prompts.get(tInt2?.workerSessionId) || []).join('\n')
+    const wave3Unlocked = tInt2?.status === 'running'
+      && tInt2.handoffs?.length === 2
+      && promptInt.includes('module A implemented')
+      && promptInt.includes('module B implemented')
+      && board.graphView({ actor: 'disp-dag' }).rows.some((e) => e.kind === 'handoff')
+
+    // 5. /ensemble dag slash command + board.dagView
+    const dagCmd = await executeSlashCommand({ board, sessionId: 'disp-dag', rawText: '/ensemble dag' })
+    const dagCmdOk = dagCmd?.ok && dagCmd.text.includes('工作流 DAG') && dagCmd.data?.waves?.length === 3
+
+    // 6. Failure cascade: step1 -> step2 -> step3; cancel step1 -> step2 & step3 auto-fail!
+    const fChain = await board.createWorkflow({
+      actor: 'disp-dag',
+      team: 'team-dag',
+      steps: [
+        { key: 's1', role: 'analyst', goal: 'step 1' },
+        { key: 's2', role: 'dev-a', goal: 'step 2', dependsOn: ['s1'] },
+        { key: 's3', role: 'qa', goal: 'step 3', dependsOn: ['s2'] },
+      ],
+    })
+    await board.cancelTask(fChain.keyToTaskId.s1, 'aborted', { actor: 'disp-dag' })
+    const s2After = store.getTask(fChain.keyToTaskId.s2)
+    const s3After = store.getTask(fChain.keyToTaskId.s3)
+    const cascadeOk = s2After?.status === 'failed' && s2After?.depFailure?.taskId === fChain.keyToTaskId.s1
+      && s3After?.status === 'failed' && s3After?.depFailure?.taskId === fChain.keyToTaskId.s2
+
+    store.close()
+    rec(
+      'dag_unit_board_diamond_workflow_auto_unlock_handoff_verify_and_cascade',
+      initOk && wave2Unlocked && waitsForVerify && wave3Unlocked && dagCmdOk && cascadeOk,
+      { initOk, wave2Unlocked, waitsForVerify, wave3Unlocked, dagCmdOk, cascadeOk },
+    )
+  } catch (error) {
+    rec('dag_unit_board_diamond_workflow_auto_unlock_handoff_verify_and_cascade', false, { threw: String(error && error.stack || error).slice(0, 300) })
+  } finally {
+    rmSync(proj, { recursive: true, force: true })
+    rmSync(dataDir, { recursive: true, force: true })
+  }
+}
+
+safe('dag_unit_client_workflow_view_and_i18n_wired', () => {
+  const hasDagUi = ['"dag-view"', 'data-graph-view', 'data-dag-node', 'data-dag-edge', 'data-handoffs', 'data-blocked-by'].every((s) => clientSrc.includes(s))
+  const hasBlockedStatus = clientSrc.includes("'st.blocked'") || clientSrc.includes('"st.blocked"')
+  rec('dag_unit_client_workflow_view_and_i18n_wired', hasDagUi && hasBlockedStatus, { hasDagUi, hasBlockedStatus })
+})
 
 {
   const svMod = await lib('swarm-view.js')

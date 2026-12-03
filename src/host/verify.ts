@@ -137,12 +137,27 @@ export function composeVerifyPrompt({
   briefCheck,
   previous = [],
   focus,
+  worktreeInfo,
 }: any): string {
+  const activeWt = writer?.worktree?.status === 'active' ? writer.worktree : null
   const lines = [
     `【验收任务·第 ${round}/${maxRounds} 轮】你是验收成员：只做检查，不要修改任何文件（你的权限也不允许写）。`,
     `被验收的任务：${writer.id}（由 ${writer.role || '成员'} 完成）`,
     `目标：${clip(writer.goal, 300)}`,
   ]
+  if (activeWt) {
+    lines.push(
+      `【隔离分支 worktree】写手的改动位于独立分支 ${activeWt.branch}（基线提交 ${String(activeWt.baseCommit || '').slice(0, 12)}），你的工作目录就是该隔离工作树，不会影响主分支。`,
+    )
+    if (worktreeInfo?.diffStat) {
+      lines.push(`分支改动统计：\n${clip(worktreeInfo.diffStat, 600)}`)
+    }
+    if (worktreeInfo?.conflicts?.length) {
+      lines.push(
+        `合并预检提示：与当前主分支存在潜在冲突文件（${worktreeInfo.conflicts.slice(0, 8).join('、')}），请一并留意。`,
+      )
+    }
+  }
   if (writer.brief) {
     const b = writer.brief
     if (b.owns?.length) lines.push(`简报·负责：${b.owns.join('、')}`)
@@ -169,7 +184,9 @@ export function composeVerifyPrompt({
   if (focus) lines.push(`调度员要求重点检查：${clip(focus, 400)}`)
   lines.push(
     '做法：',
-    '1. 只检查上面「插件文件快照」列出的本任务改动，读这些文件即可。工作区如果是 git 仓库，可以用只读的 git diff 查看这些列出的路径；不要把 git status 或相对 HEAD 的 git diff 当作本任务的改动清单——那里会包含更早任务、或用户已经确认过的改动（例如先前已同意删除的文件）。那些不是本任务造成的，不要标成问题，也不要建议恢复或还原。快照没列出的路径一律视为与本任务无关。',
+    activeWt
+      ? `1. 你当前就在该任务的隔离 worktree 中，可直接用只读命令 git status / git diff ${String(activeWt.baseCommit || 'HEAD').slice(0, 12)} 检查本分支全部改动（含新增文件），结合上面列出的文件清单逐项审查代码正确性与边界情况。`
+      : '1. 只检查上面「插件文件快照」列出的本任务改动，读这些文件即可。工作区如果是 git 仓库，可以用只读的 git diff 查看这些列出的路径；不要把 git status 或相对 HEAD 的 git diff 当作本任务的改动清单——那里会包含更早任务、或用户已经确认过的改动（例如先前已同意删除的文件）。那些不是本任务造成的，不要标成问题，也不要建议恢复或还原。快照没列出的路径一律视为与本任务无关。',
     '2. 跑与改动相关的测试（Python 项目用 PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider，避免写缓存文件）。',
     '3. 对照目标和完成标准判断是否达标。只报必须修的真实问题，不要提风格偏好。',
     '最后必须调用 member_report：status=done；verdict=pass（达标）或 fail（有必须修的问题）；problems 每项写 path 和 desc（怎么复现、期望什么）；tests 写跑了哪些命令、结果如何。不要自己修，修复由插件交回写手。',

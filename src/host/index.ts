@@ -7,7 +7,7 @@ import Schema from '@deepseek-ai/schemastery'
 import type { DshContext } from '../types/dsh.d.ts'
 import { createAuth } from './auth.js'
 import { createBoard } from './board.js'
-import { registerEnsembleCommand } from './commands.js'
+import { registerEnsembleCommands } from './commands.js'
 import { EventHub } from './event-hub.js'
 import { registerHostHooks } from './hooks.js'
 import { createHttpHandler } from './http-router.js'
@@ -107,7 +107,7 @@ export function apply(ctx: DshContext, config: Record<string, any>): void {
   store.reloadDeclared().catch((error: any) => hooks.pushTrace({ hook: 'declared:load', error: String(error) }))
 
   const handler = createHttpHandler({ ctx, config, store, auth, board, hub, hooks })
-  ctx.effect(() => registerEnsembleCommand({ adapter: board.adapter, board }), 'dsh-ensemble: slash command')
+  ctx.effect(() => registerEnsembleCommands({ adapter: board.adapter, board }), 'dsh-ensemble: slash commands')
   ctx.effect(() => () => store.close(), 'dsh-ensemble: sqlite cleanup')
   ctx.effect(
     () =>

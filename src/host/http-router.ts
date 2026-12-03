@@ -226,11 +226,39 @@ export function createHttpHandler({
       json(res, result, result.ok ? 200 : result.code === 'not-relaxable' ? 400 : statusOf(result))
       return
     }
+    if (pathname === '/dispatch-board/api/approval-mode' && req.method === 'POST') {
+      const body = await readJsonSafe(req)
+      if (body.__error) {
+        json(res, { ok: false, error: body.__error }, body.__status || 400)
+        return
+      }
+      const actor = actorOf(req, body) || undefined
+      const result = board.setApprovalMode({ actor, mode: body.mode, via: 'http' })
+      json(res, result, statusOf(result))
+      return
+    }
+    if (pathname === '/dispatch-board/api/session/start-dispatcher' && req.method === 'POST') {
+      const body = await readJsonSafe(req)
+      if (body.__error) {
+        json(res, { ok: false, error: body.__error }, body.__status || 400)
+        return
+      }
+      const result = await board.startDispatcher({
+        sessionId: body.sessionId || actorOf(req, body) || undefined,
+        cwd: body.cwd || undefined,
+        goal: body.goal || undefined,
+      })
+      json(res, result, result.ok ? 200 : 400)
+      return
+    }
     if (pathname === '/dispatch-board/api/audit' && req.method === 'GET') {
       json(res, board.listAudit({ actor: actorOf(req) }))
       return
     }
     if (pathname === '/dispatch-board/api/options' && req.method === 'GET') {
+      const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+      const sid = u.searchParams.get('sessionId') || actorOf(req) || ''
+      const curCwd = sid ? board.adapter?.sessionCwd?.(sid) : null
       const teams = store.listTeams()
       const presets = new Set(['dispatch-worker'])
       const models = new Map<string, any>()
@@ -238,12 +266,17 @@ export function createHttpHandler({
         for (const m of t.members || []) {
           if (m.preset) presets.add(m.preset)
           if (m.provider && m.model) models.set(`${m.provider}|${m.model}`, { provider: m.provider, model: m.model })
+          else if (m.model) models.set(`|${m.model}`, { provider: '', model: m.model })
         }
+      }
+      const workspaces = board.workspaceChoices()
+      if (curCwd && !workspaces.some((w: any) => w.path === curCwd)) {
+        workspaces.unshift({ path: curCwd, label: '当前会话工作区' })
       }
       json(res, {
         ok: true,
         options: {
-          workspaces: board.workspaceChoices(),
+          workspaces,
           presets: [...presets],
           models: [...models.values()],
           avatars: describeAvatarSet(config.avatarSet),
@@ -362,8 +395,12 @@ export function createHttpHandler({
       const [teamsRes, tasksRes] = await Promise.all([board.listTeams({ actor }), board.listTasks({ actor })])
       const teams = teamsRes.items || []
       const tasks = tasksRes.items || []
-      const approvals = board.listApprovals({ actor }).items || []
+      const apRes = board.listApprovals({ actor })
+      const approvals = apRes.items || []
+      const approvalHistory = apRes.recentlyResolved || []
       const drafts = board.listDrafts({ actor }).items || []
+      const audit = board.listAudit({ actor }).items || []
+      const permissionPrefs = board.getPermissionPrefs()
       const built = buildSwarmBoard({ rows, tasks, events })
       const budget = board.budgetSummary ? board.budgetSummary({ actor }) : null
       json(res, {
@@ -380,9 +417,34 @@ export function createHttpHandler({
         teams,
         tasks,
         approvals,
+        approvalHistory,
         drafts,
+        audit,
+        permissionPrefs,
         ...(budget ? { budget } : {}),
       })
+      return
+    }
+    if (pathname === '/dispatch-board/api/dag' && req.method === 'GET') {
+      const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+      json(
+        res,
+        board.dagView({
+          actor: actorOf(req) || undefined,
+          workflowId: u.searchParams.get('workflowId') || undefined,
+        }),
+      )
+      return
+    }
+    if (pathname === '/dispatch-board/api/workflows' && req.method === 'POST') {
+      const body = await readJsonSafe(req)
+      if (body.__error) {
+        json(res, { ok: false, error: body.__error }, body.__status || 400)
+        return
+      }
+      const actor = actorOf(req, body) || undefined
+      const result = await board.createWorkflow({ ...body, actor, source: 'http' })
+      json(res, result, statusOf(result))
       return
     }
     if (pathname === '/dispatch-board/api/budget' && req.method === 'GET') {
@@ -393,14 +455,20 @@ export function createHttpHandler({
       return
     }
 
-    // Optional Git worktree inspection / merge / discard endpoints
-    const wtMatch = pathname.match(/^\/dispatch-board\/api\/tasks\/([^/]+)\/worktree(?:\/(merge|discard))?$/)
+    // Optional Git worktree inspection / diff / patch / merge / discard endpoints
+    const wtMatch = pathname.match(/^\/dispatch-board\/api\/tasks\/([^/]+)\/worktree(?:\/(merge|discard|patch))?$/)
     if (wtMatch) {
       const tid = decodeURIComponent(wtMatch[1])
       const action = wtMatch[2]
       if (!action && req.method === 'GET') {
-        const result = await board.worktreeStatus(tid, { actor: actorOf(req) || undefined })
-        json(res, result, statusOf(result))
+        try {
+          const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+          const includeDiff = u.searchParams.get('diff') === '1' || u.searchParams.get('diff') === 'true'
+          const result = await board.worktreeStatus(tid, { actor: actorOf(req) || undefined, includeDiff })
+          json(res, result, statusOf(result))
+        } catch (error) {
+          json(res, { ok: false, error: String(error) }, 500)
+        }
         return
       }
       if (action && req.method === 'POST') {
@@ -410,10 +478,24 @@ export function createHttpHandler({
           return
         }
         const actor = actorOf(req, body) || undefined
-        const result =
-          action === 'merge'
-            ? await board.mergeTaskWorktree(tid, { actor, commitMessage: body.commitMessage })
-            : await board.discardTaskWorktree(tid, { actor })
+        let result: any
+        try {
+          if (action === 'merge') {
+            result = await board.mergeTaskWorktree(tid, {
+              actor,
+              commitMessage: body.commitMessage,
+              strategy: body.strategy === 'squash' ? 'squash' : 'merge',
+              allowDirtyMain: Boolean(body.allowDirtyMain),
+              reason: body.reason,
+            })
+          } else if (action === 'patch') {
+            result = await board.exportTaskWorktreePatch(tid, { actor, title: body.title })
+          } else {
+            result = await board.discardTaskWorktree(tid, { actor, reason: body.reason })
+          }
+        } catch (error) {
+          result = { ok: false, error: String(error) }
+        }
         json(res, result, statusOf(result))
         return
       }

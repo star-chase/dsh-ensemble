@@ -36,7 +36,7 @@ export const dotOf = (t: string) =>
       ? 'ok'
       : t === 'failed' || t === 'needs-takeover'
         ? 'bad'
-        : t === 'queued'
+        : t === 'queued' || t === 'blocked'
           ? 'wait'
           : ''
 
@@ -132,6 +132,72 @@ export function derive(state: any) {
   const hereKey =
     state.sb.kind === 'member' ? mkey(state.sb.teamId || state.sb.task?.teamId || '', state.sb.role || '') : null
   return { people, members, posts, threads, latestBy, counts, byId, hereKey, sessionId }
+}
+
+export function buildDagWaves(tasks: any[]) {
+  const work = (tasks || []).filter((t) => t && t.kind !== 'verify')
+  const byId = new Map<string, any>(work.map((t) => [t.id, t]))
+  const memo = new Map<string, number>()
+  const visiting = new Set<string>()
+  const waveOf = (id: string): number => {
+    if (memo.has(id)) return memo.get(id)!
+    if (visiting.has(id)) return 0
+    visiting.add(id)
+    const t = byId.get(id)
+    const deps: string[] = Array.isArray(t?.dependsOn) ? t.dependsOn.filter((d: string) => byId.has(d)) : []
+    const w = deps.length ? Math.max(...deps.map((d) => waveOf(d) + 1)) : 0
+    visiting.delete(id)
+    memo.set(id, w)
+    return w
+  }
+  const changedCount = (t: any) => {
+    const s = new Set<string>()
+    for (const c of t?.changes || []) {
+      for (const p of [...(c.added || []), ...(c.modified || []), ...(c.deleted || [])]) s.add(p)
+    }
+    for (const f of t?.report?.filesChanged || []) {
+      if (f?.path || typeof f === 'string') s.add(String(f.path || f))
+    }
+    return s.size
+  }
+  const depState = (up: any): 'ready' | 'pending' | 'failed' => {
+    if (!up) return 'failed'
+    if (['failed', 'cancelled', 'superseded'].includes(up.status)) return 'failed'
+    if (up.status !== 'succeeded') return 'pending'
+    const vs = up.verification?.status
+    if (vs === 'verifying' || vs === 'fixing') return 'pending'
+    if (vs === 'failed' || vs === 'error') return 'failed'
+    return 'ready'
+  }
+  const nodes = work.map((t) => ({
+    id: t.id,
+    stepKey: t.stepKey || null,
+    stage: t.stage || null,
+    role: t.role || null,
+    goal: t.goal || t.id,
+    status: t.status || 'queued',
+    verifyStatus: t.verification?.status || null,
+    dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+    blockedBy: Array.isArray(t.blockedBy) ? t.blockedBy : [],
+    handoffs: Array.isArray(t.handoffs) ? t.handoffs : [],
+    worktreeBranch: t.worktree?.branch || null,
+    changedCount: changedCount(t),
+    sessionId: t.workerSessionId || null,
+    wave: waveOf(t.id),
+    task: t,
+  }))
+  const edges: Array<{ from: string; to: string; state: 'ready' | 'pending' | 'failed'; filesCount: number }> = []
+  for (const n of nodes) {
+    for (const depId of n.dependsOn) {
+      const up = byId.get(depId)
+      if (!up) continue
+      edges.push({ from: depId, to: n.id, state: depState(up), filesCount: changedCount(up) })
+    }
+  }
+  const maxWave = nodes.reduce((m, n) => Math.max(m, n.wave), -1)
+  const waves: any[][] = Array.from({ length: maxWave + 1 }, () => [])
+  for (const n of nodes) waves[n.wave].push(n)
+  return { nodes, edges, waves }
 }
 
 export function replay(model: any, cursor: number) {

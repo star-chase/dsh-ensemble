@@ -3,10 +3,19 @@
  * milestones, member reports, fast chat/board actions, and dispatcher session binding.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { briefCheckLine, briefLine, briefPromptBlock, checkBrief, normalizeBrief, ownsOverlap } from '../brief.js'
-import { executeEnsembleCommand } from '../commands.js'
+import { executeSlashCommand, startDispatcherSession as startDispatcherSess } from '../commands.js'
+import {
+  composeHandoffBlock,
+  computeDagLayout,
+  detectCycle,
+  evaluateDependencies,
+  extractHandoff,
+  normalizeDependsOn,
+  validateWorkflowSpec,
+} from '../dag.js'
 import { composeWorkerPrompt } from '../memory.js'
 import { DEFAULT_MODE, isMemberMode, normalizeGlobs, normalizeMode } from '../modes.js'
 import { denyOwner, pathsOverlap } from '../ownership.js'
@@ -16,6 +25,7 @@ import { canVerify, normalizeVerifyPolicy } from '../verify.js'
 import {
   createTaskWorktree,
   discardTaskWorktree as discardWt,
+  exportWorktreePatch,
   inspectTaskWorktree,
   mergeTaskWorktree as mergeWt,
 } from '../worktree.js'
@@ -248,14 +258,17 @@ export function createTaskLifecycle(core: BoardCore) {
   }
 
   async function launchExecution({ task, team, member, actor, prompt, workdir, provider, model, workerPreset }: any) {
-    const mode = member ? memberMode(team, member) : 'resident'
+    const isolatedWt = Boolean(task?.worktree?.status === 'active' || task?.verifyWorktreeCwd)
+    const mode = isolatedWt ? 'ephemeral' : member ? memberMode(team, member) : 'resident'
     const pinMode = normalizeMode(member?.mode || task?.memberMode)
     const pinGlobs = normalizeGlobs(member?.writeGlobs || task?.writeGlobs)
     const parentSessionId = actor || task?.parentSessionId || task?.sourceSessionId || null
     const memoryText = memoryFor({ ...task, cwd: workdir, teamId: team?.id || task?.teamId }, team)
     const briefBlock =
       task?.kind === 'verify' ? '' : briefPromptBlock(task?.brief || null, { peers: peerBriefs(task, workdir) })
-    const fullPrompt = composeWorkerPrompt(memoryText, briefBlock ? `${briefBlock}\n\n${prompt}` : prompt, {
+    const handoffBlock = task?.kind === 'verify' ? '' : composeHandoffBlock(task?.handoffs)
+    const bodyPrompt = [briefBlock, handoffBlock, prompt].filter(Boolean).join('\n\n')
+    const fullPrompt = composeWorkerPrompt(memoryText, bodyPrompt, {
       cwd: workdir,
     })
     if (!workdir) {
@@ -438,10 +451,40 @@ export function createTaskLifecycle(core: BoardCore) {
     const risky = core.teams.riskGate({ actor, op: 'create', input })
     if (risky) return risky
 
+    const depNorm = normalizeDependsOn(input.dependsOn)
+    if (!depNorm.ok) return { ok: false, code: 'bad-depends-on', error: depNorm.error }
+    const dependsOn = depNorm.dependsOn
+    const allTasksById = new Map<string, any>(store.listTasks().map((t: any) => [t.id, t]))
+    for (const depId of dependsOn) {
+      const up = allTasksById.get(depId)
+      if (!up) return { ok: false, code: 'unknown-dep', error: `unknown upstream task ${depId}` }
+      if (actor && !allows(actor, taskSubject(up))) return denyOwner({ taskId: depId })
+    }
     const id = `task-${randomUUID()}`
+    if (dependsOn.length) {
+      const cyc = detectCycle(id, dependsOn, allTasksById)
+      if (cyc.hasCycle) {
+        return { ok: false, code: 'dep-cycle', error: `dependency cycle detected: ${cyc.cycle?.join(' -> ')}` }
+      }
+    }
+    const depEval = evaluateDependencies(dependsOn, allTasksById)
+    if (depEval.state === 'failed') {
+      return {
+        ok: false,
+        code: 'dep-failed',
+        error: `上游前置任务已失败或取消：${depEval.failed.map((f) => `${f.taskId}(${f.status})`).join('、')}`,
+        failedDeps: depEval.failed,
+      }
+    }
     const text = input.prompt || input.goal
     const parentSessionId = input.sourceSessionId || actor || null
-    const wd = resolveWorkdir({ cwd: input.cwd, team, member, taskId: id })
+    const wd = resolveWorkdir({
+      cwd: input.cwd,
+      team,
+      member,
+      taskId: id,
+      allowWorktreeCwd: input.extra?.verifyWorktreeCwd,
+    })
     if (!wd.ok) return wd
     const workdir = wd.cwd
     const nb: any = normalizeBrief(input.brief, { cwd: workdir })
@@ -471,12 +514,72 @@ export function createTaskLifecycle(core: BoardCore) {
         limit: budgetCheck.limit,
       }
     }
+    const dagMeta = {
+      ...(dependsOn.length ? { dependsOn } : {}),
+      ...(input.workflowId ? { workflowId: String(input.workflowId) } : {}),
+      ...(input.stepKey ? { stepKey: String(input.stepKey) } : {}),
+      ...(input.stage ? { stage: String(input.stage) } : {}),
+      ...(input.worktree !== undefined ? { worktreeRequested: Boolean(input.worktree) } : {}),
+    }
+    const warn0 = {
+      ...(nb.warnings.length ? { briefWarnings: nb.warnings } : {}),
+      ...(verifyNotes.length ? { verifyNotes } : {}),
+    }
+    if (depEval.state === 'waiting') {
+      const mode0 = member ? memberMode(team, member) : 'resident'
+      const blockedTask = store.upsertTask({
+        id,
+        goal: input.goal,
+        prompt: text,
+        teamId: team?.id || null,
+        role: role || null,
+        provider: input.provider || member?.provider || null,
+        model: input.model || member?.model || null,
+        workerPreset: input.workerPreset || member?.preset || WORKER_PRESET,
+        cwd: workdir,
+        sourceSessionId: parentSessionId,
+        parentSessionId,
+        dispatcherId: dispatcherId0,
+        workerMode: mode0,
+        memberMode: normalizeMode(member?.mode),
+        writeGlobs: normalizeGlobs(member?.writeGlobs),
+        backend: 'session',
+        source: input.source || 'dispatch_create_task',
+        reassignChain: [],
+        status: 'blocked',
+        blockedBy: depEval.pending,
+        workerSessionId: null,
+        executionId: null,
+        lastSummary: `等待前置任务完成：${depEval.pending.slice(0, 4).join('、')}`,
+        needsTakeover: false,
+        createdAt: new Date().toISOString(),
+        ...(nb.brief ? { brief: nb.brief } : {}),
+        ...(verifyPlan ? { verifyPlan } : {}),
+        ...dagMeta,
+        ...(input.extra && typeof input.extra === 'object' ? input.extra : {}),
+      })
+      notify?.({ type: 'task', kind: 'blocked', task: blockedTask, teamId: blockedTask.teamId })
+      taskEdge(
+        blockedTask,
+        actor ? 'dispatcher' : 'user',
+        memberNode(blockedTask.teamId, blockedTask.role),
+        'dep-wait',
+        `等待依赖：${short(blockedTask.goal, 30)}`,
+      )
+      return { ok: true, task: blockedTask, blocked: true, waitingOn: depEval.pending, ...warn0 }
+    }
+    const handoffs =
+      dependsOn.length && depEval.ready.length
+        ? depEval.ready.map((up) => extractHandoff(up, changedFilesOf(up)))
+        : undefined
     let effectiveWorkdir = workdir
     let worktree: any
+    let worktreeFallbackNote: string | null = null
     const wantWorktree =
-      Boolean(team?.worktreeIsolation || config.worktreeIsolation) &&
       input.extra?.kind !== 'verify' &&
-      normalizeMode(member?.mode) !== 'readonly'
+      normalizeMode(member?.mode) !== 'readonly' &&
+      (input.worktree === true ||
+        (input.worktree !== false && Boolean(team?.worktreeIsolation || config.worktreeIsolation)))
     if (wantWorktree) {
       const wtRes = await createTaskWorktree({
         repoDir: workdir,
@@ -485,18 +588,21 @@ export function createTaskLifecycle(core: BoardCore) {
       })
       if (wtRes.ok) {
         worktree = wtRes.worktree
-        effectiveWorkdir = wtRes.worktree.path
+        effectiveWorkdir = wtRes.worktree.cwd || wtRes.worktree.path
       } else {
+        const wtErr = 'error' in wtRes ? wtRes.error : 'unknown'
         trace({
           hook: 'worktree:fallback',
           taskId: id,
           cwd: workdir,
-          error: 'error' in wtRes ? wtRes.error : 'unknown',
+          error: wtErr,
         })
+        worktreeFallbackNote = `worktree 隔离未能启用（${wtErr}），已回退到共享工作区运行。`
       }
     }
     const briefWarnings = [
       ...nb.warnings,
+      ...(worktreeFallbackNote ? [worktreeFallbackNote] : []),
       ...briefOverlapWarnings(nb.brief, { cwd: effectiveWorkdir, exceptTaskId: id, dispatcherId: dispatcherId0 }),
     ]
     const overlapHits = projectOverlapWarnings({ cwd: effectiveWorkdir, dispatcherId: dispatcherId0, exceptTaskId: id })
@@ -509,7 +615,8 @@ export function createTaskLifecycle(core: BoardCore) {
       )
     }
     const capHit = team && role ? atCapacitySync({ team, role, member }) : { hit: false }
-    const mode = member ? memberMode(team, member) : 'resident'
+    const mode =
+      worktree || input.extra?.verifyWorktreeCwd ? 'ephemeral' : member ? memberMode(team, member) : 'resident'
     const base = {
       id,
       goal: input.goal,
@@ -535,7 +642,21 @@ export function createTaskLifecycle(core: BoardCore) {
       createdAt: new Date().toISOString(),
       ...(nb.brief ? { brief: nb.brief } : {}),
       ...(verifyPlan ? { verifyPlan } : {}),
+      ...dagMeta,
+      ...(handoffs?.length ? { handoffs } : {}),
       ...(input.extra && typeof input.extra === 'object' ? input.extra : {}),
+    }
+    if (handoffs?.length) {
+      for (const up of depEval.ready) {
+        const upFiles = changedFilesOf(up)
+        taskEdge(
+          base,
+          memberNode(up.teamId, up.role),
+          memberNode(base.teamId, base.role),
+          'handoff',
+          `交接 ${up.stepKey || up.role || up.id}${upFiles.length ? ` (${upFiles.length}文件)` : ''}`,
+        )
+      }
     }
     const warn = {
       ...(briefWarnings.length ? { briefWarnings } : {}),
@@ -854,6 +975,7 @@ export function createTaskLifecycle(core: BoardCore) {
       )
     }
     if (next) await core.verify.cascadeVerifyCancel(next, reason)
+    if (next) await unlockDependents(next.id).catch(() => null)
     if (teamId && role) await drainQueue(teamId, role)
     const changedCount = fin?.row ? fin.row.added.length + fin.row.modified.length + fin.row.deleted.length : 0
     return {
@@ -953,7 +1075,27 @@ export function createTaskLifecycle(core: BoardCore) {
       })
     }
     const newGoal = String(input.goal || input.note || task.goal || '').trim() || task.goal
-    const wd = resolveWorkdir({ cwd: input.cwd, team: targetTeam, member, taskId: task.id, current: task })
+    const keepWriterWt =
+      task.worktree?.status === 'active' &&
+      task.kind !== 'verify' &&
+      normalizeMode(member?.mode) !== 'readonly' &&
+      !input.cwd &&
+      existsSync(task.worktree.cwd || task.worktree.path)
+    const keepVerifyWt =
+      task.kind === 'verify' && task.verifyWorktreeCwd && !input.cwd && existsSync(task.verifyWorktreeCwd)
+    const preservedWtCwd = keepWriterWt
+      ? task.worktree.cwd || task.worktree.path
+      : keepVerifyWt
+        ? task.verifyWorktreeCwd
+        : undefined
+    const wd = resolveWorkdir({
+      cwd: preservedWtCwd || input.cwd,
+      team: targetTeam,
+      member,
+      taskId: task.id,
+      current: task,
+      allowWorktreeCwd: preservedWtCwd,
+    })
     if (!wd.ok) return wd
     const nbr: any = normalizeBrief(input.brief, { cwd: wd.cwd })
     if (!nbr.ok) return { ok: false, code: 'bad-brief', error: nbr.error }
@@ -985,7 +1127,7 @@ export function createTaskLifecycle(core: BoardCore) {
     const parentSessionId = actor || task.sourceSessionId
     const dispatcherId = identityOf(actor || parentSessionId, { ensure: true, sessionId: parentSessionId || actor })
     const capHit = targetTeam && role ? await atCapacity({ team: targetTeam, role, member }) : { hit: false }
-    const nextMode = member ? memberMode(targetTeam, member) : 'resident'
+    const nextMode = preservedWtCwd ? 'ephemeral' : member ? memberMode(targetTeam, member) : 'resident'
     const chain = [
       ...(task.reassignChain || []),
       {
@@ -1198,13 +1340,26 @@ export function createTaskLifecycle(core: BoardCore) {
       return {}
     })
     if (plan?.suppressWake) return { ok: true, task: store.getTask(task.id) || next, delivered: false, verifying: true }
+    const dagStep = await unlockDependents(task.id).catch((error: any) => {
+      trace({ hook: 'dag:unlock-error', taskId: task.id, error: String(error) })
+      return { unlocked: [] as any[], failed: [] as any[] }
+    })
     const dispatcher = dispatcherSessionOfTask(task)
     if (!dispatcher) return { ok: true, task: next, delivered: false }
     const rep = reportBrief(store.getTask(task.id) || next)
     const changed = fin ? [fin.row.line, earlierSegmentsLine(fin.task, fin.row.seg)].filter(Boolean).join('；') : ''
     const rawResult = clipAtBoundary(result || text, 120)
     const resultBit = rawResult ? (/[。．.！？!?]$/.test(rawResult) ? rawResult : `${rawResult}。`) : ''
-    const brief = `任务 ${task.id}（${next.role || '—'}）${kind === 'failed' ? '失败' : '完成'}：${resultBit}${rep ? `${rep}。` : ''}${changed ? `${changed}。` : ''}${plan?.line ? plan.line : ''}这是摘要，细节用 dispatch_task_result 查看，不要向用户说被截断。`
+    const wtBit =
+      next.worktree?.status === 'active'
+        ? `改动位于隔离分支 ${next.worktree.branch}（主工作区尚未改动），可在看板查看 Diff 后一键合并/导出补丁/丢弃，或用 dispatch_worktree_diff 查看。`
+        : ''
+    const dagBit = dagStep.unlocked.length
+      ? `已自动交接产物并解锁下游任务：${dagStep.unlocked.map((t: any) => `${t.stepKey || t.id}(@${t.role || '—'})`).join('、')}。`
+      : dagStep.failed.length
+        ? `因本任务未成功，以下下游依赖任务已自动中止：${dagStep.failed.map((t: any) => t.stepKey || t.id).join('、')}。`
+        : ''
+    const brief = `任务 ${task.id}（${next.role || '—'}）${kind === 'failed' ? '失败' : '完成'}：${resultBit}${rep ? `${rep}。` : ''}${changed ? `${changed}。` : ''}${plan?.line ? plan.line : ''}${wtBit}${dagBit}这是摘要，细节用 dispatch_task_result 查看，不要向用户说被截断。`
     const sent = core.wake.wakeDispatcher(dispatcher, `[dispatch-milestone] ${brief}`, { key: `task:${task.id}` })
     taskEdge(
       next,
@@ -1357,6 +1512,17 @@ export function createTaskLifecycle(core: BoardCore) {
         : {}),
       verification: task.verification || null,
       changedFiles: changedFilesOf(task),
+      dependsOn: task.dependsOn || [],
+      blockedBy: task.blockedBy || [],
+      handoffs: task.handoffs || [],
+      depFailure: task.depFailure || null,
+      workflowId: task.workflowId || null,
+      stepKey: task.stepKey || null,
+      stage: task.stage || null,
+      worktree: task.worktree || null,
+      ...(task.worktree?.status === 'active'
+        ? { worktreeInspect: await inspectTaskWorktree(task.worktree).catch(() => null) }
+        : {}),
       finishedAt: task.finishedAt || null,
     }
   }
@@ -1482,68 +1648,478 @@ export function createTaskLifecycle(core: BoardCore) {
         }),
       }
     }
-    m = text.match(/^\/ensemble(?:\s+(.*))?$/is)
-    if (m) {
-      const cmdRes = await executeEnsembleCommand({
-        board: {
-          listTeams: core.teams.listTeams,
-          listTasks,
-          listApprovals: core.approval.listApprovals,
-          approvalModeOf: core.approval.approvalModeOf,
-          setApprovalMode: core.approval.setApprovalMode,
-          budgetSummary: ({ actor }: { actor?: any } = {}) =>
-            core.budget?.summary({ dispatcherId: actor ? identityOf(actor) : undefined }),
-        },
-        sessionId,
-        argsText: m[1] || '',
-      })
-      await core.wake.informDispatcher(sessionId, `[dispatch-board]\n${cmdRes.text}`, {
+    const slashRes = await executeSlashCommand({
+      board: {
+        store,
+        adapter: core.adapter,
+        listTeams: core.teams.listTeams,
+        listTasks,
+        listApprovals: core.approval.listApprovals,
+        decideApproval: core.approval.decideApproval,
+        approvalModeOf: core.approval.approvalModeOf,
+        setApprovalMode: core.approval.setApprovalMode,
+        worktreeStatus,
+        dagView,
+        budgetSummary: ({ actor }: { actor?: any } = {}) =>
+          core.budget?.summary({ dispatcherId: actor ? identityOf(actor) : undefined }),
+      },
+      adapter: core.adapter,
+      sessionId,
+      rawText: text,
+    })
+    if (slashRes) {
+      await core.wake.informDispatcher(sessionId, `[dispatch-board]\n${slashRes.text}`, {
         snapshot: false,
         wake: true,
-        summary: `/ensemble ${cmdRes.subcommand}`,
+        summary: `/${slashRes.command || 'ensemble'} ${slashRes.subcommand}`,
       })
-      return { handled: true, result: cmdRes }
+      return { handled: true, result: slashRes }
     }
     return null
   }
 
-  async function worktreeStatus(taskId: string, { actor }: { actor?: any } = {}) {
-    const task = store.getTask(taskId)
-    if (!task) return { ok: false, error: `unknown task ${taskId}` }
-    if (actor && !allows(actor, taskSubject(task))) return denyOwner({ taskId })
-    if (!task.worktree) return { ok: false, code: 'no-worktree', error: `任务 ${taskId} 未启用 worktree 隔离` }
-    return inspectTaskWorktree(task.worktree)
+  async function unlockDependents(upstreamTaskId: string): Promise<{ unlocked: any[]; failed: any[] }> {
+    const unlocked: any[] = []
+    const failed: any[] = []
+    const blocked = store
+      .listTasks()
+      .filter((t: any) => t.status === 'blocked' && Array.isArray(t.dependsOn) && t.dependsOn.includes(upstreamTaskId))
+    if (!blocked.length) return { unlocked, failed }
+    const tasksById = new Map<string, any>(store.listTasks().map((t: any) => [t.id, t]))
+
+    for (const candidate of blocked) {
+      const t = store.getTask(candidate.id)
+      if (!t || t.status !== 'blocked') continue
+      const ev = evaluateDependencies(t.dependsOn, tasksById)
+      if (ev.state === 'failed') {
+        const cause = ev.failed[0]
+        const next = store.upsertTask({
+          ...t,
+          status: 'failed',
+          blockedBy: [],
+          depFailure: cause,
+          finishedAt: new Date().toISOString(),
+          lastSummary: `前置依赖失败（${cause.taskId}：${cause.reason || cause.status}），任务已自动中止`,
+        })
+        tasksById.set(next.id, next)
+        failed.push(next)
+        notify?.({ type: 'task', kind: 'dep-failed', task: next, teamId: next.teamId })
+        taskEdge(
+          next,
+          cause.role ? memberNode(t.teamId, cause.role) : 'dispatcher',
+          memberNode(next.teamId, next.role),
+          'dep-failed',
+          `依赖失败：${short(cause.taskId, 20)}`,
+        )
+        const sub = await unlockDependents(next.id)
+        unlocked.push(...sub.unlocked)
+        failed.push(...sub.failed)
+        continue
+      }
+      if (ev.state === 'waiting') {
+        const next = store.upsertTask({
+          ...t,
+          blockedBy: ev.pending,
+          lastSummary: `等待前置任务完成：${ev.pending.slice(0, 4).join('、')}`,
+        })
+        tasksById.set(next.id, next)
+        notify?.({ type: 'task', kind: 'blocked-update', task: next, teamId: next.teamId })
+        continue
+      }
+
+      // All dependencies ready -> extract artifacts, optionally create fresh worktree, unlock & schedule!
+      const handoffs = ev.ready.map((up) => extractHandoff(up, changedFilesOf(up)))
+      const team = t.teamId ? store.getTeam(t.teamId) : null
+      const member = team ? memberOf(team, t.role) : null
+      let workdir = t.cwd
+      let worktree = t.worktree
+      let workerMode = t.workerMode
+      const wantWorktree =
+        !worktree &&
+        t.kind !== 'verify' &&
+        normalizeMode(member?.mode) !== 'readonly' &&
+        (t.worktreeRequested === true ||
+          (t.worktreeRequested !== false && Boolean(team?.worktreeIsolation || config.worktreeIsolation)))
+      if (wantWorktree && workdir) {
+        const wtRes = await createTaskWorktree({
+          repoDir: workdir,
+          worktreesRoot: join(store.dataDir, 'worktrees'),
+          taskId: t.id,
+        })
+        if (wtRes.ok) {
+          worktree = wtRes.worktree
+          workdir = wtRes.worktree.cwd || wtRes.worktree.path
+          workerMode = 'ephemeral'
+        }
+      }
+      const readyTask = store.upsertTask({
+        ...t,
+        status: 'queued',
+        blockedBy: [],
+        handoffs,
+        cwd: workdir,
+        ...(worktree ? { worktree } : {}),
+        workerMode,
+        unlockedAt: new Date().toISOString(),
+        queuedAt: new Date().toISOString(),
+        lastSummary: '前置任务已完成，已交接产物并进入执行队列',
+      })
+      tasksById.set(readyTask.id, readyTask)
+      unlocked.push(readyTask)
+      for (const up of ev.ready) {
+        const upFiles = changedFilesOf(up)
+        taskEdge(
+          readyTask,
+          memberNode(up.teamId, up.role),
+          memberNode(readyTask.teamId, readyTask.role),
+          'handoff',
+          `交接 ${up.stepKey || up.role || up.id}${upFiles.length ? ` (${upFiles.length}文件)` : ''}`,
+        )
+      }
+      notify?.({ type: 'task', kind: 'unlocked', task: readyTask, teamId: readyTask.teamId })
+      if (readyTask.teamId && readyTask.role) {
+        await drainQueue(readyTask.teamId, readyTask.role).catch((error: any) => {
+          trace({ hook: 'dag:drain-error', taskId: readyTask.id, error: String(error) })
+        })
+      } else {
+        await startQueuedTask(readyTask).catch((error: any) => {
+          trace({ hook: 'dag:start-error', taskId: readyTask.id, error: String(error) })
+        })
+      }
+    }
+    return { unlocked, failed }
   }
 
-  async function mergeTaskWorktree(
+  async function createWorkflow(input: any = {}) {
+    const actor = input.actor
+    const existingIds = new Set<string>(store.listTasks().map((t: any) => t.id))
+    const spec = validateWorkflowSpec(input.steps, existingIds)
+    if (!spec.ok) return spec
+
+    for (const step of spec.steps) {
+      const tid = step.team || step.teamId || input.team || input.teamId || null
+      if (tid) {
+        const team = store.getTeam(tid)
+        if (!team) return { ok: false, code: 'bad-workflow', error: `step "${step.key}": unknown team ${tid}` }
+        if (actor && !allows(actor, { teamId: tid, project: team.project })) return denyOwner({ teamId: tid })
+        if (team.enabled === false) {
+          return { ok: false, code: 'bad-workflow', error: `step "${step.key}": team ${tid} is disabled` }
+        }
+        const picked = pickMember({ actor, team, role: step.role, wantMode: step.mode })
+        if (!picked.ok) return { ...picked, stepKey: step.key }
+      }
+      for (const dep of step.dependsOn) {
+        if (existingIds.has(dep)) {
+          const up = store.getTask(dep)
+          if (actor && up && !allows(actor, taskSubject(up))) return denyOwner({ taskId: dep })
+        }
+      }
+    }
+
+    const workflowId = String(input.workflowId || `wf-${randomUUID().slice(0, 8)}`)
+    const keyToTaskId = new Map<string, string>()
+    const tasks: any[] = []
+    const started: string[] = []
+    const blocked: string[] = []
+    for (const step of spec.steps) {
+      const resolvedDeps = step.dependsOn.map((d) => keyToTaskId.get(d) || d)
+      const res: any = await createTask({
+        actor,
+        sourceSessionId: input.sourceSessionId || actor,
+        source: input.source || 'dispatch_create_workflow',
+        goal: step.goal,
+        prompt: step.prompt,
+        team: step.team || step.teamId || input.team || input.teamId,
+        role: step.role,
+        mode: step.mode,
+        workerPreset: step.workerPreset,
+        provider: step.provider,
+        model: step.model,
+        brief: step.brief,
+        verifyWith: step.verifyWith,
+        verifyTeam: step.verifyTeam,
+        verify: step.verify,
+        worktree: step.worktree !== undefined ? step.worktree : input.worktree,
+        dependsOn: resolvedDeps,
+        workflowId,
+        stepKey: step.key,
+        stage: step.stage,
+      })
+      if (!res.ok) {
+        return {
+          ...res,
+          workflowId,
+          failedStep: step.key,
+          createdTasks: tasks,
+          keyToTaskId: Object.fromEntries(keyToTaskId),
+        }
+      }
+      keyToTaskId.set(step.key, res.task.id)
+      tasks.push(res.task)
+      if (res.blocked) blocked.push(res.task.id)
+      else started.push(res.task.id)
+    }
+
+    const layout = computeDagLayout(tasks)
+    return {
+      ok: true,
+      workflowId,
+      name: String(input.name || workflowId),
+      tasks,
+      keyToTaskId: Object.fromEntries(keyToTaskId),
+      started,
+      blocked,
+      waves: layout.waves.map((w, i) => ({
+        wave: i,
+        steps: w.map((n) => ({ id: n.id, key: n.stepKey, role: n.role, stage: n.stage, status: n.status })),
+      })),
+    }
+  }
+
+  function dagView({ actor, workflowId }: { actor?: any; workflowId?: string } = {}) {
+    const all = actor ? ownedTasks(actor) : store.listTasks()
+    const scoped = workflowId ? all.filter((t: any) => t.workflowId === workflowId) : all
+    return {
+      ok: true,
+      ...(workflowId ? { workflowId } : {}),
+      ...computeDagLayout(scoped),
+    }
+  }
+
+  async function startDispatcher({
+    sessionId,
+    cwd,
+    goal,
+  }: {
+    sessionId?: string | null
+    cwd?: string | null
+    goal?: string | null
+  } = {}) {
+    return startDispatcherSess({ adapter: core.adapter, store, sessionId, cwd, goal })
+  }
+
+  const USER_MERGE_ASK_RE = /(合并|合入|合进|并入|merge|squash)/i
+  const USER_DISCARD_ASK_RE = /(丢弃|放弃|删掉|移除分支|清理分支|discard|drop)/i
+
+  async function worktreeStatus(
     taskId: string,
-    { actor, commitMessage }: { actor?: any; commitMessage?: string } = {},
+    { actor, includeDiff = false }: { actor?: any; includeDiff?: boolean } = {},
   ) {
     const task = store.getTask(taskId)
     if (!task) return { ok: false, error: `unknown task ${taskId}` }
     if (actor && !allows(actor, taskSubject(task))) return denyOwner({ taskId })
     if (!task.worktree) return { ok: false, code: 'no-worktree', error: `任务 ${taskId} 未启用 worktree 隔离` }
-    const res = await mergeWt(task.worktree, { commitMessage: commitMessage || `ensemble: ${task.goal || task.id}` })
-    if (!res.ok) return res
-    const next = store.upsertTask({
-      ...task,
-      worktree: { ...task.worktree, status: 'merged', mergedAt: new Date().toISOString() },
-    })
-    notify?.({ type: 'task', kind: 'worktree-merged', task: next, teamId: next.teamId })
-    return { ok: true, task: next, ...res }
+    if (task.worktree.status !== 'active') {
+      return {
+        ok: true,
+        taskId: task.id,
+        role: task.role,
+        goal: task.goal,
+        active: false,
+        worktree: task.worktree,
+        verification: task.verification || null,
+        files: [],
+        dirtyFiles: [],
+        diffStat: '',
+        commits: [],
+        hasChanges: false,
+        mergeable: false,
+        conflicts: [],
+        mainDirty: false,
+        diff: '',
+      }
+    }
+    const info = await inspectTaskWorktree(task.worktree, { includeDiff: Boolean(includeDiff) })
+    return {
+      ...info,
+      taskId: task.id,
+      role: task.role,
+      goal: task.goal,
+      active: true,
+      verification: task.verification || null,
+    }
   }
 
-  async function discardTaskWorktree(taskId: string, { actor }: { actor?: any } = {}) {
+  async function exportTaskWorktreePatch(taskId: string, { actor, title }: { actor?: any; title?: string } = {}) {
     const task = store.getTask(taskId)
     if (!task) return { ok: false, error: `unknown task ${taskId}` }
     if (actor && !allows(actor, taskSubject(task))) return denyOwner({ taskId })
     if (!task.worktree) return { ok: false, code: 'no-worktree', error: `任务 ${taskId} 未启用 worktree 隔离` }
+    if (task.worktree.status !== 'active') {
+      return {
+        ok: false,
+        code: 'worktree-not-active',
+        error: `任务 ${taskId} 的 worktree 状态为 ${task.worktree.status}，无法导出补丁`,
+      }
+    }
+    const res = await exportWorktreePatch(task.worktree, {
+      patchesDir: join(store.dataDir, 'patches'),
+      taskId: task.id,
+      title: title || task.goal,
+      summary: task.report?.summary || task.lastSummary || '',
+    })
+    if (!res.ok) return res
+    const next = store.upsertTask({
+      ...task,
+      worktree: { ...task.worktree, patchFile: res.patchFile },
+    })
+    taskEdge(
+      next,
+      actor ? 'dispatcher' : 'user',
+      memberNode(next.teamId, next.role),
+      'worktree-patch',
+      `补丁 ${task.worktree.branch}`,
+    )
+    notify?.({ type: 'task', kind: 'worktree-patch', task: next, teamId: next.teamId })
+    return { ok: true, task: next, ...res }
+  }
+
+  async function mergeTaskWorktree(
+    taskId: string,
+    {
+      actor,
+      commitMessage,
+      strategy = 'merge',
+      allowDirtyMain = false,
+      confirmed = false,
+      reason,
+    }: {
+      actor?: any
+      commitMessage?: string
+      strategy?: 'merge' | 'squash'
+      allowDirtyMain?: boolean
+      confirmed?: boolean
+      reason?: string
+    } = {},
+  ) {
+    const task = store.getTask(taskId)
+    if (!task) return { ok: false, error: `unknown task ${taskId}` }
+    if (actor && !allows(actor, taskSubject(task))) return denyOwner({ taskId })
+    if (!task.worktree) return { ok: false, code: 'no-worktree', error: `任务 ${taskId} 未启用 worktree 隔离` }
+    if (task.worktree.status !== 'active') {
+      return {
+        ok: false,
+        code: 'worktree-not-active',
+        error: `任务 ${taskId} 的 worktree 状态为 ${task.worktree.status}，无法重复合并`,
+      }
+    }
+    const cleanStrategy: 'merge' | 'squash' = strategy === 'squash' ? 'squash' : 'merge'
+    if (actor && !confirmed) {
+      const mode = core.approval.approvalModeOf(actor)
+      const lastMsg = core.wake.lastUserMessage(actor)?.text || ''
+      const userAsked = USER_MERGE_ASK_RE.test(lastMsg)
+      if (mode !== 'auto' && !userAsked) {
+        const inspect = await inspectTaskWorktree(task.worktree).catch(() => null)
+        return core.teams.requestWorktreeAction({
+          actor,
+          op: 'merge',
+          task,
+          strategy: cleanStrategy,
+          commitMessage: commitMessage || `ensemble: ${task.goal || task.id}`,
+          reason,
+          inspect,
+        })
+      }
+    }
+    const res = await mergeWt(task.worktree, {
+      commitMessage: commitMessage || `ensemble: ${task.goal || task.id}`,
+      strategy: cleanStrategy,
+      allowDirtyMain: Boolean(allowDirtyMain),
+    })
+    if (!res.ok) return res
+    const next = store.upsertTask({
+      ...task,
+      worktree: {
+        ...task.worktree,
+        status: 'merged',
+        mergedAt: new Date().toISOString(),
+        mergeCommit: res.mergeCommit,
+        mergeStrategy: res.strategy || cleanStrategy,
+      },
+    })
+    taskEdge(
+      next,
+      actor ? 'dispatcher' : 'user',
+      memberNode(next.teamId, next.role),
+      'worktree-merge',
+      `合并 ${task.worktree.branch}`,
+    )
+    if (actor) {
+      store.addAudit({
+        dispatcherId: identityOf(actor, { ensure: true, sessionId: actor }),
+        actor,
+        action: 'worktree_merge',
+        summary: `合并隔离分支 ${task.worktree.branch}（${cleanStrategy}，${res.files?.length || 0} 个文件）`,
+        detail: {
+          taskId: task.id,
+          branch: task.worktree.branch,
+          strategy: cleanStrategy,
+          mergeCommit: res.mergeCommit,
+        },
+        tier: confirmed ? 3 : 2,
+      })
+    }
+    notify?.({ type: 'task', kind: 'worktree-merged', task: next, teamId: next.teamId })
+    return { ok: true, task: next, ...res }
+  }
+
+  async function discardTaskWorktree(
+    taskId: string,
+    { actor, confirmed = false, reason }: { actor?: any; confirmed?: boolean; reason?: string } = {},
+  ) {
+    const task = store.getTask(taskId)
+    if (!task) return { ok: false, error: `unknown task ${taskId}` }
+    if (actor && !allows(actor, taskSubject(task))) return denyOwner({ taskId })
+    if (!task.worktree) return { ok: false, code: 'no-worktree', error: `任务 ${taskId} 未启用 worktree 隔离` }
+    if (task.worktree.status !== 'active') {
+      return {
+        ok: false,
+        code: 'worktree-not-active',
+        error: `任务 ${taskId} 的 worktree 状态为 ${task.worktree.status}，无需再次丢弃`,
+      }
+    }
+    if (actor && !confirmed) {
+      const mode = core.approval.approvalModeOf(actor)
+      const lastMsg = core.wake.lastUserMessage(actor)?.text || ''
+      const userAsked = USER_DISCARD_ASK_RE.test(lastMsg)
+      if (mode !== 'auto' && !userAsked) {
+        const inspect = await inspectTaskWorktree(task.worktree).catch(() => null)
+        return core.teams.requestWorktreeAction({
+          actor,
+          op: 'discard',
+          task,
+          reason,
+          inspect,
+        })
+      }
+    }
     const res = await discardWt(task.worktree)
     if (!res.ok) return res
     const next = store.upsertTask({
       ...task,
       worktree: { ...task.worktree, status: 'discarded', discardedAt: new Date().toISOString() },
     })
+    taskEdge(
+      next,
+      actor ? 'dispatcher' : 'user',
+      memberNode(next.teamId, next.role),
+      'worktree-discard',
+      `丢弃 ${task.worktree.branch}`,
+    )
+    if (actor) {
+      store.addAudit({
+        dispatcherId: identityOf(actor, { ensure: true, sessionId: actor }),
+        actor,
+        action: 'worktree_discard',
+        summary: `丢弃隔离分支 ${task.worktree.branch}`,
+        detail: {
+          taskId: task.id,
+          branch: task.worktree.branch,
+          reason: reason ? String(reason).slice(0, 200) : undefined,
+        },
+        tier: confirmed ? 3 : 2,
+      })
+    }
     notify?.({ type: 'task', kind: 'worktree-discarded', task: next, teamId: next.teamId })
     return { ok: true, task: next }
   }
@@ -1597,6 +2173,9 @@ export function createTaskLifecycle(core: BoardCore) {
     startQueuedTask,
     drainQueue,
     createTask,
+    createWorkflow,
+    unlockDependents,
+    dagView,
     listTasks,
     taskStatus,
     sendNote,
@@ -1610,10 +2189,12 @@ export function createTaskLifecycle(core: BoardCore) {
     fastCancel,
     fastReassign,
     handleChatCommand,
+    startDispatcher,
     isIdentityOnline,
     bindDispatcher,
     identityStatus,
     worktreeStatus,
+    exportTaskWorktreePatch,
     mergeTaskWorktree,
     discardTaskWorktree,
   }

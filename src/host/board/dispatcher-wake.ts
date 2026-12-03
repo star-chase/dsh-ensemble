@@ -3,13 +3,20 @@
  * stale-reply tracking, interrupt-for-newer-user-message, and MALFORMED_RESPONSE single retry.
  */
 import { randomUUID } from 'node:crypto'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { briefLine } from '../brief.js'
 import { isInterruptIntent as interruptIntent } from '../intent.js'
 import { MONITOR_KIND_TEXT } from '../monitor.js'
 import { isBriefingOrSystemMessage, isSetupOrNoticeMessage } from '../risk.js'
 import { verificationLabel } from '../verify.js'
 import { type BoardCore, requestId, short } from './core.js'
+
+let createUserMessage: (input: any) => any = (input: any) => ({ role: 'user', ...input })
+try {
+  const llm = await import('@deepseek-ai/dsh-llm')
+  if (typeof llm?.createUserMessage === 'function') createUserMessage = llm.createUserMessage
+} catch {
+  // Standalone environment without @deepseek-ai/dsh-llm
+}
 
 export function createDispatcherWake(core: BoardCore) {
   const {

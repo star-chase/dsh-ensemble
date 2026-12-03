@@ -2,6 +2,7 @@
  * Read-only verifier state machine: candidate selection, verification dispatch,
  * bounded fix-and-reverify loop, and cascade cancellation.
  */
+import { existsSync } from 'node:fs'
 import { briefCheckLine } from '../brief.js'
 import { DEFAULT_MODE } from '../modes.js'
 import { denyOwner } from '../ownership.js'
@@ -18,6 +19,7 @@ import {
   verdictLine,
   verifierCandidates,
 } from '../verify.js'
+import { inspectTaskWorktree } from '../worktree.js'
 import { type BoardCore, memberOf, short } from './core.js'
 
 export function createVerificationLoop(core: BoardCore) {
@@ -37,6 +39,8 @@ export function createVerificationLoop(core: BoardCore) {
     lastBriefCheck,
   } = core
 
+  const writerLogicalCwd = (W: any) => W?.worktree?.sourceCwd || W?.worktree?.repoDir || W?.cwd
+
   function candidatesFor(W: any) {
     const actor = dispatcherSessionOfTask(W)
     const teams = store
@@ -44,7 +48,7 @@ export function createVerificationLoop(core: BoardCore) {
       .filter((t: any) => t.enabled !== false && (!actor || allows(actor, { teamId: t.id, project: t.project })))
     return verifierCandidates({
       teams,
-      writer: { teamId: W.teamId, role: W.role, cwd: W.cwd, modelKey: writerModelKey(W) },
+      writer: { teamId: W.teamId, role: W.role, cwd: writerLogicalCwd(W), modelKey: writerModelKey(W) },
       modelKeyOf,
     })
   }
@@ -65,11 +69,12 @@ export function createVerificationLoop(core: BoardCore) {
       return { ok: false, code: 'same-member', error: '验收成员不能是写这个改动的成员本身' }
     }
     const vcwd = member.cwd || team.project || null
-    if (!cwdCovers(vcwd, W.cwd)) {
+    const targetCwd = writerLogicalCwd(W)
+    if (!cwdCovers(vcwd, targetCwd)) {
       return {
         ok: false,
         code: 'cwd-mismatch',
-        error: `验收成员 ${role} 的固定工作目录是 ${vcwd || '（私有工作区）'}，看不到任务目录 ${W.cwd}；请选工作目录覆盖它的成员（成员目录创建时固定，不能临时改）。`,
+        error: `验收成员 ${role} 的固定工作目录是 ${vcwd || '（私有工作区）'}，看不到任务目录 ${targetCwd}；请选工作目录覆盖它的成员（成员目录创建时固定，不能临时改）。`,
       }
     }
     return { ok: true, member }
@@ -98,6 +103,9 @@ export function createVerificationLoop(core: BoardCore) {
     const team = store.getTeam(teamId)
     const chk = checkVerifier(W, team, role)
     if (!chk.ok) return chk
+    const activeWt = W.worktree?.status === 'active' && existsSync(W.worktree.path) ? W.worktree : null
+    const worktreeInfo = activeWt ? await inspectTaskWorktree(activeWt).catch(() => null) : null
+    const verifyCwd = activeWt ? activeWt.cwd || activeWt.path : undefined
     const prompt = composeVerifyPrompt({
       writer: W,
       round,
@@ -107,18 +115,25 @@ export function createVerificationLoop(core: BoardCore) {
       briefCheck: lastBriefCheck(W),
       previous: W.verification?.history || [],
       focus,
+      worktreeInfo,
     })
     const dsess = dispatcherSessionOfTask(W)
     const res = await core.tasks.createTask({
       actor: actor || dsess || undefined,
       team: team.id,
       role,
+      ...(verifyCwd ? { cwd: verifyCwd } : {}),
       goal: `验收 ${W.id}（第 ${round} 轮）：${short(W.goal, 60)}`,
       prompt,
       sourceSessionId: W.sourceSessionId || W.parentSessionId || dsess || undefined,
       source: 'dispatch_verify',
       confirmedRisk: true,
-      extra: { kind: 'verify', verifiesTaskId: W.id, round },
+      extra: {
+        kind: 'verify',
+        verifiesTaskId: W.id,
+        round,
+        ...(verifyCwd ? { verifyWorktreeCwd: verifyCwd } : {}),
+      },
     })
     if (!res.ok) return res
     const vModel = modelKeyOf(team, chk.member)
@@ -390,9 +405,17 @@ export function createVerificationLoop(core: BoardCore) {
     if (verdict === 'pass') {
       setVerification(W.id, { status: 'passed', current: null, history })
       edgeBack('verdict', '验收通过')
+      const dagStep = await core.tasks.unlockDependents(W.id).catch(() => ({ unlocked: [], failed: [] }))
       const res = clipAtBoundary(W.result || W.report?.summary || '', 80)
+      const wtBit =
+        W.worktree?.status === 'active'
+          ? `改动位于隔离分支 ${W.worktree.branch}（主工作区尚未改动）；用户可在看板一键合并、导出补丁或丢弃，也可确认后用 dispatch_worktree_merge / dispatch_worktree_patch / dispatch_worktree_discard 处理。`
+          : ''
+      const dagBit = dagStep.unlocked?.length
+        ? `已自动交接产物并解锁下游任务：${dagStep.unlocked.map((t: any) => `${t.stepKey || t.id}(@${t.role || '—'})`).join('、')}。`
+        : ''
       return wake(
-        `任务 ${W.id}（${W.role}）完成并通过验收（${V.role}${ver.sameModel ? '，与写手同模型' : ''}，第 ${ver.round}/${ver.maxRounds} 轮）：${res ? (/[。．.！？!?]$/.test(res) ? res : `${res}。`) : ''}${verdictLine(entry)}。${filesBit}${bc ? `${bc}。` : ''}`,
+        `任务 ${W.id}（${W.role}）完成并通过验收（${V.role}${ver.sameModel ? '，与写手同模型' : ''}，第 ${ver.round}/${ver.maxRounds} 轮）：${res ? (/[。．.！？!?]$/.test(res) ? res : `${res}。`) : ''}${verdictLine(entry)}。${filesBit}${bc ? `${bc}。` : ''}${wtBit}${dagBit}`,
       )
     }
     if (verdict === 'fail' && ver.round < ver.maxRounds) {
@@ -400,6 +423,7 @@ export function createVerificationLoop(core: BoardCore) {
       const r = await startFixRound(W, entry, history)
       if (r.ok) return { woke: false, fixing: true }
       setVerification(W.id, { status: 'failed', current: null, history, reason: r.error })
+      await core.tasks.unlockDependents(W.id).catch(() => null)
       return wake(
         `任务 ${W.id}（${W.role}）验收未通过（第 ${ver.round} 轮）：${verdictLine(entry)}。插件没能把问题交回写手（${r.error}）；改动没有回滚，请告诉用户，由用户决定下一步。`,
       )
@@ -407,8 +431,12 @@ export function createVerificationLoop(core: BoardCore) {
     if (verdict === 'fail') {
       setVerification(W.id, { status: 'failed', current: null, history })
       edgeBack('verdict', `验收 ${ver.round} 轮未通过`)
+      const dagStep = await core.tasks.unlockDependents(W.id).catch(() => ({ unlocked: [], failed: [] }))
+      const dagBit = dagStep.failed?.length
+        ? `下游依赖任务已自动中止：${dagStep.failed.map((t: any) => t.stepKey || t.id).join('、')}。`
+        : ''
       return wake(
-        `任务 ${W.id}（${W.role}）验收 ${ver.round} 轮后仍未通过：${verdictLine(entry)}。已达到最多 ${ver.maxRounds} 轮，插件不再自动修；改动没有回滚，请如实告诉用户，由用户决定（再修、改派或接受现状）。${filesBit}`,
+        `任务 ${W.id}（${W.role}）验收 ${ver.round} 轮后仍未通过：${verdictLine(entry)}。已达到最多 ${ver.maxRounds} 轮，插件不再自动修；改动没有回滚，请如实告诉用户，由用户决定（再修、改派或接受现状）。${filesBit}${dagBit}`,
       )
     }
     setVerification(W.id, { status: kind === 'failed' ? 'error' : 'unknown', current: null, history })

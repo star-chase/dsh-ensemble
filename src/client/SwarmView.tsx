@@ -3,6 +3,7 @@
  * sticky header, sub-tab navigation, and board action handlers.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AuditPanel } from './components/AuditPanel.js'
 import { Board } from './components/Board.js'
 import { Members } from './components/Members.js'
 import { Overview } from './components/Overview.js'
@@ -53,11 +54,13 @@ export function SwarmView({
   }, [])
 
   const { state, refresh } = useSwarm(sessionId)
-  const [tab, setTab] = useState<'overview' | 'board' | 'members' | 'graph'>('overview')
+  const [tab, setTab] = useState<'overview' | 'board' | 'members' | 'graph' | 'audit'>('overview')
   const [filter, setFilter] = useState('')
   const [cursor, setCursor] = useState(0)
   const [live, setLive] = useState(true)
   const [note, setNote] = useState('')
+  const [launchGoal, setLaunchGoal] = useState('')
+  const [launching, setLaunching] = useState(false)
 
   const go = useMemo(
     () => ({
@@ -106,8 +109,168 @@ export function SwarmView({
         })
         refresh()
       },
+      wtInspect: async (taskId: string) =>
+        fetch(`${B}/api/tasks/${encodeURIComponent(taskId)}/worktree?diff=1`, {
+          credentials: 'same-origin',
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) })),
+      wtMerge: async (taskId: string, strategy: 'merge' | 'squash' = 'merge') => {
+        const r = await fetch(`${B}/api/tasks/${encodeURIComponent(taskId)}/worktree/merge`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ strategy }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(
+          r.ok
+            ? T('wt.mergeok', { c: String(r.mergeCommit || '').slice(0, 8) || 'HEAD' })
+            : T('wt.err', { e: r.error || '' }),
+        )
+        refresh()
+        return r
+      },
+      wtPatch: async (taskId: string) => {
+        const r = await fetch(`${B}/api/tasks/${encodeURIComponent(taskId)}/worktree/patch`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(r.ok ? T('wt.patchok', { p: r.patchFile || '' }) : T('wt.err', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      wtDiscard: async (taskId: string) => {
+        const r = await fetch(`${B}/api/tasks/${encodeURIComponent(taskId)}/worktree/discard`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(r.ok ? T('wt.discardok') : T('wt.err', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      confirmDraftWithEdits: async (id: string, edits: Record<string, any>) => {
+        // User-only confirm with custom edits (no actor sent; DSH owner cookie authenticates the user).
+        const r = await fetch(`${B}/api/requests/${encodeURIComponent(id)}/confirm`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ team: edits, edits }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        if (!r.ok) setNote(T('err.confirm', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      createTeam: async (payload: Record<string, any>) => {
+        const managedBy = state.actor || undefined
+        const r = await fetch(`${B}/api/teams`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...payload, ...(managedBy ? { managedBy } : {}) }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(
+          r.ok ? T('tm.created', { name: r.team?.name || payload.name || '' }) : T('tm.err', { e: r.error || '' }),
+        )
+        refresh()
+        return r
+      },
+      updateTeam: async (teamId: string, patch: Record<string, any>) => {
+        const r = await fetch(`${B}/api/teams/${encodeURIComponent(teamId)}`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(patch),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(r.ok ? T('tm.saved') : T('tm.err', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      toggleTeamEnabled: async (teamId: string, enabled: boolean) => {
+        const r = await fetch(`${B}/api/teams/${encodeURIComponent(teamId)}/disable`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ enabled }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(r.ok ? T('tm.saved') : T('tm.err', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      setApprovalMode: async (mode: 'ask' | 'dispatcher' | 'auto') => {
+        const r = await fetch(`${B}/api/approval-mode`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ actor: state.actor || '', mode }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(r.ok ? T('au.mode.ok', { m: mode }) : T('err.op', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      setPermissionPrefs: async (silent: Record<string, boolean>) => {
+        const r = await fetch(`${B}/api/permission-prefs`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ silent }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setNote(r.ok ? T('au.prefs.saved') : T('err.op', { e: r.error || '' }))
+        refresh()
+        return r
+      },
+      loadOptions: async () =>
+        fetch(`${B}/api/options?sessionId=${encodeURIComponent(sessionId)}`, {
+          credentials: 'same-origin',
+        })
+          .then((x) => x.json())
+          .catch(() => ({ ok: false, options: { workspaces: [], models: [] } })),
+      startDispatcher: async (goal?: string) => {
+        setLaunching(true)
+        const r = await fetch(`${B}/api/session/start-dispatcher`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId, goal: String(goal || '').trim() || undefined }),
+        })
+          .then((x) => x.json())
+          .catch((e) => ({ ok: false, error: String(e) }))
+        setLaunching(false)
+        if (r.ok && r.sessionId) {
+          setNote(T('launch.ok', { id: r.sessionId }))
+          try {
+            openSession(r.sessionId)
+          } catch {
+            /* ignore */
+          }
+        } else {
+          setNote(T('launch.err', { e: r.error || '' }))
+        }
+        return r
+      },
     }),
-    [openSession, state.actor, refresh],
+    [openSession, sessionId, state.actor, refresh],
   )
 
   const narrow = width > 0 && width < NARROW_PX
@@ -129,7 +292,7 @@ export function SwarmView({
   const titleBar = (
     teamTitle: string,
     liveOn: boolean,
-    counts?: { posts: number; members: number },
+    counts?: { posts: number; members: number; audit?: number },
     autoMode?: string,
   ) => (
     <div className="sw-top">
@@ -157,7 +320,8 @@ export function SwarmView({
             ['board', T('tab.board'), counts && counts.posts],
             ['members', T('tab.members'), counts && counts.members],
             ['graph', T('tab.graph'), undefined],
-          ] as Array<['overview' | 'board' | 'members' | 'graph', string, number | undefined]>
+            ['audit', T('tab.audit'), counts && counts.audit],
+          ] as Array<['overview' | 'board' | 'members' | 'graph' | 'audit', string, number | undefined]>
         ).map(([id, label, n]) => (
           <button
             key={id}
@@ -184,19 +348,49 @@ export function SwarmView({
   if (state.phase === 'none') {
     return shell(
       [
+        note && (
+          <p key="n" className="sw-warn">
+            {note}
+          </p>
+        ),
         <p key={1} className="sw-sub">
           {T('none.1')}
         </p>,
         <p key={2} className="sw-sub">
           {T('none.2')}
         </p>,
+        <div key="launch" className="sw-launch" data-sw="launcher">
+          <b>{T('launch.title')}</b>
+          <input
+            type="text"
+            data-launch-goal="1"
+            placeholder={T('launch.placeholder')}
+            value={launchGoal}
+            onChange={(e) => setLaunchGoal(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !launching) go.startDispatcher(launchGoal)
+            }}
+          />
+          <div className="sw-row">
+            <button
+              type="button"
+              className="sw-btn go"
+              data-launch-dispatcher="1"
+              disabled={launching}
+              onClick={() => go.startDispatcher(launchGoal)}
+            >
+              {launching ? T('launch.busy') : T('launch.btn')}
+            </button>
+          </div>
+          <div className="sw-sub">{T('launch.hint')}</div>
+        </div>,
       ],
       titleBar('', false),
     )
   }
 
   const model = derive(state)
-  const liveOn = (state.tasks || []).some((t: any) => ['running', 'queued', 'verifying'].includes(t.status))
+  const liveOn = (state.tasks || []).some((t: any) => ['running', 'queued', 'blocked', 'verifying'].includes(t.status))
   const teamTitle = (state.teams || []).map((t: any) => t.name || t.id).join(' · ')
   const overviewReplay = replay(model, model.posts.length)
   const body =
@@ -206,6 +400,8 @@ export function SwarmView({
       <Board model={model} state={state} go={go} />
     ) : tab === 'members' ? (
       <Members model={model} state={state} go={go} />
+    ) : tab === 'audit' ? (
+      <AuditPanel state={state} go={go} />
     ) : (
       <Graph model={model} state={state} go={go} cursor={cursor} setCursor={setCursor} live={live} setLive={setLive} />
     )
@@ -222,7 +418,11 @@ export function SwarmView({
     titleBar(
       teamTitle,
       liveOn,
-      { posts: model.posts.length, members: model.members.length + 1 },
+      {
+        posts: model.posts.length,
+        members: model.members.length + 1,
+        audit: (state.audit || []).length || undefined,
+      },
       state.sb && (state.sb.approvalMode === 'auto' || state.sb.approvalMode === 'dispatcher')
         ? state.sb.approvalMode
         : '',

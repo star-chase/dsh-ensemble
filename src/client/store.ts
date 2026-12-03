@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 export const B = '/dispatch-board'
 export const POLL_FALLBACK_MS = 30000
 export const SSE_DEBOUNCE_MS = 150
-export const SSE_EVENTS = ['task', 'milestone', 'approval', 'team', 'identity', 'monitor', 'graph']
+export const SSE_EVENTS = ['task', 'milestone', 'approval', 'team', 'identity', 'monitor', 'graph', 'audit']
 
 export class Unauthorized extends Error {}
 
@@ -28,7 +28,10 @@ export interface SwarmState {
   teams?: any[]
   tasks?: any[]
   approvals?: any[]
+  approvalHistory?: any[]
   drafts?: any[]
+  audit?: any[]
+  permissionPrefs?: any
 }
 
 const stores = new Map<string, any>()
@@ -119,7 +122,22 @@ export function swarmStore(sessionId: string) {
         approvals = a1.items || []
         drafts = d1.items || []
       }
-      st.set({ phase: 'ready', sb, actor, sessionId, teams, tasks, approvals, drafts })
+      const approvalHistory = Array.isArray(sb.approvalHistory) ? sb.approvalHistory : []
+      const audit = Array.isArray(sb.audit) ? sb.audit : []
+      const permissionPrefs = sb.permissionPrefs || null
+      st.set({
+        phase: 'ready',
+        sb,
+        actor,
+        sessionId,
+        teams,
+        tasks,
+        approvals,
+        approvalHistory,
+        drafts,
+        audit,
+        permissionPrefs,
+      })
     } catch (error) {
       if (!st.stopped && seq === st.seq) {
         st.set(error instanceof Unauthorized ? { phase: 'unauth' } : { phase: 'error', message: String(error) })

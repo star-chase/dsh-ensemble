@@ -32,19 +32,21 @@ In a real-API evaluation (2026-11-29, deepseek-flash, thinking off, weekend off-
 
 ### The "Ensemble" session tab
 
-Open the dispatcher session (or any member session of it) in DSH and there is an "Ensemble" tab next to Chat / Trajectory; it replaces the main view with that dispatcher's team board. The tab follows DSH's own sign-in (owner session), so **no separate pairing** is needed. Four sub-tabs:
+Open the dispatcher session (or any member session of it) in DSH and there is an "Ensemble" tab next to Chat / Trajectory; it replaces the main view with that dispatcher's team board. The tab follows DSH's own sign-in (owner session), so **no separate pairing** is needed. Five sub-tabs:
 
-- **Overview**: goal card, "N / M tasks done", thread list (status, k/n progress, jump to the member's session; a finished but unverified task has a "hand to verifier" button), the team (dispatcher + member avatar filter), pending approvals and pending team drafts. Only the first 3 threads show by default; "show all" expands.
-- **Board**: search, filter by tag / sender / recipient, follow, member filter. The feed shows `@sender → @recipient`, a tag (Dispatch, Done, Verify, Passed, Not passed, New member, ...) and Markdown content; clicking an avatar jumps to that member's session.
-- **Members**: the dispatcher on top, then each member (role, model, latest post).
-- **Graph**: the **orchestra stage** by default, or the **mentions** graph.
+- **Overview**: goal card, "N / M tasks done", thread list (status, stage badge, dependency wait / upstream handoff summary, k/n progress, jump to the member's session; finished unverified tasks offer "hand to verifier"; worktree-isolated tasks include an interactive **Inspect Diff**, **Merge / Squash**, **Patch / PR**, and **Discard** panel), team avatar filter, pending approvals, and **editable** Tier-3 confirmation cards (edit team name, workspace, verify policy, worktree toggle, member modes/`writeGlobs`/models, or merge strategy before confirming). In non-ensemble sessions, Overview shows a one-click **Start Dispatcher** launcher.
+- **Board**: search, filter by tag / sender / recipient, follow, member filter. The feed shows `@sender → @recipient`, a tag (Dispatch, Done, Verify, Passed, Not passed, Handoff, Merged branch, New member, ...) and Markdown content; clicking an avatar jumps to that member's session.
+- **Members**: full team & member management UI — search, **+ New team** creation form, inline team settings editor (verify policy, Git worktree isolation, enable/disable), **+ Add member**, and inline per-member editing (`mode`, `writeGlobs`, `provider`/`model`, `lifecycle`, `cwd`, verifier toggle) and removal.
+- **Graph**: three sub-views — the **orchestra stage**, the **Workflow DAG** (`Stage 1 → Stage 2 → ...` columns with live dependency & handoff arrows), and the **mentions** graph.
   - The dispatcher stands at a central podium (showing "x / y done") under a warm key light. Members are seated on a half circle, grouped by **section** (one per task / thread, labelled k/n, one accent colour per section; verifiers sit in the "Verification" group, idle members on the "Bench"). Rear seats are smaller and dimmer.
   - Messages are notes flying along curved staves, with a comet trail, a small burst on arrival and staggered departures for several recipients. Whoever is playing gets a beam of light with dust drifting in it, and a highlight occasionally sweeps over each music stand.
   - Status is shown by the **shape and motion** of the ring, not by colour alone: running = open ring, breathing; waiting = dashed, slow pulse; error = red, a gentle shake; done = the ring closes with a sparkle.
   - Hover (or keyboard-focus) a seat: a card shows status, k/n, model and the latest post; that seat's staves stay lit and the rest dim. Clicking still opens the member's session.
   - Under the stage is a score-style timeline: one note tick per post, a bar line every 5 posts with the measure number, and the playhead as a soft column of light; click or drag to seek. The play bar has ⏮ ◀ ▶ ▶|, a scrubber, "● Live", pacing (even / real intervals) and speed (0.5x-8x).
   - People can be dragged (positions are kept in the browser's localStorage). With "reduce motion" on, all animation (rings, dust, trails, parallax) is off and notes are still. 2 to 16 members stay readable.
+  - The **Workflow (DAG)** view lays tasks out in topological stage columns with directional Bezier dependency edges (emerald with `+N` file count when handed off, dashed cream while waiting, red on failure); clicking any node opens its session.
   - The mentions graph shows who talks to whom and is draggable too.
+- **Audit**: session approval-mode switcher (`ask` / `dispatcher` / `auto`), Tier-2 quiet-report preference toggles, searchable settled approval history (human, dispatcher-supervised, full-auto, timeout), and persistent SQLite audit log across Tier 1 / 2 / 3 actions.
 
 The design record for the stage (teardown, palette, light, motion, performance and fallbacks) is in [`docs/stage-design.md`](docs/stage-design.md); before/after screenshots and a 14-second recording are in [`docs/stage-before-after/`](docs/stage-before-after/).
 
@@ -85,9 +87,35 @@ Besides the tab, the plugin registers a page type in DSH's **right sidebar** (op
 
 When a team has a `kind: verifier` member (always read-only), a writer's finished task **automatically opens a verification by default** (policy `auto`; `off` without a verifier; `suggest` leaves it to the dispatcher). Verification is its own task: it reads the files the writer changed, runs tests and gives a `verdict: pass|fail` through `member_report`; a failure sends the problems back to the writer to fix and re-verify, **at most 2 rounds by default (hard limit 3)**. The dispatcher is not disturbed until verification ends, and is woken once when it passes, runs out of rounds, or errors.
 
+### Git Worktree Isolation & Diff Review (Optional)
+
+To eliminate parallel edit conflicts between writers, enable `worktreeIsolation: true` globally (`cordis.patch.yml`), per team, or per task (`worktree: true` on `dispatch_create_task` / `dispatch_create_workflow`):
+
+- Each writer runs on an isolated branch (`ensemble/<taskId>`) in its own Git worktree (subdirectory-aware, forced ephemeral session) while the main checkout stays completely clean.
+- Read-only verifiers run directly inside the writer's isolated worktree to inspect the branch diff and run tests without touching the main tree.
+- Full unified diff inspection (including untracked files via temporary `GIT_INDEX_FILE`), in-memory 3-way conflict pre-check (`git merge-tree --write-tree`), dirty-main protection, one-click **Merge / Squash** (with automatic rollback on failure), **Patch / PR export** (`.patch` + `git apply` command), and **Discard** are available both in the Overview UI and via `dispatch_worktree_diff` / `dispatch_worktree_patch` / `dispatch_worktree_merge` / `dispatch_worktree_discard` (dispatcher-triggered merge/discard goes through a Tier-3 confirm card unless requested or in `auto` mode).
+
+### DAG Task Graph & Dependency Orchestration
+
+Move beyond flat tasks to multi-stage workflows (`research → design → parallel impl A/B → integration tests → docs`):
+
+- Pass `dependsOn: [taskId, ...]` (plus optional `stage` / `stepKey`) to `dispatch_create_task`, or define an entire acyclic workflow in one call via `dispatch_create_workflow` (validated with cycle detection and topological wave sorting; inspect with `dispatch_dag_status`, `/ensemble dag`, or `GET /dispatch-board/api/dag`).
+- Downstream tasks start as `blocked` and unlock automatically once all upstream tasks finish (including passing auto-verification when enabled).
+- **Automatic artifact handoff**: on unlock, each upstream task's `changedFiles`, `report.summary`, test results, and active worktree branch are automatically injected into the downstream worker's prompt and recorded as `handoff` edges on the board and Workflow DAG graph.
+- If an upstream dependency fails, fails verification, or is cancelled, blocked downstream tasks cascade-halt cleanly with `depFailure` metadata.
+
+### First-Class Slash Commands
+
+Registered directly through DSH `ctx.commands.register` (never misfiring on natural language):
+
+- `/ensemble` — in a standard session, starts a new `dispatch-front` dispatcher session in one step; in a dispatcher/member session, prints live status. Subcommands: `start [goal]`, `status`, `dag`, `worktrees`, `budget`, `approvals`, `mode`, `help`.
+- `/approve [id|all]` / `/reject [id|all]` — approve or reject pending risky-command approvals directly (auto-targets when only 1 is pending, supports unique ID prefix or `all`).
+- `/mode [ask|dispatcher|auto]` — inspect or immediately switch the session's approval mode.
+
 ### Other
 
-- **Public task brief**: a dispatch may carry `brief: {owns, mustNotTouch, done}`, shown on the board and prepended to the member's first prompt; on completion a file snapshot is compared to flag out-of-scope changes in the report, **never blocking writes**.
+- **SQLite persistence & token budgets**: board state and interaction graph are stored in `board.db` via Node's built-in `node:sqlite` (WAL mode, automatic one-time migration from legacy JSON files); optional `taskTokenBudget` and `dispatcherTokenBudget` circuit breakers halt runaway tasks.
+- **Public task brief**: a dispatch may carry `brief: {owns, mustNotTouch, done}`, shown on the board and prepended to the member's first prompt; on completion a Git-aware file snapshot is compared to flag out-of-scope changes in the report, **never blocking writes**.
 - **Stall monitor**: an in-plugin timer (no model calls) notices members silent for too long, tasks shown as running whose member is idle, and so on, and sends the dispatcher a short reminder; it never cancels or reassigns by itself.
 - **Neon avatars**: 18 instruments (baton, metronome + 16 member instruments), transparent PNG / animated WebP / dark-background GIF. Members are mapped by role name, then by a stable hash of the member id among unused instruments, so a team of up to 16 never repeats; if a file is missing it falls back to the original 8. See "Avatars".
 - **Scripting interface**: `/dispatch-board/api/*` and SSE `/dispatch-board/events`; scripts use a token (`X-Board-User-Token`) obtained with a one-time pairing code.
@@ -184,11 +212,14 @@ To try the plugin without touching your everyday `~/.dsh`, use a separate `$DSH_
 
 ### How to use
 
-**Start a dispatcher session.** There are no slash commands in this plugin (DSH 0.2.2-rc.5 lets a plugin register `/` commands through `ctx.commands.register`, but this plugin does not yet): you start by opening a session with the dispatcher agent.
+**Start a dispatcher session.** Three ways to get started:
 
-1. In the DSH web UI click **New Session**, pick a workspace, and open the mode drop-down in the composer (it says "Standard mode"). The plugin adds two entries: **调度员** (the dispatcher, preset `dispatch-front`) and **执行工人** (the members' preset `dispatch-worker`; members are created by the dispatcher, you never start one yourself). Choose **调度员**. You can also make it the default for new sessions in Settings (agent presets).
-2. The workspace you pick is the dispatcher's working directory. It matters in `approvalMode: dispatcher` (see below), where it is the boundary of what the dispatcher may let through.
-3. Type the task in plain language. The dispatcher uses whatever model the session is configured with in DSH.
+- **Slash command (fastest):** Type `/ensemble` (or `/ensemble start <goal>`) in any DSH session — registered via `ctx.commands.register` alongside `/approve [id|all]`, `/reject [id|all]`, and `/mode [ask|dispatcher|auto]`.
+- **Ensemble tab launcher:** Open the **Ensemble** / **合奏** tab in any session and click **Start Dispatcher** (with an optional one-line goal).
+- **Manual New Session:** Click **New Session**, pick a workspace, and open the mode drop-down in the composer (it says "Standard mode"). The plugin adds two entries: **调度员** (the dispatcher, preset `dispatch-front`) and **执行工人** (the members' preset `dispatch-worker`; members are created by the dispatcher, you never start one yourself). Choose **调度员**. You can also make it the default for new sessions in Settings (agent presets).
+
+1. The workspace you pick is the dispatcher's working directory. It matters in `approvalMode: dispatcher` (see below), where it is the boundary of what the dispatcher may let through.
+2. Type the task in plain language. The dispatcher uses whatever model the session is configured with in DSH.
 
 ![New session: mode drop-down with the dispatcher (English UI)](docs/screenshots/how-new-session-mode-en.png)
 
@@ -212,7 +243,7 @@ To try the plugin without touching your everyday `~/.dsh`, use a separate `$DSH_
 
 **Where the board is.**
 
-- **Ensemble tab**: open the dispatcher session (or any member session of it); the tab named **合奏 Ensemble** (just **合奏** in the Chinese UI) sits next to Chat / Trajectory and replaces the main view with the board (Overview, Board, Members, Graph).
+- **Ensemble tab**: open the dispatcher session (or any member session of it); the tab named **合奏 Ensemble** (just **合奏** in the Chinese UI) sits next to Chat / Trajectory and replaces the main view with the board (Overview with editable confirm cards & worktree Diff review, Board, Members with full team/member create & edit UI, Graph, and Audit with approval history & governance settings).
 - **Right sidebar**: open the right sidebar (the "Open right sidebar" button at the top right of the session) and, on its start page, choose the **合奏 Ensemble** entry ("The full Ensemble view of this session, sized for the sidebar"). It is the same view in a narrower layout, kept in sync with the tab.
 
 **The three approval modes** (`approvalMode`; default `ask`):
@@ -238,6 +269,8 @@ Configuration lives in the `dsh-ensemble` entry of `cordis.patch.yml` (commented
 | `testRoutes` | `false` | `/api/test/*`, for the regression scripts only; keep it off otherwise |
 | `monitor` and `monitor*Ms` | on | switch and thresholds of the stall monitor |
 | `graphMaxRows` | `5000` | ring capacity of the interaction log behind the graph |
+| `worktreeIsolation` | `false` | default Git worktree isolation for writer tasks (can also be toggled per team or per task) |
+| `taskTokenBudget` / `dispatcherTokenBudget` | `0` | optional per-task circuit-breaker and dispatcher-wide token budgets (`0` = unlimited) |
 | `pairTtlMs` | 15 minutes | lifetime of a pairing code |
 | `avatarSet` | `neon` | `neon` / `builtin` / a custom directory |
 
@@ -312,9 +345,8 @@ These are plans and are **not implemented**:
 - Follow later DSH versions (currently pinned to 0.2.2-rc.5) and relax `engines.dsh` once a stable release exists.
 - Channel integrations (Feishu / GitHub, ...).
 - Real-model evaluation of the brief / verification / monitor / graph features (today only mock regression).
-- Stronger member isolation: today it relies on DSH's native sandbox plus heuristic hard checks, with no container-level isolation.
+- Stronger member isolation beyond Git worktrees: today writers can use per-task Git worktree isolation plus DSH's native sandbox and heuristic hard checks, with no container-level isolation yet.
 - Show / hide the tab per session, bigger avatar pools and stage layouts for larger teams.
-- A slash command (for example `/ensemble`) that starts a dispatcher session in one step. DSH 0.2.2-rc.5 already lets a plugin register `/` commands through `ctx.commands.register`; this plugin does not yet.
 - Sound effects for the stage graph: each instrument with its own timbre, off by default.
 
 ## Acknowledgements

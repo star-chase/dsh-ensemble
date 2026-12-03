@@ -124,7 +124,14 @@ export interface BoardCore {
   markEnded: (sid: any) => void
   clearEnded: (sid: any) => void
   isEnded: (sid: any) => boolean
-  resolveWorkdir: (opts: { cwd?: any; team?: any; member?: any; taskId: string; current?: any }) => any
+  resolveWorkdir: (opts: {
+    cwd?: any
+    team?: any
+    member?: any
+    taskId: string
+    current?: any
+    allowWorktreeCwd?: string
+  }) => any
   teamLoadMember: (team: any, m: any) => { running: number; queued: number }
   teamLoad: (team: any) => any
   memberCard: (team: any, m: any) => any
@@ -341,7 +348,13 @@ export function createBoardCore({
     return task
   }
 
-  function resolveWorkdir({ cwd, team, member, taskId, current }: any) {
+  function resolveWorkdir({ cwd, team, member, taskId, current, allowWorktreeCwd }: any) {
+    if (allowWorktreeCwd) {
+      const allowed = normalizeProject(String(allowWorktreeCwd))
+      if (!cwd || normalizeProject(String(cwd)) === allowed) {
+        return { ok: true, cwd: String(allowWorktreeCwd) }
+      }
+    }
     const fixed = member?.cwd || team?.project || current?.cwd || join(store.workspacesDir, taskId)
     if (cwd) {
       const requested = normalizeProject(String(cwd))
