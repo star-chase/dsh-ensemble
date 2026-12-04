@@ -1020,6 +1020,36 @@ safe('client_unit_sse_actor_bundled_refresh_tier3_cards_and_css', () => {
 }
 
 {
+  // Non-fast-forward merge on a machine with no git identity (fresh container): must not fail as a fake "conflict".
+  const { execFileSync } = await import('node:child_process')
+  const { createTaskWorktree, mergeTaskWorktree } = await lib('worktree.js')
+  const repo = mkdtempSync(join(tmpdir(), 'wt-noid-'))
+  const wtRoot = mkdtempSync(join(tmpdir(), 'wt-noid-root-'))
+  const saved = { G: process.env.GIT_CONFIG_GLOBAL, S: process.env.GIT_CONFIG_NOSYSTEM, H: process.env.HOME }
+  const id = ['-c', 'user.name=Setup', '-c', 'user.email=setup@example.com']
+  try {
+    process.env.GIT_CONFIG_GLOBAL = '/dev/null'; process.env.GIT_CONFIG_NOSYSTEM = '1'; process.env.HOME = repo
+    const env = { ...process.env, EMAIL: '', GIT_AUTHOR_NAME: '', GIT_COMMITTER_NAME: '' }
+    delete env.EMAIL; delete env.GIT_AUTHOR_NAME; delete env.GIT_COMMITTER_NAME
+    execFileSync('git', ['init', '-q'], { cwd: repo, env })
+    writeFileSync(join(repo, 'a.txt'), 'a\n')
+    execFileSync('git', [...id, 'add', 'a.txt'], { cwd: repo, env })
+    execFileSync('git', [...id, 'commit', '-q', '-m', 'init'], { cwd: repo, env })
+    const c = await createTaskWorktree({ repoDir: repo, worktreesRoot: wtRoot, taskId: 'task-noid' })
+    writeFileSync(join(c.worktree.path, 'b.txt'), 'b\n')
+    writeFileSync(join(repo, 'c.txt'), 'c\n') // main moves on: merge cannot fast-forward
+    execFileSync('git', [...id, 'add', 'c.txt'], { cwd: repo, env })
+    execFileSync('git', [...id, 'commit', '-q', '-m', 'main moves'], { cwd: repo, env })
+    const m = await mergeTaskWorktree(c.worktree, { commitMessage: 'merge noid' })
+    const parents = execFileSync('git', ['log', '-1', '--format=%P'], { cwd: repo, env }).toString().trim().split(' ').length
+    rec('worktree_unit_non_ff_merge_without_git_identity', m.ok === true && parents === 2 && readdirSync(repo).includes('b.txt'), { ok: m.ok, code: m.code, error: m.error && m.error.slice(0, 120), parents })
+  } finally {
+    for (const [k, v] of [['GIT_CONFIG_GLOBAL', saved.G], ['GIT_CONFIG_NOSYSTEM', saved.S], ['HOME', saved.H]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+    rmSync(repo, { recursive: true, force: true }); rmSync(wtRoot, { recursive: true, force: true })
+  }
+}
+
+{
   const { execFileSync } = await import('node:child_process')
   const { createTaskWorktree, inspectTaskWorktree, mergeTaskWorktree, discardTaskWorktree } = await lib('worktree.js')
   const repo = mkdtempSync(join(tmpdir(), 'wt-repo-'))
