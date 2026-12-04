@@ -1,0 +1,213 @@
+{
+ "instance_id": "django__django-12747",
+ "group": "A",
+ "repo": "django/django",
+ "started_at": "2026-12-04 18:05:52 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [
+  "per-role usage split re-labelled by fix_roles.py (totals unchanged)"
+ ],
+ "base_commit": "dbdee892bd04176772f16295f60cf005e97f6426",
+ "dispatcher_session": "session-d7e0bda6-ff7b-49d6-a3d6-3c4bff5f9213",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 635.1,
+ "finished_at": "2026-12-04 18:16:27 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 53906,
+   "hit": 1280768,
+   "out": 19875,
+   "calls": 111,
+   "usd": 0.022717,
+   "usd_peak_list": 0.045435,
+   "turns": 7,
+   "tool_calls": 107
+  },
+  "dispatcher": {
+   "miss": 14676,
+   "hit": 143616,
+   "out": 2789,
+   "calls": 10,
+   "usd": 0.004101,
+   "usd_peak_list": 0.008201,
+   "turns": 4,
+   "tool_calls": 6
+  },
+  "fixer": {
+   "miss": 6197,
+   "hit": 156928,
+   "out": 3734,
+   "calls": 21,
+   "usd": 0.003467,
+   "usd_peak_list": 0.006935,
+   "turns": 1,
+   "tool_calls": 20
+  },
+  "verifier": {
+   "miss": 33033,
+   "hit": 980224,
+   "out": 13352,
+   "calls": 80,
+   "usd": 0.015149,
+   "usd_peak_list": 0.030299,
+   "turns": 2,
+   "tool_calls": 81
+  }
+ },
+ "sessions": {
+  "session-d7e0bda6-ff7b-49d6-a3d6-3c4bff5f9213": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 6,
+   "usage": {
+    "miss": 14676,
+    "hit": 143616,
+    "out": 2789,
+    "calls": 10
+   },
+   "max_call_input": 25844,
+   "mean_call_input": 15829,
+   "source": "live"
+  },
+  "session-3c1f4d2a-fd33-4913-b30c-3c9f7f40792a": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 20,
+   "usage": {
+    "miss": 6197,
+    "hit": 156928,
+    "out": 3734,
+    "calls": 21
+   },
+   "max_call_input": 10555,
+   "mean_call_input": 7768,
+   "source": "live"
+  },
+  "session-d3234155-1213-4208-aece-74c040511752": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 35,
+   "usage": {
+    "miss": 18290,
+    "hit": 422016,
+    "out": 6028,
+    "calls": 33
+   },
+   "max_call_input": 23334,
+   "mean_call_input": 13343,
+   "source": "live"
+  },
+  "session-19b1121f-db3b-45c2-8e11-8adea1be878b": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 46,
+   "usage": {
+    "miss": 14743,
+    "hit": 558208,
+    "out": 7324,
+    "calls": 47
+   },
+   "max_call_input": 19220,
+   "mean_call_input": 12190,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-5f341ec6-bd06-498f-8df5-ebc895695acb",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django__django-12747：QuerySet.delete() 零删除时返回结果不一致，统一为删除计数为 0 时返回 (0, {})",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 2,
+    "maxRounds": 2,
+    "policy": "loop",
+    "verifierTeamId": "swea-django-django-12747",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-a59bb5c1-d771-484e-8f93-073719e4824a",
+      "verifierRole": "verifier",
+      "verdict": "fail",
+      "problems": [
+       {
+        "path": "django/db/models/deletion.py",
+        "desc": "第 429-431 行把逐模型 delete_batch 的记账改成 `if count: deleted_counter[model._meta.label] += count`。当某个模型被收集但实际删除 0 行时，返回的 dict 会缺少该模型的键。复现：`cd tests && python runtests.py delete.tests.DeletionTests.test_model_delete_returns_num_rows --settings=test_sqlite`，报 KeyError: 'delete.A'（tests/delete/tests.py:561 期望"
+       },
+       {
+        "path": "django/db/models/deletion.py",
+        "desc": "第 394-398 行的 can_fast_delete 快捷路径在 count==0 时仍返回 `(0, {label: 0})`，与统一后的 (0, {}) 行为不一致。复现：`cd tests && python runtests.py delete.tests.FastDeleteTests.test_fast_delete_empty_no_update_can_self_select --settings=test_sqlite`，得到 (0, {}) != (0, {'delete.User': 0})。期望：该路径在 count 为 0 时返回 `(0, {})`（例如 `if"
+       }
+      ],
+      "summary": "改动方向正确（零删除时从 deleted_counter 省略 0 计数），但把 get_or_create 的兼容性破坏了：错误地限制了“只在非零时记账”的范围。上游修复只对 fast_deletes 的 _raw_delete 结果做 count 判断，逐实例 delete_batch 路径保留 `deleted_counter[label] += count`（即使 count=0 也要登记键）；实现却对两处都加了 `if count:`，导致 delete() 返回值 dict 丢失键，Django 自身 135 个相关测试中有 2 个报错、1 个断言失败。",
+      "tests": "宿主机上没有可用的 pytest/conda 环境，于是改用官方镜像，以只读方式挂载仓库后运行 Django 自带的 runner：`docker run --rm -v $PWD:/testbed:ro swebench/sweb.eval.x86_64.django_1776_django-12747 bash -c \"source /opt/miniconda3/bin/activate testbed && cd /testbed/tests && python runtests.py delete --settings=test_sqlite\"` → Ran 53 tests，FAI",
+      "at": "2026-12-04T10:13:48.857Z"
+     },
+     {
+      "round": 2,
+      "verifyTaskId": "task-3e6a8bcc-3110-413a-b471-16452cfeae41",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "第 2/2 轮验收：写手已修好上一轮两个问题，改动收窄为 django/db/models/deletion.py 的 2 处（+4/-1），与快照一致。逐实例 delete_batch 记账恢复为无条件 `deleted_counter[label] += count`（count=0 也登记键，保持既有行为）；can_fast_delete 单实例快捷路径在 count==0 时 return (0, {})；fast_delete 路径 count 为 0 时不登记键。检查 Collector.delete 末尾 `return sum(...), dict(...)`：零删除时两条路径均返回 (0, {})，满足目标。注意：本机 Python 缺 asgiref/sqlparse/pytest 且沙箱禁止在 cwd 外写入/拷贝，docker 内挂载为只读，无法实跑测试；结论基于只",
+      "tests": "尝试 `python -m pytest delete`、`python3 -m pytest delete`、`python3 tests/runtests.py delete --parallel 1`（含 PYTHONPATH 指向 repo）：均失败——无 pytest 模块 / `No module named 'asgiref'`；pip 与容器内/外拷贝被 member-mode 只读沙箱和网络策略拦截（`/tmp/...`、`/testbed/...` 写入均被拒绝），docker 只能以 :ro 挂载。因此未获得实际测试结果；改用只读代码走查验证：deletion.py:37",
+      "at": "2026-12-04T10:16:00.352Z"
+     }
+    ],
+    "updatedAt": "2026-12-04T10:16:00.353Z"
+   },
+   "prompt_chars": 1618,
+   "report": "按验收反馈收窄了改动：还原逐实例 delete_batch 路径的 `deleted_counter[label] += count`（count=0 也登记键），fast-delete 快捷路径与单实例快捷路径在 count==0 时返回 (0, {})，其他路径统一为 (0, {})。django/db/models/query.py 无需改动。在官方 swebench 镜像内跑 `runtests.py delete --settings=test_sqlite`，Ran 53 tests，OK (skipped=1)。",
+   "verdict": null
+  },
+  {
+   "id": "task-a59bb5c1-d771-484e-8f93-073719e4824a",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-5f341ec6-bd06-498f-8df5-ebc895695acb（第 1 轮）：修复 django__django-12747：QuerySet.delete() 零删除时返回结果不一致，统一为删除计…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1129,
+   "report": "改动方向正确（零删除时从 deleted_counter 省略 0 计数），但把 get_or_create 的兼容性破坏了：错误地限制了“只在非零时记账”的范围。上游修复只对 fast_deletes 的 _raw_delete 结果做 count 判断，逐实例 delete_batch 路径保留 `deleted_counter[label] += count`（即使 count=0 也要登记键）；实现却对两处都加了 `if count:`，导致 delete() 返回值 dict 丢失键，Django 自身 135 个相关测试中有 2 个报错、1 个断言失败。",
+   "verdict": "fail"
+  },
+  {
+   "id": "task-3e6a8bcc-3110-413a-b471-16452cfeae41",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-5f341ec6-bd06-498f-8df5-ebc895695acb（第 2 轮）：修复 django__django-12747：QuerySet.delete() 零删除时返回结果不一致，统一为删除计…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1431,
+   "report": "第 2/2 轮验收：写手已修好上一轮两个问题，改动收窄为 django/db/models/deletion.py 的 2 处（+4/-1），与快照一致。逐实例 delete_batch 记账恢复为无条件 `deleted_counter[label] += count`（count=0 也登记键，保持既有行为）；can_fast_delete 单实例快捷路径在 count==0 时 return (0, {})；fast_delete 路径 count 为 0 时不登记键。检查 Collector.delete 末尾 `return sum(...), dict(...)`：零删除时两条路径均返回 (0, {})，满足目标。注意：本机 Python 缺 asgiref/sqlparse/pytest 且沙箱禁止在 cwd 外写入/拷贝，docker 内挂载为只读，无法实跑测试；结论基于只",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 2,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 1
+ },
+ "model_patch": "diff --git a/django/db/models/deletion.py b/django/db/models/deletion.py\nindex 16dff6a1cd..6d7db0ec95 100755\n--- a/django/db/models/deletion.py\n+++ b/django/db/models/deletion.py\n@@ -395,6 +395,8 @@ class Collector:\n                 with transaction.mark_for_rollback_on_error():\n                     count = sql.DeleteQuery(model).delete_batch([instance.pk], self.using)\n                 setattr(instance, model._meta.pk.attname, None)\n+                if not count:\n+                    return 0, {}\n                 return count, {model._meta.label: count}\n \n         with transaction.atomic(using=self.using, savepoint=False):\n@@ -408,7 +410,8 @@ class Collector:\n             # fast deletes\n             for qs in self.fast_deletes:\n                 count = qs._raw_delete(using=self.using)\n-                deleted_counter[qs.model._meta.label] += count\n+                if count:\n+                    deleted_counter[qs.model._meta.label] += count\n \n             # update fields\n             for model, instances_for_fieldvalues in self.field_updates.items():\n",
+ "patch_lines": 23
+}

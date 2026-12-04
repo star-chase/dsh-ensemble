@@ -1,0 +1,167 @@
+{
+ "instance_id": "matplotlib__matplotlib-25079",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-04 18:00:29 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [
+  "per-role usage split re-labelled by fix_roles.py (totals unchanged)"
+ ],
+ "base_commit": "7a84035448fbade440c70ee403291f97b3480cf9",
+ "dispatcher_session": "session-9cfcdd98-9c08-4fc6-964c-5c3a3c54a48d",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 322.7,
+ "finished_at": "2026-12-04 18:05:52 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 58012,
+   "hit": 1739136,
+   "out": 21580,
+   "calls": 98,
+   "usd": 0.025588,
+   "usd_peak_list": 0.051176,
+   "turns": 5,
+   "tool_calls": 99
+  },
+  "dispatcher": {
+   "miss": 8399,
+   "hit": 132352,
+   "out": 2761,
+   "calls": 11,
+   "usd": 0.003156,
+   "usd_peak_list": 0.006311,
+   "turns": 3,
+   "tool_calls": 8
+  },
+  "fixer": {
+   "miss": 24931,
+   "hit": 752896,
+   "out": 10387,
+   "calls": 36,
+   "usd": 0.011648,
+   "usd_peak_list": 0.023296,
+   "turns": 1,
+   "tool_calls": 40
+  },
+  "verifier": {
+   "miss": 24682,
+   "hit": 853888,
+   "out": 8432,
+   "calls": 51,
+   "usd": 0.010784,
+   "usd_peak_list": 0.021568,
+   "turns": 1,
+   "tool_calls": 51
+  }
+ },
+ "sessions": {
+  "session-9cfcdd98-9c08-4fc6-964c-5c3a3c54a48d": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 8,
+   "usage": {
+    "miss": 8399,
+    "hit": 132352,
+    "out": 2761,
+    "calls": 11
+   },
+   "max_call_input": 19132,
+   "mean_call_input": 12796,
+   "source": "live"
+  },
+  "session-f51b2ff8-98a2-4022-a3da-0c67ed33aaaf": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 40,
+   "usage": {
+    "miss": 24931,
+    "hit": 752896,
+    "out": 10387,
+    "calls": 36
+   },
+   "max_call_input": 33665,
+   "mean_call_input": 21606,
+   "source": "live"
+  },
+  "session-bad8a6f5-0dde-449e-abdc-5a45f0779940": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 51,
+   "usage": {
+    "miss": 24682,
+    "hit": 853888,
+    "out": 8432,
+    "calls": 51
+   },
+   "max_call_input": 29924,
+   "mean_call_input": 17227,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-1a431254-d9f6-455f-9dc6-7afbb86d1e62",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib 3.6.3 中「已有 colorbar 时设置 norm 失败（ValueError: Invalid vmin or vmax）」的 bug（issue 25079）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-matplotlib-matplotlib-25079",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-27f072e1-0424-49e7-9dcc-5a3bfc23ff12",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "静态复核通过：两处改动（cm.py 在换 norm 后、通知 colorbar 前用 _A autoscale_None；colorbar.py 在 norm 未定范围时优先取所属 mappable 的范围，仍无则用对数与线性都可逆的 1..2）针对 issue 25079 的根因，且不会在赋值时触发回调导致递归。注意：本环境没有任何可运行的 matplotlib 环境（系统 python3.13 无 numpy/matplotlib，三个 venv 均无 matplotlib，仓内编译扩展为 cp311），无法执行复现脚本或 pytest，故结论基于源码走查，未实测。",
+      "tests": "无法执行：`python`/`python3.13` 无 numpy 与 matplotlib；/tmp/qrvenv、/workspace/venv-ens、/workspace/pwvenv 均无 matplotlib；仓内 lib/matplotlib/*.so 为 cpython-311，找不到 3.11 解释器（`python3 -c \"import matplotlib\"` → ModuleNotFoundError / _c_internal_utils 导入失败）。改为人工走查关键路径：imshow→fig.colorbar→im.norm = LogNorm() / set_",
+      "at": "2026-12-04T10:05:32.305Z"
+     }
+    ],
+    "updatedAt": "2026-12-04T10:05:32.305Z"
+   },
+   "prompt_chars": 2214,
+   "report": "修复了给已有 colorbar 的 mappable 换 LogNorm 后报 ValueError(\"Invalid vmin or vmax\") 的问题。根因是 colorbar._process_values 对\"未 scaled\"的 norm 硬编码写入 vmin=0/vmax=1（3.6.3 起 colorbar 与 mappable 共享 norm，这段写入落到用户的 LogNorm 上），LogNorm 的 log 变换在 0 处得 -inf 从而在 inverse() 中抛错；另外 set_norm 切换后不会先用数据给新 norm 设初值，导致 0..1 fallback 反复被触发/写回。修复：cm.ScalarMappable.norm setter 在非初始化切换时先对 mappable 的数据做 autoscale_None，再通知 colorbar；colorb",
+   "verdict": null
+  },
+  {
+   "id": "task-27f072e1-0424-49e7-9dcc-5a3bfc23ff12",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-1a431254-d9f6-455f-9dc6-7afbb86d1e62（第 1 轮）：修复 matplotlib 3.6.3 中「已有 colorbar 时设置 norm 失败（ValueError: In…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1223,
+   "report": "静态复核通过：两处改动（cm.py 在换 norm 后、通知 colorbar 前用 _A autoscale_None；colorbar.py 在 norm 未定范围时优先取所属 mappable 的范围，仍无则用对数与线性都可逆的 1..2）针对 issue 25079 的根因，且不会在赋值时触发回调导致递归。注意：本环境没有任何可运行的 matplotlib 环境（系统 python3.13 无 numpy/matplotlib，三个 venv 均无 matplotlib，仓内编译扩展为 cp311），无法执行复现脚本或 pytest，故结论基于源码走查，未实测。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/cm.py b/lib/matplotlib/cm.py\nindex 0f3b25d4e4..c1aea074fe 100755\n--- a/lib/matplotlib/cm.py\n+++ b/lib/matplotlib/cm.py\n@@ -616,7 +616,14 @@ class ScalarMappable:\n         self._norm = norm\n         self._id_norm = self.norm.callbacks.connect('changed',\n                                                     self.changed)\n+\n         if not in_init:\n+            # Before notifying anyone (e.g. an attached colorbar), make sure\n+            # the new norm has usable limits if the mappable has data: a norm\n+            # such as LogNorm may otherwise be handed the fallback 0..1 limits\n+            # (or no limits at all) by its consumers, which it cannot invert.\n+            if self._A is not None:\n+                self.norm.autoscale_None(self._A)\n             self.changed()\n \n     def set_norm(self, norm):\ndiff --git a/lib/matplotlib/colorbar.py b/lib/matplotlib/colorbar.py\nindex 966eb0760b..5789b9134e 100755\n--- a/lib/matplotlib/colorbar.py\n+++ b/lib/matplotlib/colorbar.py\n@@ -1102,8 +1102,22 @@ class Colorbar:\n \n         # transform from 0-1 to vmin-vmax:\n         if not self.norm.scaled():\n-            self.norm.vmin = 0\n-            self.norm.vmax = 1\n+            # The norm does not know its limits yet; prefer the limits of the\n+            # mappable it belongs to (e.g. just after the mappable got a new\n+            # norm), so that both stay consistent.\n+            mappable = getattr(self, 'mappable', None)\n+            if mappable is not None and mappable.norm is not self.norm:\n+                mappable = None\n+            if mappable is not None and mappable.norm.scaled():\n+                self.norm.vmin, self.norm.vmax = (\n+                    mappable.norm.vmin, mappable.norm.vmax)\n+            elif mappable is not None and mappable.get_array() is not None:\n+                self.norm.autoscale_None(mappable.get_array())\n+            if not self.norm.scaled():\n+                # No usable limits available; use the limits the norm can\n+                # meaningfully invert on its own scale (0 would e.g. be\n+                # invalid for a LogNorm).\n+                self.norm.vmin, self.norm.vmax = 1, 2\n         self.norm.vmin, self.norm.vmax = mtransforms.nonsingular(\n             self.norm.vmin, self.norm.vmax, expander=0.1)\n         if (not isinstance(self.norm, colors.BoundaryNorm) and\n",
+ "patch_lines": 48
+}

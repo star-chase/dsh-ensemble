@@ -249,18 +249,16 @@ def team_tasks(team_id, actor=None):
 
 
 def task_sessions(t):
+    """Member sessions that ran this task (never the dispatcher / owner that created it)."""
     out = []
-    def walk(o):
-        if isinstance(o, dict):
-            for k, val in o.items():
-                if isinstance(val, str) and (k.endswith("SessionId") or k == "executionId") and val:
-                    out.append(val)
-                else:
-                    walk(val)
-        elif isinstance(o, list):
-            for x in o:
-                walk(x)
-    walk(t)
+    for k in ("workerSessionId", "executionId"):
+        if t.get(k):
+            out.append(t[k])
+    for c in t.get("reassignChain") or []:
+        if isinstance(c, dict):
+            for k in ("workerSessionId", "executionId"):
+                if c.get(k):
+                    out.append(c[k])
     return out
 
 
@@ -459,9 +457,10 @@ def finish(rec, repo, head, tasks, actor, started):
             sess[sid] = {"ok": False}
             continue
         role = ("dispatcher" if rec["group"] == "A" else "owner_stub") if sid == actor else "worker"
-        for t in tasks:
-            if sid in task_sessions(t):
-                role = "verifier" if (t.get("kind") == "verify" or t.get("role") == "verifier") else ("fixer" if role == "worker" else role)
+        if sid != actor:
+            for t in tasks:
+                if sid in task_sessions(t):
+                    role = "verifier" if (t.get("kind") == "verify" or t.get("role") == "verifier") else "fixer"
         per_call_input = [r["miss"] + r["hit"] for r in s["rows"]]
         sess[sid] = {"ok": True, "role": role, "turns": s["turns"], "tool_calls": s["tool_calls"], "usage": sum_rows(s["rows"]),
                      "max_call_input": max(per_call_input or [0]),

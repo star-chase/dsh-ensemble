@@ -22,3 +22,16 @@
 - 2026-12-04 17:35:17 Asia/Shanghai [mock] run A django__django-12747 ...
 - 2026-12-04 17:36:11 Asia/Shanghai [mock] done A django__django-12747 status=completed wall=53.7s tok miss/hit/out=0/0/0 $0.0000 patch_lines=7
 - 2026-12-04 17:36:11 Asia/Shanghai [mock] pilot estimate: avg A $0.0000 B $0.0000 -> 40 runs ≈ $0.000 (cap $2.0) within_cap=True
+- 2026-12-04 18:00:23 Asia/Shanghai 已过 18:00，开始真实 pilot（2 题 × 2 组）
+- 2026-12-04 18:00:29 Asia/Shanghai start mode=pilot mock=False groups=['A', 'B'] n=2 spent_before=$0.0000
+- 2026-12-04 18:00:29 Asia/Shanghai run A matplotlib__matplotlib-25079 ...
+- 2026-12-04 18:00:32 Asia/Shanghai run B matplotlib__matplotlib-25079 ...
+- 2026-12-04 18:05:52 Asia/Shanghai done A matplotlib__matplotlib-25079 status=completed wall=322.7s tok miss/hit/out=58012/1739136/21580 $0.0256 patch_lines=48
+- 2026-12-04 18:05:52 Asia/Shanghai run A django__django-12747 ...
+- 2026-12-04 18:12:26 Asia/Shanghai done B matplotlib__matplotlib-25079 status=completed wall=713.9s tok miss/hit/out=42019/3296000/25546 $0.0300 patch_lines=111
+- 2026-12-04 18:12:26 Asia/Shanghai run B django__django-12747 ...
+- 2026-12-04 18:14:29 Asia/Shanghai done B django__django-12747 status=completed wall=123.0s tok miss/hit/out=17812/876800/13574 $0.0128 patch_lines=30
+- 2026-12-04 18:16:27 Asia/Shanghai done A django__django-12747 status=completed wall=635.1s tok miss/hit/out=53906/1280768/19875 $0.0227 patch_lines=23
+- 2026-12-04 18:16:27 Asia/Shanghai pilot estimate: avg A $0.0242 B $0.0214 -> 40 runs ≈ $0.911 (cap $2.0) within_cap=True
+- 2026-12-04 18:23 Asia/Shanghai pilot 完成：4 次运行实际花费约 $0.091（空闲时段价），外推 40 次 ≈ $0.91（若全按高峰价 ≈ $1.82），未超 $2 → 继续 full。
+- 18:25 发现并修复：调度员/占位会话被误标成成员角色（只影响按角色拆分，不影响总量）；pilot 4 条记录用 fix_roles.py 依据看板 DB 重新拆分。
