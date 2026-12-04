@@ -1,36 +1,36 @@
 {
  "A": {
-  "runs": 11,
-  "resolved": 7,
+  "runs": 12,
+  "resolved": 8,
   "completed": 7,
-  "cap_exceeded": 3,
+  "cap_exceeded": 4,
   "empty_patch": 1,
-  "usd": 0.2456,
-  "usd_peak_list": 0.4911,
-  "miss": 445108,
-  "hit": 19361152,
-  "out": 221655,
+  "usd": 0.2945,
+  "usd_peak_list": 0.5891,
+  "miss": 499825,
+  "hit": 25488896,
+  "out": 263023,
   "wall_s_median": 559.8,
-  "wall_s_total": 7098,
-  "turns": 53
+  "wall_s_total": 7493,
+  "turns": 56
  },
  "B": {
-  "runs": 16,
-  "resolved": 10,
-  "completed": 14,
-  "cap_exceeded": 2,
+  "runs": 20,
+  "resolved": 12,
+  "completed": 17,
+  "cap_exceeded": 3,
   "empty_patch": 0,
-  "usd": 0.2239,
-  "usd_peak_list": 0.4478,
-  "miss": 333234,
-  "hit": 22386944,
-  "out": 196572,
-  "wall_s_median": 332.7,
-  "wall_s_total": 5697,
-  "turns": 17
+  "usd": 0.271,
+  "usd_peak_list": 0.5421,
+  "miss": 413137,
+  "hit": 27390976,
+  "out": 234072,
+  "wall_s_median": 191.6,
+  "wall_s_total": 7204,
+  "turns": 22
  },
  "paired": {
-  "n": 11,
+  "n": 12,
   "A_only": [
    "django__django-12747",
    "mwaskom__seaborn-3407"
@@ -44,6 +44,7 @@
    "django__django-11583",
    "django__django-11848",
    "django__django-13933",
+   "sphinx-doc__sphinx-10325",
    "sympy__sympy-17655"
   ],
   "mcnemar_exact_p": 1.0
