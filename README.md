@@ -46,7 +46,7 @@ Open the dispatcher session (or any member session of it) in DSH and there is an
   - People can be dragged (positions are kept in the browser's localStorage). With "reduce motion" on, all animation (rings, dust, trails, parallax) is off and notes are still. 2 to 16 members stay readable.
   - The **Workflow (DAG)** view lays tasks out in topological stage columns with directional Bezier dependency edges (emerald with `+N` file count when handed off, dashed cream while waiting, red on failure); clicking any node opens its session.
   - The mentions graph shows who talks to whom and is draggable too.
-- **Audit**: session approval-mode switcher (`ask` / `dispatcher` / `auto`), Tier-2 quiet-report preference toggles, searchable settled approval history (human, dispatcher-supervised, full-auto, timeout), and persistent SQLite audit log across Tier 1 / 2 / 3 actions.
+- **Audit**: session approval-mode switcher (`ask` / `dispatcher` / `auto`), Tier-2 quiet-report preference toggles, searchable settled approval history (human, dispatcher-supervised, full-auto, timeout), and a persistent SQLite audit log. The audit log records dispatcher-side actions (Tier 2 / 3 operations, dispatcher-supervised or full-auto passes, approval-mode changes, task budget trips, project-overlap warnings) and approval decisions; what you do yourself on the board (merge, discard, delete a team) is not audited and shows only in the feed and the graph.
 
 The design record for the stage (teardown, palette, light, motion, performance and fallbacks) is in [`docs/stage-design.md`](docs/stage-design.md); before/after screenshots and a 14-second recording are in [`docs/stage-before-after/`](docs/stage-before-after/).
 

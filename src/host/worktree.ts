@@ -79,6 +79,17 @@ async function git(
   return trim ? stdout.trim() : stdout
 }
 
+/**
+ * Identity flags for commits made on the user's main checkout: keep the user's own git identity
+ * when one is configured; fall back to a plugin identity only when none is (e.g. a fresh container),
+ * so a non-fast-forward merge commit does not fail with "Committer identity unknown".
+ */
+async function identityArgs(cwd: string): Promise<string[]> {
+  const name = await git(cwd, ['config', 'user.name']).catch(() => '')
+  const email = await git(cwd, ['config', 'user.email']).catch(() => '')
+  return [...(name ? [] : ['-c', 'user.name=dsh-ensemble']), ...(email ? [] : ['-c', 'user.email=ensemble@local'])]
+}
+
 async function gitRaw(
   cwd: string,
   args: string[],
@@ -446,17 +457,22 @@ export async function mergeTaskWorktree(
       }
       const staged = await git(wt.repoDir, ['diff', '--cached', '--name-only'])
       if (staged.trim()) {
-        await git(wt.repoDir, ['-c', 'user.name=dsh-ensemble', '-c', 'user.email=ensemble@local', 'commit', '-m', msg])
+        await git(wt.repoDir, [...(await identityArgs(wt.repoDir)), 'commit', '-m', msg])
       }
     } else {
-      const mg = await gitRaw(wt.repoDir, ['merge', '--no-edit', wt.branch])
+      const mg = await gitRaw(wt.repoDir, [...(await identityArgs(wt.repoDir)), 'merge', '--no-edit', wt.branch])
       if (mg.code !== 0) {
         await gitRaw(wt.repoDir, ['merge', '--abort'])
+        const conflicts = parseConflictPaths(mg.stdout)
+        const isConflict = conflicts.length > 0 || /CONFLICT/.test(mg.stdout)
+        const detail = (mg.stderr || mg.stdout).trim().slice(0, 200)
         return {
           ok: false,
-          code: 'merge-conflict',
-          conflicts: parseConflictPaths(mg.stdout),
-          error: `合并冲突，已自动执行 git merge --abort 保护主工作区：${(mg.stderr || mg.stdout).trim().slice(0, 200)}`,
+          code: isConflict ? 'merge-conflict' : 'merge-failed',
+          conflicts,
+          error: isConflict
+            ? `合并冲突，已自动执行 git merge --abort 保护主工作区：${detail}`
+            : `合并失败（非冲突），已自动执行 git merge --abort 保护主工作区：${detail}`,
         }
       }
     }
