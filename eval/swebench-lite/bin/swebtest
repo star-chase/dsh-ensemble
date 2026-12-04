@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# swebtest <command...>: run a command inside this SWE-bench instance's official
+# environment image, with the current repo checkout mounted at /testbed.
+# No network (--network none), runs as the calling uid, 10 min / 4 GB caps.
+set -euo pipefail
+if [[ $# -eq 0 ]]; then echo "usage: swebtest <command...>   e.g. swebtest python -m pytest tests/test_x.py -q" >&2; exit 2; fi
+root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "swebtest: run this inside the repository" >&2; exit 2; }
+key=$(printf %s "$root" | md5sum | cut -c1-32)
+map="${SWEB_MAP_DIR:?SWEB_MAP_DIR not set}/$key"
+[[ -f "$map" ]] || { echo "swebtest: no image registered for $root" >&2; exit 2; }
+img=$(cat "$map")
+rel=$(realpath --relative-to="$root" "$PWD")
+exec timeout 600 docker run --rm -i --network none --memory 4g --cpus 2 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+  -v "$root":/testbed -w "/testbed/$rel" "$img" \
+  bash -c 'source /opt/miniconda3/etc/profile.d/conda.sh && conda activate testbed && "$@"' swebtest "$@"
