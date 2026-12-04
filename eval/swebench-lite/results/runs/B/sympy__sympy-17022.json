@@ -1,0 +1,116 @@
+{
+ "instance_id": "sympy__sympy-17022",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 19:20:20 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: input tokens 6101316 > 6000000"
+ ],
+ "base_commit": "4f45d1413d131ce914900faa86a055dbe55ba623",
+ "owner_session": "session-c1cf783f-9841-4c6c-86a2-e7835745697c",
+ "direct_task": "task-e75b4fd5-b14b-499a-a3bc-4313eaf4b700",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1013.3,
+ "finished_at": "2026-12-04 19:37:13 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 49348,
+   "hit": 6051968,
+   "out": 39505,
+   "calls": 131,
+   "usd": 0.046915,
+   "usd_peak_list": 0.093831,
+   "turns": 1,
+   "tool_calls": 134
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 49348,
+   "hit": 6051968,
+   "out": 39505,
+   "calls": 131,
+   "usd": 0.046915,
+   "usd_peak_list": 0.093831,
+   "turns": 1,
+   "tool_calls": 134
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-c1cf783f-9841-4c6c-86a2-e7835745697c": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-e5bef247-c236-4561-a1af-356041320b2d": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 134,
+   "usage": {
+    "miss": 49348,
+    "hit": 6051968,
+    "out": 39505,
+    "calls": 131
+   },
+   "max_call_input": 77125,
+   "mean_call_input": 46575,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-e75b4fd5-b14b-499a-a3bc-4313eaf4b700",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 sympy__sympy-17022 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1298,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/chk.py b/chk.py\nnew file mode 100644\nindex 000000000..9004e6282\n--- /dev/null\n+++ b/chk.py\n@@ -0,0 +1,6 @@\n+import sympy.utilities.lambdify\n+print(sympy.utilities.lambdify, sympy.utilities.lambdify.__dict__.keys() if hasattr(sympy.utilities.lambdify,'__dict__') else None)\n+import sys\n+print([k for k in sys.modules if 'lambdify' in k])\n+m = sys.modules.get('sympy.utilities.lambdify')\n+print(type(m))\ndiff --git a/dbg.py b/dbg.py\nnew file mode 100644\nindex 000000000..4ebdd735b\n--- /dev/null\n+++ b/dbg.py\n@@ -0,0 +1,14 @@\n+import sys\n+import sympy\n+from sympy import *\n+from sympy.abc import x\n+L = sys.modules['sympy.utilities.lambdify']\n+P = sys.modules['sympy.printing.pycode']\n+orig_eval = L._EvaluatorPrinter\n+class EvalDbg(orig_eval):\n+    def __init__(self, printer=None, dummify=False):\n+        print('PRINTER', type(printer).__name__, getattr(printer, '_settings', None))\n+        orig_eval.__init__(self, printer, dummify)\n+L._EvaluatorPrinter = EvalDbg\n+f = lambdify(x, I*x, modules=['math'])\n+print(f(2))\ndiff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py\nindex 6ec7bd891..11db3ad96 100755\n--- a/sympy/printing/pycode.py\n+++ b/sympy/printing/pycode.py\n@@ -283,6 +283,9 @@ def _print_Sum(self, expr):\n     def _print_ImaginaryUnit(self, expr):\n         return '1j'\n \n+    def _print_Identity(self, expr):\n+        return '%s(%s)' % (self._module_format(self._identity), self._print(expr.shape[0]))\n+\n     def _print_MatrixBase(self, expr):\n         name = expr.__class__.__name__\n         func = self.known_functions.get(name, name)\n@@ -349,6 +352,8 @@ def _print_NoneToken(self, arg):\n \n class PythonCodePrinter(AbstractPythonCodePrinter):\n \n+    _identity = 'eye'\n+\n     def _print_sign(self, e):\n         return '(0.0 if {e} == 0 else {f}(1, {e}))'.format(\n             f=self._module_format('math.copysign'), e=self._print(e.args[0]))\n@@ -487,6 +492,7 @@ class NumPyPrinter(PythonCodePrinter):\n         [(k, 'numpy.' + v) for k, v in _known_functions_numpy.items()]\n     ))\n     _kc = {k: 'numpy.'+v for k, v in _known_constants_math.items()}\n+    _identity = 'numpy.eye'\n \n \n     def _print_seq(self, seq):\n@@ -706,6 +712,34 @@ def _print_CodegenArrayElementwiseAdd(self, expr):\n     'E': 'e'\n }\n \n+class SimpleFunctionPrinter(PythonCodePrinter):\n+    \"\"\"\n+    Like the default printers, but if a function is not known, its name is\n+    printed unchanged (in contrast to the default, which prints the fully\n+    qualified module path when dealing with a ``Function`` instance). This\n+    printer is used to detect names which are ambiguous in the namespace of a\n+    generated function: such a name is printed exactly as given (e.g. ``I``\n+    for the imaginary unit).\n+    \"\"\"\n+\n+    def _print_Function(self, expr):\n+        return expr.func.__name__\n+\n+\n+_simple_function_printer_functions = [\n+    PythonCodePrinter._kf, NumPyPrinter._kf, MpmathPrinter._kf]\n+_simple_function_printer_constants = [\n+    PythonCodePrinter._kc, NumPyPrinter._kc, MpmathPrinter._kc]\n+\n+for kf in _simple_function_printer_functions:\n+    for k in kf:\n+        setattr(SimpleFunctionPrinter, '_print_%s' % k, _print_known_func)\n+\n+for kc in _simple_function_printer_constants:\n+    for k in kc:\n+        setattr(SimpleFunctionPrinter, '_print_%s' % k, _print_known_const)\n+\n+\n class SciPyPrinter(NumPyPrinter):\n \n     _kf = dict(chain(\n@@ -742,9 +776,17 @@ def _print_assoc_legendre(self, expr):\n for k in SciPyPrinter._kc:\n     setattr(SciPyPrinter, '_print_%s' % k, _print_known_const)\n \n+for k in SciPyPrinter._kf:\n+    setattr(SimpleFunctionPrinter, '_print_%s' % k, _print_known_func)\n+\n+for k in SciPyPrinter._kc:\n+    setattr(SimpleFunctionPrinter, '_print_%s' % k, _print_known_const)\n+\n \n class SymPyPrinter(PythonCodePrinter):\n \n+    _identity = 'sympy.eye'\n+\n     _kf = {k: 'sympy.' + v for k, v in chain(\n         _known_functions.items(),\n         _known_functions_math.items()\ndiff --git a/sympy/utilities/lambdify.py b/sympy/utilities/lambdify.py\nindex a940509b4..17a89dd75 100755\n--- a/sympy/utilities/lambdify.py\n+++ b/sympy/utilities/lambdify.py\n@@ -110,6 +110,57 @@\n }\n \n \n+# Names which the printers may print without a module path, so that they can\n+# be shadowed by a symbol, a function or a number of the same name in the\n+# namespace of a generated function (e.g. ``I`` is the imaginary unit only for\n+# some namespaces: ``NUMPY_DEFAULT`` maps it to ``1j`` and it is a symbol for\n+# the default ``sympy`` namespace).\n+_AMBIGUOUS_NAMES = ('I', 'E', 'S', 'N', 'pi')\n+\n+# The printers used as the source of the names which are printed unqualified.\n+_AMBIGUOUS_NAME_PRINTERS = ('PythonCodePrinter', 'MpmathPrinter',\n+                            'NumPyPrinter', 'SciPyPrinter')\n+\n+\n+def _get_ambiguous_names():\n+    \"\"\"Return the ``name -> sympy object`` dict of the names which the printers\n+    print without a module path and which may be shadowed in the namespace of\n+    a generated function (see ``_AMBIGUOUS_NAMES``).\"\"\"\n+    import sympy\n+    from sympy.core.basic import Basic\n+    ambiguous = {}\n+    for name in _AMBIGUOUS_NAMES:\n+        obj = getattr(sympy, name, None)\n+        if isinstance(obj, Basic):\n+            ambiguous[name] = obj\n+    return ambiguous\n+\n+\n+def _check_ambiguous_names(namespace, ambiguous_names):\n+    \"\"\"Raise a ``NameError`` if one of the ``ambiguous_names`` is bound in\n+    ``namespace`` to an object other than the sympy object it stands for.\"\"\"\n+    for name, obj in ambiguous_names.items():\n+        if name not in namespace:\n+            continue\n+        value = namespace[name]\n+        if value is obj or type(value) is type(obj):\n+            # The sympy object itself: it is printed unambiguously.\n+            continue\n+        if getattr(value, 'is_Symbol', False) and value.name == name:\n+            # A symbol stands for itself, it cannot be confused with the\n+            # sympy object of the same name.\n+            continue\n+        if (isinstance(value, type) and hasattr(value, 'doprint')\n+                and value.__name__ in _AMBIGUOUS_NAME_PRINTERS):\n+            # A printer class stands for itself (``sympy.printing.pycode``\n+            # namespace).\n+            continue\n+        raise NameError(filldedent(\"\"\"\n+            The name %s is ambiguous in the namespace of the generated\n+            function. Please generate fully qualified strings, e.g. by using\n+            ``lambdify(..., printer=PythonCodePrinter({'fully_qualified_modules': True}))``.\"\"\" % name))\n+\n+\n def _import(module, reload=False):\n     \"\"\"\n     Creates a global translation dictionary for module.\n@@ -695,6 +746,12 @@ def _lambdifygenerated(x):\n         buf = _get_namespace(m)\n         namespace.update(buf)\n \n+    # Collect the names which are ambiguous in the namespace, see below\n+    ambiguous_names = dict.fromkeys(_get_ambiguous_names(), None)\n+    for name in ambiguous_names:\n+        if name in namespace:\n+            ambiguous_names[name] = namespace[name]\n+\n     if hasattr(expr, \"atoms\"):\n         #Try if you can extract symbols from the expression.\n         #Move on if expr.atoms in not implemented.\n@@ -722,7 +779,14 @@ def _lambdifygenerated(x):\n             if isinstance(m, dict):\n                 for k in m:\n                     user_functions[k] = k\n-        printer = Printer({'fully_qualified_modules': False, 'inline': True,\n+        # If a name of a function or a constant is ambiguous in the\n+        # namespace (e.g. ``I`` is bound to ``1j`` there, but it is the\n+        # imaginary unit for the default ``sympy`` namespace), the printer\n+        # has to print fully qualified names to avoid misinterpretation.\n+        fully_qualified = any(n in ambiguous_names for n in\n+                              _AMBIGUOUS_NAMES)\n+        printer = Printer({'fully_qualified_modules': fully_qualified,\n+                           'inline': True,\n                            'allow_unknown_functions': True,\n                            'user_functions': user_functions})\n \n@@ -762,6 +826,13 @@ def _lambdifygenerated(x):\n     for ln in imp_mod_lines:\n         exec_(ln, {}, namespace)\n \n+    # Check for names which are ambiguous in the namespace: the simple\n+    # function printing used above may emit a name (e.g. ``I``) which means\n+    # something else there (e.g. the complex number ``1j`` or a function\n+    # implementation).\n+    _check_ambiguous_names(namespace, _get_ambiguous_names())\n+\n+\n     # Provide lambda expression with builtins, and compatible implementation of range\n     namespace.update({'builtins':builtins, 'range':range})\n \n",
+ "patch_lines": 221
+}

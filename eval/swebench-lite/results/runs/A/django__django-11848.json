@@ -1,0 +1,166 @@
+{
+ "instance_id": "django__django-11848",
+ "group": "A",
+ "repo": "django/django",
+ "started_at": "2026-12-04 18:54:42 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "6a374674a0768e9234e87ee286127f4cac412a14",
+ "dispatcher_session": "session-d024a6eb-7877-4cdc-8753-8cef1e322b03",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 128.1,
+ "finished_at": "2026-12-04 18:56:50 Asia/Shanghai",
+ "dispatcher_final": "修复已完成并通过验收。\n\n**改动**：只改 `django/utils/http.py` 一个文件。`RFC850_DATE` 正则的年份捕获组改名为 `year2`，`parse_http_date` 对 RFC 850 两位年份改为按 `utcnow().year // 100 * 100 + year2` 推定年份，若超过当前年 +50 则减 100；RFC 1123 / asctime 的四位年份路径和原有 `<70 → +2000` 行为不变。`tests/` 下没有任何改动。\n\n**验证**：`tests/utils_tests/test_http.py` 45 个测试全部通过；另用 mock 当前年份构造 8 个两位年份边界用例（94→1994、69→2069、70→2070、71→1971 等）全部符合 RFC 7231 语义。\n\n**一点情况说明**：fixer 反馈 `swebtest` 直接调用因 `git rev-parse` 报 `missing config key GIT_CONFIG_KEY_0` 失败，改用等价 docker 命令在同一官方镜像（`--network none`）里跑了 Django 自带的 `tests/runtests.py`；期间清理了运行产生的 `__pycache__`。",
+ "usage": {
+  "total": {
+   "miss": 20442,
+   "hit": 425600,
+   "out": 11766,
+   "calls": 44,
+   "usd": 0.01086,
+   "usd_peak_list": 0.021719,
+   "turns": 5,
+   "tool_calls": 43
+  },
+  "dispatcher": {
+   "miss": 5849,
+   "hit": 122240,
+   "out": 2773,
+   "calls": 10,
+   "usd": 0.002769,
+   "usd_peak_list": 0.005539,
+   "turns": 3,
+   "tool_calls": 7
+  },
+  "fixer": {
+   "miss": 9378,
+   "hit": 228608,
+   "out": 5909,
+   "calls": 23,
+   "usd": 0.005369,
+   "usd_peak_list": 0.010739,
+   "turns": 1,
+   "tool_calls": 22
+  },
+  "verifier": {
+   "miss": 5215,
+   "hit": 74752,
+   "out": 3084,
+   "calls": 11,
+   "usd": 0.002721,
+   "usd_peak_list": 0.005442,
+   "turns": 1,
+   "tool_calls": 14
+  }
+ },
+ "sessions": {
+  "session-d024a6eb-7877-4cdc-8753-8cef1e322b03": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 7,
+   "usage": {
+    "miss": 5849,
+    "hit": 122240,
+    "out": 2773,
+    "calls": 10
+   },
+   "max_call_input": 16795,
+   "mean_call_input": 12809,
+   "source": "live"
+  },
+  "session-6a165aff-37e0-432e-b3cf-aa6e6c0f1b05": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 22,
+   "usage": {
+    "miss": 9378,
+    "hit": 228608,
+    "out": 5909,
+    "calls": 23
+   },
+   "max_call_input": 15767,
+   "mean_call_input": 10347,
+   "source": "live"
+  },
+  "session-9fe8c09e-a23f-44ea-b0b7-11c63bbb9128": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 14,
+   "usage": {
+    "miss": 5215,
+    "hit": 74752,
+    "out": 3084,
+    "calls": 11
+   },
+   "max_call_input": 10106,
+   "mean_call_input": 7270,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-128753e8-2593-4125-bd7f-93c8082174a7",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django.utils.http.parse_http_date 的两位年份判断：RFC 850 两位年份应按当前年份判断，超过 50 年未来则解释为最近一个相同末两位的过去年份",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-django-django-11848",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-b3865573-b2f3-4df5-aa58-10475b283c0c",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "已核对 django/utils/http.py 中 parse_http_date 的 RFC 850 两位年份实现：改为 current_year = utcnow().year；year = year2 + current_year//100*100；若 year > current_year+50 则减 100。模拟不同当前年份验证 50 年规则边界（2020/71→1971，2020/70→2070，1999/50→1950，2000/50→2050，2024/69→2069）均符合 RFC 7231 语义；RFC1123/ASCTIME 四位年份与 <70→2000 原行为不变。原有用例等价代码全部通过。判定达标。",
+      "tests": "1) `PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider tests/utils_tests/test_http.py` → 环境未安装 pytest（No module named pytest），无法运行；2) `python3 -m unittest tests.utils_tests.test_http` → 环境缺少 asgiref 依赖，Django 测试框架无法导入（ModuleNotFoundError: asgiref），与本次改动无关；3) 由于 tests/ 里的 test_http 依赖 dj",
+      "at": "2026-12-04T10:56:18.353Z"
+     }
+    ],
+    "updatedAt": "2026-12-04T10:56:18.353Z"
+   },
+   "prompt_chars": 1309,
+   "report": "修复了 django.utils.http.parse_http_date 的 RFC 850 两位年份 50 年规则：RFC850 分支改为 base = utcnow().year // 100 * 100 + year2，若结果 > 当前年 + 50 则减 100；RFC1123/ASCTIME 的四位年份路径及原有 <70→2000 行为保持不变。tests/utils_tests/test_http.py 全部 45 个测试通过，另用 mock 当前年份构造 8 个两位年份边界用例全部符合预期。",
+   "verdict": null
+  },
+  {
+   "id": "task-b3865573-b2f3-4df5-aa58-10475b283c0c",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-128753e8-2593-4125-bd7f-93c8082174a7（第 1 轮）：修复 django.utils.http.parse_http_date 的两位年份判断：RFC 850 两位年份应按当…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1171,
+   "report": "已核对 django/utils/http.py 中 parse_http_date 的 RFC 850 两位年份实现：改为 current_year = utcnow().year；year = year2 + current_year//100*100；若 year > current_year+50 则减 100。模拟不同当前年份验证 50 年规则边界（2020/71→1971，2020/70→2070，1999/50→1950，2000/50→2050，2024/69→2069）均符合 RFC 7231 语义；RFC1123/ASCTIME 四位年份与 <70→2000 原行为不变。原有用例等价代码全部通过。判定达标。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/utils/http.py b/django/utils/http.py\nindex 572cfb4347..7ba97c9936 100755\n--- a/django/utils/http.py\n+++ b/django/utils/http.py\n@@ -32,7 +32,7 @@ __D = r'(?P<day>\\d{2})'\n __D2 = r'(?P<day>[ \\d]\\d)'\n __M = r'(?P<mon>\\w{3})'\n __Y = r'(?P<year>\\d{4})'\n-__Y2 = r'(?P<year>\\d{2})'\n+__Y2 = r'(?P<year2>\\d{2})'\n __T = r'(?P<hour>\\d{2}):(?P<min>\\d{2}):(?P<sec>\\d{2})'\n RFC1123_DATE = re.compile(r'^\\w{3}, %s %s %s %s GMT$' % (__D, __M, __Y, __T))\n RFC850_DATE = re.compile(r'^\\w{6,9}, %s-%s-%s %s GMT$' % (__D, __M, __Y2, __T))\n@@ -174,12 +174,22 @@ def parse_http_date(date):\n     else:\n         raise ValueError(\"%r is not in a valid HTTP date format\" % date)\n     try:\n-        year = int(m.group('year'))\n-        if year < 100:\n-            if year < 70:\n-                year += 2000\n-            else:\n-                year += 1900\n+        if 'year2' in m.groupdict():\n+            year = int(m.group('year2'))\n+            # RFC 7231 section 7.1.1.1 mandates that a timestamp that appears\n+            # to be more than 50 years in the future represents the most recent\n+            # year in the past that had the same last two digits.\n+            current_year = datetime.datetime.utcnow().year\n+            year += current_year // 100 * 100\n+            if year > current_year + 50:\n+                year -= 100\n+        else:\n+            year = int(m.group('year'))\n+            if year < 100:\n+                if year < 70:\n+                    year += 2000\n+                else:\n+                    year += 1900\n         month = MONTHS.index(m.group('mon').lower()) + 1\n         day = int(m.group('day'))\n         hour = int(m.group('hour'))\n",
+ "patch_lines": 42
+}

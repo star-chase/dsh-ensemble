@@ -1,0 +1,114 @@
+{
+ "instance_id": "sympy__sympy-17655",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 18:49:08 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "9c28170b2b065837a8cfaffa5dab95eff73e73ef",
+ "owner_session": "session-e3d61472-16a7-4a03-b209-99173bbf01b5",
+ "direct_task": "task-75289597-6d4e-4313-8976-a51f04abb91d",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 363.6,
+ "finished_at": "2026-12-04 18:55:11 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 12166,
+   "hit": 374272,
+   "out": 6243,
+   "calls": 34,
+   "usd": 0.006375,
+   "usd_peak_list": 0.01275,
+   "turns": 1,
+   "tool_calls": 34
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 12166,
+   "hit": 374272,
+   "out": 6243,
+   "calls": 34,
+   "usd": 0.006375,
+   "usd_peak_list": 0.01275,
+   "turns": 1,
+   "tool_calls": 34
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-e3d61472-16a7-4a03-b209-99173bbf01b5": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-765ccb45-bac4-4f28-b972-c0998b896e0a": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 34,
+   "usage": {
+    "miss": 12166,
+    "hit": 374272,
+    "out": 6243,
+    "calls": 34
+   },
+   "max_call_input": 17577,
+   "mean_call_input": 11366,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-75289597-6d4e-4313-8976-a51f04abb91d",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-17655 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 2291,
+   "report": "修复 geometry.Point 的左侧乘法：给 Point 增加 __rmul__ 并让 Point 优先于 Expr 处理二元运算，使 sympify(2.0)*point 与 point*2.0 结果一致（Point2D(2.0, 2.0)），point1 + 2.0*point2 不再抛 GeometryError。geometry 全套测试、point 文档测试、core 的 test_expr 均通过。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/geometry/point.py b/sympy/geometry/point.py\nindex 7c978c47be..69c78eb3cb 100755\n--- a/sympy/geometry/point.py\n+++ b/sympy/geometry/point.py\n@@ -22,6 +22,7 @@\n import warnings\n \n from sympy.core import S, sympify, Expr\n+from sympy.core.decorators import call_highest_priority\n from sympy.core.compatibility import is_sequence\n from sympy.core.containers import Tuple\n from sympy.simplify import nsimplify, simplify\n@@ -224,6 +225,7 @@ def __add__(self, other):\n     def __contains__(self, item):\n         return item in self.args\n \n+    @call_highest_priority('__rdiv__')\n     def __div__(self, divisor):\n         \"\"\"Divide point's coordinates by a factor.\"\"\"\n         divisor = sympify(divisor)\n@@ -247,6 +249,12 @@ def __iter__(self):\n     def __len__(self):\n         return len(self.args)\n \n+    # Points are not Exprs but can be multiplied by them; give Point\n+    # priority over Expr so that, e.g. ``2*Point(1, 1)`` calls\n+    # ``Point.__rmul__`` instead of building an unevaluated ``Mul``.\n+    _op_priority = 11.0\n+\n+    @call_highest_priority('__rmul__')\n     def __mul__(self, factor):\n         \"\"\"Multiply point's coordinates by a factor.\n \n@@ -278,6 +286,11 @@ def __mul__(self, factor):\n         coords = [simplify(x*factor) for x in self.args]\n         return Point(coords, evaluate=False)\n \n+    @call_highest_priority('__mul__')\n+    def __rmul__(self, factor):\n+        \"\"\"Multiply point's coordinates by a factor on the left.\"\"\"\n+        return self.__mul__(factor)\n+\n     def __neg__(self):\n         \"\"\"Negate the point.\"\"\"\n         coords = [-x for x in self.args]\n",
+ "patch_lines": 45
+}

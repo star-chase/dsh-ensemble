@@ -1,0 +1,114 @@
+{
+ "instance_id": "django__django-13933",
+ "group": "B",
+ "repo": "django/django",
+ "started_at": "2026-12-04 18:55:12 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "f55ade6c9fc746ba59553386cfe02184c0ffc81d",
+ "owner_session": "session-91d4a5a4-f1c2-4f33-b018-2c143159bf52",
+ "direct_task": "task-709cb894-348c-4de5-b78d-6cced97f8d80",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 191.6,
+ "finished_at": "2026-12-04 18:58:23 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 13509,
+   "hit": 390784,
+   "out": 8087,
+   "calls": 29,
+   "usd": 0.007668,
+   "usd_peak_list": 0.015335,
+   "turns": 1,
+   "tool_calls": 28
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 13509,
+   "hit": 390784,
+   "out": 8087,
+   "calls": 29,
+   "usd": 0.007668,
+   "usd_peak_list": 0.015335,
+   "turns": 1,
+   "tool_calls": 28
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-91d4a5a4-f1c2-4f33-b018-2c143159bf52": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-2c9e9f48-3e7a-46c5-8e4b-707e17df7eb9": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 28,
+   "usage": {
+    "miss": 13509,
+    "hit": 390784,
+    "out": 8087,
+    "calls": 29
+   },
+   "max_call_input": 21029,
+   "mean_call_input": 13941,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-709cb894-348c-4de5-b78d-6cced97f8d80",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django__django-13933 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1542,
+   "report": "ModelChoiceField 的 invalid_choice 错误消息现在包含无效值（%(value)s），并在 to_python 中传入了 params={'value': value}。为了兼容，value 会在 try 块内先转换成 pk 再报错，因此模型实例传入时显示的是该实例的主键值。相关测试（model_forms、model_formsets、admin_widgets、forms_tests）1018 个全部通过，另外跑的 admin/modeladmin 相关套件也通过。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/conf/locale/en_GB/LC_MESSAGES/django.po b/django/conf/locale/en_GB/LC_MESSAGES/django.po\nindex 348adb0666..277452ab1d 100755\n--- a/django/conf/locale/en_GB/LC_MESSAGES/django.po\n+++ b/django/conf/locale/en_GB/LC_MESSAGES/django.po\n@@ -732,9 +732,11 @@ msgstr \"Please correct the duplicate values below.\"\n msgid \"The inline value did not match the parent instance.\"\n msgstr \"\"\n \n-msgid \"Select a valid choice. That choice is not one of the available choices.\"\n+#, python-format\n+msgid \"\"\n+\"Select a valid choice. %(value)s is not one of the available choices.\"\n msgstr \"\"\n-\"Select a valid choice. That choice is not one of the available choices.\"\n+\"Select a valid choice. %(value)s is not one of the available choices.\"\n \n #, python-format\n msgid \"“%(pk)s” is not a valid value.\"\ndiff --git a/django/forms/models.py b/django/forms/models.py\nindex 422bc5d178..e403cf2c12 100755\n--- a/django/forms/models.py\n+++ b/django/forms/models.py\n@@ -1188,8 +1188,8 @@ class ModelChoiceField(ChoiceField):\n     # This class is a subclass of ChoiceField for purity, but it doesn't\n     # actually use any of ChoiceField's implementation.\n     default_error_messages = {\n-        'invalid_choice': _('Select a valid choice. That choice is not one of'\n-                            ' the available choices.'),\n+        'invalid_choice': _('Select a valid choice. %(value)s is not one of the'\n+                            ' available choices.'),\n     }\n     iterator = ModelChoiceIterator\n \n@@ -1284,7 +1284,11 @@ class ModelChoiceField(ChoiceField):\n                 value = getattr(value, key)\n             value = self.queryset.get(**{key: value})\n         except (ValueError, TypeError, self.queryset.model.DoesNotExist):\n-            raise ValidationError(self.error_messages['invalid_choice'], code='invalid_choice')\n+            raise ValidationError(\n+                self.error_messages['invalid_choice'],\n+                code='invalid_choice',\n+                params={'value': value},\n+            )\n         return value\n \n     def validate(self, value):\ndiff --git a/tests/admin_widgets/tests.py b/tests/admin_widgets/tests.py\nindex 3c41d9cdfa..8489519148 100755\n--- a/tests/admin_widgets/tests.py\n+++ b/tests/admin_widgets/tests.py\n@@ -243,7 +243,10 @@ class AdminForeignKeyRawIdWidget(TestDataMixin, TestCase):\n         # Try posting with a nonexistent pk in a raw id field: this\n         # should result in an error message, not a server exception.\n         response = self.client.post(reverse('admin:admin_widgets_event_add'), post_data)\n-        self.assertContains(response, 'Select a valid choice. That choice is not one of the available choices.')\n+        self.assertContains(\n+            response,\n+            'Select a valid choice. %d is not one of the available choices.' % pk,\n+        )\n \n     def test_invalid_target_id(self):\n \n@@ -251,7 +254,9 @@ class AdminForeignKeyRawIdWidget(TestDataMixin, TestCase):\n             # This should result in an error message, not a server exception.\n             response = self.client.post(reverse('admin:admin_widgets_event_add'), {\"main_band\": test_str})\n \n-            self.assertContains(response, 'Select a valid choice. That choice is not one of the available choices.')\n+            # The invalid value is HTML-escaped in the response.\n+            msg = 'Select a valid choice. %s is not one of the available choices.' % test_str\n+            self.assertContains(response, msg, html=True)\n \n     def test_url_params_from_lookup_dict_any_iterable(self):\n         lookup1 = widgets.url_params_from_lookup_dict({'color__in': ('red', 'blue')})\ndiff --git a/tests/model_forms/test_modelchoicefield.py b/tests/model_forms/test_modelchoicefield.py\nindex 8f41ce9c40..e6dee977a2 100755\n--- a/tests/model_forms/test_modelchoicefield.py\n+++ b/tests/model_forms/test_modelchoicefield.py\n@@ -51,7 +51,7 @@ class ModelChoiceFieldTests(TestCase):\n         # instantiated. This proves clean() checks the database during clean()\n         # rather than caching it at instantiation time.\n         Category.objects.get(url='4th').delete()\n-        msg = \"['Select a valid choice. That choice is not one of the available choices.']\"\n+        msg = \"['Select a valid choice. %d is not one of the available choices.']\" % c4.id\n         with self.assertRaisesMessage(ValidationError, msg):\n             f.clean(c4.id)\n \n@@ -59,9 +59,13 @@ class ModelChoiceFieldTests(TestCase):\n         f = forms.ModelChoiceField(Category.objects.all())\n         self.assertEqual(f.clean(self.c1), self.c1)\n         # An instance of incorrect model.\n-        msg = \"['Select a valid choice. That choice is not one of the available choices.']\"\n+        test_book = Book.objects.create()\n+        msg = (\n+            \"['Select a valid choice. %s is not one of the available choices.']\" %\n+            test_book\n+        )\n         with self.assertRaisesMessage(ValidationError, msg):\n-            f.clean(Book.objects.create())\n+            f.clean(test_book)\n \n     def test_clean_to_field_name(self):\n         f = forms.ModelChoiceField(Category.objects.all(), to_field_name='slug')\n@@ -216,7 +220,10 @@ class ModelChoiceFieldTests(TestCase):\n         form = ModelChoiceForm({}, instance=book)\n         self.assertEqual(\n             form.errors['author'],\n-            ['Select a valid choice. That choice is not one of the available choices.']\n+            [\n+                \"Select a valid choice. %d is not one of the available choices.\" %\n+                book.author_id\n+            ]\n         )\n \n     def test_disabled_modelchoicefield_has_changed(self):\ndiff --git a/tests/model_forms/tests.py b/tests/model_forms/tests.py\nindex 9931fa50e3..790b130d3d 100755\n--- a/tests/model_forms/tests.py\n+++ b/tests/model_forms/tests.py\n@@ -1675,7 +1675,9 @@ class ModelFormBasicTests(TestCase):\n         self.assertIs(form.is_valid(), False)\n         self.assertEqual(\n             form.errors,\n-            {'writer': ['Select a valid choice. That choice is not one of the available choices.']},\n+            {'writer': [\n+                'Select a valid choice. %d is not one of the available choices.' % data['writer'],\n+            ]},\n         )\n \n     def test_validate_foreign_key_to_model_with_overridden_manager(self):\ndiff --git a/tests/model_formsets/tests.py b/tests/model_formsets/tests.py\nindex 98fd501ad6..e15badaeb5 100755\n--- a/tests/model_formsets/tests.py\n+++ b/tests/model_formsets/tests.py\n@@ -1748,7 +1748,9 @@ class ModelFormsetTest(TestCase):\n         formset = AuthorFormSet(data)\n         self.assertEqual(\n             formset.errors,\n-            [{'id': ['Select a valid choice. That choice is not one of the available choices.']}],\n+            [{'id': [\n+                'Select a valid choice. abc is not one of the available choices.',\n+            ]}],\n         )\n \n     def test_validation_with_nonexistent_id(self):\n@@ -1763,7 +1765,9 @@ class ModelFormsetTest(TestCase):\n         formset = AuthorFormSet(data)\n         self.assertEqual(\n             formset.errors,\n-            [{'id': ['Select a valid choice. That choice is not one of the available choices.']}],\n+            [{'id': [\n+                'Select a valid choice. 12345 is not one of the available choices.',\n+            ]}],\n         )\n \n     def test_initial_form_count_empty_data(self):\n",
+ "patch_lines": 155
+}

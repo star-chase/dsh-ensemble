@@ -1,0 +1,114 @@
+{
+ "instance_id": "pytest-dev__pytest-5413",
+ "group": "B",
+ "repo": "pytest-dev/pytest",
+ "started_at": "2026-12-04 19:45:32 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "c08daa5908fdcedc912b07801adc12c428f352d7",
+ "owner_session": "session-f1ae3bfe-bc99-44ab-9cfb-4fb8ba7ee0c7",
+ "direct_task": "task-b0d3e446-589a-42ca-b126-15f8175af1df",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 332.7,
+ "finished_at": "2026-12-04 19:51:05 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 15136,
+   "hit": 440064,
+   "out": 6134,
+   "calls": 36,
+   "usd": 0.006925,
+   "usd_peak_list": 0.01385,
+   "turns": 1,
+   "tool_calls": 35
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 15136,
+   "hit": 440064,
+   "out": 6134,
+   "calls": 36,
+   "usd": 0.006925,
+   "usd_peak_list": 0.01385,
+   "turns": 1,
+   "tool_calls": 35
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-f1ae3bfe-bc99-44ab-9cfb-4fb8ba7ee0c7": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-1df71714-c9b8-4210-8e6b-90373f312d70": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 35,
+   "usage": {
+    "miss": 15136,
+    "hit": 440064,
+    "out": 6134,
+    "calls": 36
+   },
+   "max_call_input": 19752,
+   "mean_call_input": 12644,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-b0d3e446-589a-42ca-b126-15f8175af1df",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 pytest-dev__pytest-5413 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 3256,
+   "report": "Changed ExceptionInfo.__str__ to return str(self.value) so str(excinfo) equals str(excinfo.value) (the exception message), like a normal try/except. Modified src/_pytest/_code/code.py and added changelog/5413.bugfix.rst. Trade-off: the existing test test_excinfo_str (testing/code/test_excinfo.py:344) asserts the old \"file:line: ValueError\" format, so it now fails; task forbade editing existing tes",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/changelog/5413.bugfix.rst b/changelog/5413.bugfix.rst\nnew file mode 100644\nindex 000000000..d8366bfbe\n--- /dev/null\n+++ b/changelog/5413.bugfix.rst\n@@ -0,0 +1,5 @@\n+``str(excinfo)`` now returns the same as ``str(excinfo.value)``, that is, the\n+exception's own message, instead of the ``\"filename:lineno: ExceptionType: message\"``\n+string previously produced which was a gotcha when comparing to normal\n+``try/except`` handling. Use ``str(excinfo.getrepr())`` to obtain the full\n+traceback representation.\ndiff --git a/src/_pytest/_code/code.py b/src/_pytest/_code/code.py\nindex c4ed961ac..977e859e4 100755\n--- a/src/_pytest/_code/code.py\n+++ b/src/_pytest/_code/code.py\n@@ -537,9 +537,7 @@ class ExceptionInfo:\n     def __str__(self):\n         if self._excinfo is None:\n             return repr(self)\n-        entry = self.traceback[-1]\n-        loc = ReprFileLocation(entry.path, entry.lineno + 1, self.exconly())\n-        return str(loc)\n+        return str(self.value)\n \n     def match(self, regexp):\n         \"\"\"\n",
+ "patch_lines": 26
+}

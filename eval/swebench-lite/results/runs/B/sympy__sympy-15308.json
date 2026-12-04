@@ -1,0 +1,114 @@
+{
+ "instance_id": "sympy__sympy-15308",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 18:58:23 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "c9e2fec9793acf1c508ac03f593349c74a088bdb",
+ "owner_session": "session-ddf2b9c6-bea9-4968-98dd-5d660114d90b",
+ "direct_task": "task-b71055e4-e5bf-49d9-9770-e17710bdbc21",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 72.0,
+ "finished_at": "2026-12-04 18:59:35 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 10301,
+   "hit": 262656,
+   "out": 4135,
+   "calls": 26,
+   "usd": 0.004585,
+   "usd_peak_list": 0.00917,
+   "turns": 1,
+   "tool_calls": 25
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 10301,
+   "hit": 262656,
+   "out": 4135,
+   "calls": 26,
+   "usd": 0.004585,
+   "usd_peak_list": 0.00917,
+   "turns": 1,
+   "tool_calls": 25
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-ddf2b9c6-bea9-4968-98dd-5d660114d90b": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-3450e5df-37b7-4e90-98ca-6ae73bd95e75": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 25,
+   "usage": {
+    "miss": 10301,
+    "hit": 262656,
+    "out": 4135,
+    "calls": 26
+   },
+   "max_call_input": 14772,
+   "mean_call_input": 10498,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-b71055e4-e5bf-49d9-9770-e17710bdbc21",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-15308 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 626,
+   "report": "在 LaTeX 打印器中新增 `_print_Trace`，Trace 不再退化为字符串 `Trace(A**2)`，内部表达式用 LaTeX 正常渲染：`latex(trace(A**2))` → `\\operatorname{tr}\\left(A^{2}\\right)`。相关打印器与 trace 测试 207 passed, 3 xfail（另有 2 个与本次改动无关的、Python 版本导致的 parse_expr 异常）。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/printing/latex.py b/sympy/printing/latex.py\nindex a0eb97792..422b2c265 100755\n--- a/sympy/printing/latex.py\n+++ b/sympy/printing/latex.py\n@@ -1532,6 +1532,9 @@ def _print_MatPow(self, expr):\n         else:\n             return \"%s^{%s}\" % (self._print(base), self._print(exp))\n \n+    def _print_Trace(self, expr):\n+        return r\"\\operatorname{tr}\\left(%s\\right)\" % self._print(expr.arg)\n+\n     def _print_ZeroMatrix(self, Z):\n         return r\"\\mathbb{0}\"\n \n",
+ "patch_lines": 14
+}

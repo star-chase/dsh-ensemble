@@ -1,0 +1,114 @@
+{
+ "instance_id": "scikit-learn__scikit-learn-10949",
+ "group": "B",
+ "repo": "scikit-learn/scikit-learn",
+ "started_at": "2026-12-04 19:37:13 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "9d6c84301c137ed80ca83be0abddd26c20838115",
+ "owner_session": "session-0daee259-0933-4ae1-a90c-4c36d87157b1",
+ "direct_task": "task-b3375aa3-6d2e-4553-a437-eb9fda8a2dac",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 499.2,
+ "finished_at": "2026-12-04 19:45:32 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 8450,
+   "hit": 229504,
+   "out": 4406,
+   "calls": 27,
+   "usd": 0.004381,
+   "usd_peak_list": 0.008761,
+   "turns": 2,
+   "tool_calls": 26
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 8450,
+   "hit": 229504,
+   "out": 4406,
+   "calls": 27,
+   "usd": 0.004381,
+   "usd_peak_list": 0.008761,
+   "turns": 2,
+   "tool_calls": 26
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-0daee259-0933-4ae1-a90c-4c36d87157b1": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-0755c3d7-b313-47ae-b20d-0da59d98c731": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 2,
+   "tool_calls": 26,
+   "usage": {
+    "miss": 8450,
+    "hit": 229504,
+    "out": 4406,
+    "calls": 27
+   },
+   "max_call_input": 12974,
+   "mean_call_input": 8813,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-b3375aa3-6d2e-4553-a437-eb9fda8a2dac",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 scikit-learn__scikit-learn-10949 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1823,
+   "report": "修复 check_array 对 pandas DataFrame 的 warn_on_dtype 失效问题：当输入对象没有 dtype 但有 dtypes（DataFrame）时，用 np.result_type(*array.dtypes) 得到原始 dtype，从而在转换后触发 DataConversionWarning。容器内验证 issue 代码现在会发出 \"Data with input dtype object was converted to float64.\"，dtype='numeric' 路径同样正常。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py\nindex fe1f7236e..94b974bae 100755\n--- a/sklearn/utils/validation.py\n+++ b/sklearn/utils/validation.py\n@@ -461,7 +461,16 @@ def check_array(array, accept_sparse=False, accept_large_sparse=True,\n     # store whether originally we wanted numeric dtype\n     dtype_numeric = isinstance(dtype, six.string_types) and dtype == \"numeric\"\n \n-    dtype_orig = getattr(array, \"dtype\", None)\n+    # store whether we are converting to a specific dtype\n+    dtype_orig = None\n+    if hasattr(array, \"dtypes\") and hasattr(array.dtypes, '__array__'):\n+        # pandas DataFrame has attribute `dtypes` (or column names)\n+        # and no actual `dtype` attribute; np.asarray on it will determine\n+        # the common dtype of the columns\n+        dtype_orig = np.result_type(*array.dtypes)\n+\n+    if dtype_orig is None:\n+        dtype_orig = getattr(array, \"dtype\", None)\n     if not hasattr(dtype_orig, 'kind'):\n         # not a data type (e.g. a column named dtype in a pandas DataFrame)\n         dtype_orig = None\n",
+ "patch_lines": 22
+}

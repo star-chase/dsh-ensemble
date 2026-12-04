@@ -1,0 +1,158 @@
+{
+ "instance_id": "mwaskom__seaborn-3407",
+ "group": "A",
+ "repo": "mwaskom/seaborn",
+ "started_at": "2026-12-04 19:00:54 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 1206s > 1200s"
+ ],
+ "base_commit": "5b447f283e4acf37e8519f333a8e4c26d296d35d",
+ "dispatcher_session": "session-0faaef13-b8a0-4e2a-9dc2-26be0cb92740",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1206.0,
+ "finished_at": "2026-12-04 19:21:00 Asia/Shanghai",
+ "dispatcher_final": "fixer 没卡死：它刚改完 axisgrid.py，正在跑 tests/test_axisgrid.py 全量测试，稍等即可，我继续观察。",
+ "usage": {
+  "total": {
+   "miss": 63952,
+   "hit": 2772992,
+   "out": 28805,
+   "calls": 90,
+   "usd": 0.033519,
+   "usd_peak_list": 0.067038,
+   "turns": 5,
+   "tool_calls": 93
+  },
+  "dispatcher": {
+   "miss": 9832,
+   "hit": 84736,
+   "out": 1637,
+   "calls": 7,
+   "usd": 0.002582,
+   "usd_peak_list": 0.005164,
+   "turns": 3,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 41485,
+   "hit": 2510848,
+   "out": 22930,
+   "calls": 68,
+   "usd": 0.026203,
+   "usd_peak_list": 0.052406,
+   "turns": 1,
+   "tool_calls": 71
+  },
+  "verifier": {
+   "miss": 12635,
+   "hit": 177408,
+   "out": 4238,
+   "calls": 15,
+   "usd": 0.004734,
+   "usd_peak_list": 0.009467,
+   "turns": 1,
+   "tool_calls": 18
+  }
+ },
+ "sessions": {
+  "session-0faaef13-b8a0-4e2a-9dc2-26be0cb92740": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 9832,
+    "hit": 84736,
+    "out": 1637,
+    "calls": 7
+   },
+   "max_call_input": 20509,
+   "mean_call_input": 13510,
+   "source": "live"
+  },
+  "session-92510835-b4fa-48ce-987f-37ad855d2ac9": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 71,
+   "usage": {
+    "miss": 41485,
+    "hit": 2510848,
+    "out": 22930,
+    "calls": 68
+   },
+   "max_call_input": 60045,
+   "mean_call_input": 37534,
+   "source": "live"
+  },
+  "session-17c8ae82-3c40-4d17-866f-a7b9fda93df1": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 18,
+   "usage": {
+    "miss": 12635,
+    "hit": 177408,
+    "out": 4238,
+    "calls": 15
+   },
+   "max_call_input": 18472,
+   "mean_call_input": 12670,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-8cdb1a6a-4b12-41ae-8f00-9d49393fd0c0",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 pairplot 在 MultiIndex 列 DataFrame 上抛 KeyError 的问题",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "cancelled",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-mwaskom-seaborn-3407",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [],
+    "updatedAt": "2026-12-04T11:21:00.154Z",
+    "reason": "eval cap"
+   },
+   "prompt_chars": 1565,
+   "report": "修复 PairGrid/pairplot 在 MultiIndex 列 DataFrame 上的 KeyError（GH3407），仅改 seaborn/axisgrid.py。MRE 及 kind=scatter/hist/kde/reg、diag_kind=kde、corner/dropna/markers、带 hue、x_vars/y_vars、直接使用 PairGrid 全部跑通；tests/test_axisgrid.py 120 passed，test_distributions/test_relational/test_regression 381 passed, 10 skipped。",
+   "verdict": null
+  },
+  {
+   "id": "task-7ad86414-3da2-47fa-9915-3ac9efd16c26",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "cancelled",
+   "goal": "验收 task-8cdb1a6a-4b12-41ae-8f00-9d49393fd0c0（第 1 轮）：修复 pairplot 在 MultiIndex 列 DataFrame 上抛 KeyError 的问题",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1094,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "cancelled"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/seaborn/axisgrid.py b/seaborn/axisgrid.py\nindex 75349099..0b5d4f56 100755\n--- a/seaborn/axisgrid.py\n+++ b/seaborn/axisgrid.py\n@@ -1241,6 +1241,8 @@ class PairGrid(Grid):\n \n         super().__init__()\n \n+        self.data = data\n+\n         # Sort out the variables that define the grid\n         numeric_cols = self._find_numeric_cols(data)\n         if hue in numeric_cols:\n@@ -1291,7 +1293,6 @@ class PairGrid(Grid):\n \n         self._figure = fig\n         self.axes = axes\n-        self.data = data\n \n         # Save what we are going to do with the diagonal\n         self.diag_sharey = diag_sharey\n@@ -1421,9 +1422,11 @@ class PairGrid(Grid):\n                 self.map_upper(func, **kwargs)\n         else:\n             indices = []\n-            for i, (y_var) in enumerate(self.y_vars):\n-                for j, (x_var) in enumerate(self.x_vars):\n-                    if x_var != y_var:\n+            for i, y_var in enumerate(self.y_vars):\n+                for j, x_var in enumerate(self.x_vars):\n+                    # Compare by column position, as the keys can compare\n+                    # ambiguously when the columns are a MultiIndex (GH3407)\n+                    if not self._same_var(x_var, y_var):\n                         indices.append((i, j))\n             self._map_bivariate(func, indices, **kwargs)\n         return self\n@@ -1445,7 +1448,7 @@ class PairGrid(Grid):\n             diag_axes = []\n             for i, y_var in enumerate(self.y_vars):\n                 for j, x_var in enumerate(self.x_vars):\n-                    if x_var == y_var:\n+                    if self._same_var(x_var, y_var):\n \n                         # Make the density axes\n                         diag_vars.append(x_var)\n@@ -1472,7 +1475,12 @@ class PairGrid(Grid):\n                 for ax in diag_axes[1:]:\n                     share_axis(diag_axes[0], ax, \"y\")\n \n-            self.diag_vars = np.array(diag_vars, np.object_)\n+            # With MultiIndex columns, numpy would split tuple keys into an\n+            # array of level values, so keep those as a list (GH3407)\n+            if isinstance(self.data.columns, pd.MultiIndex):\n+                self.diag_vars = diag_vars\n+            else:\n+                self.diag_vars = np.array(diag_vars, np.object_)\n             self.diag_axes = np.array(diag_axes, np.object_)\n \n         if \"hue\" not in signature(func).parameters:\n@@ -1487,7 +1495,7 @@ class PairGrid(Grid):\n             else:\n                 plt.sca(ax)\n \n-            vector = self.data[var]\n+            vector = self._get_data(var)\n             if self._hue_var is not None:\n                 hue = self.data[self._hue_var]\n             else:\n@@ -1516,7 +1524,7 @@ class PairGrid(Grid):\n         fixed_color = kwargs.pop(\"color\", None)\n \n         for var, ax in zip(self.diag_vars, self.diag_axes):\n-            hue_grouped = self.data[var].groupby(self.hue_vals)\n+            hue_grouped = self._get_data(var).groupby(self.hue_vals)\n \n             plot_kwargs = kwargs.copy()\n             if str(func.__module__).startswith(\"seaborn\"):\n@@ -1591,16 +1599,16 @@ class PairGrid(Grid):\n         if self._hue_var is not None and self._hue_var not in axes_vars:\n             axes_vars.append(self._hue_var)\n \n-        data = self.data[axes_vars]\n+        data = self._data_subset(axes_vars)\n         if self._dropna:\n             data = data.dropna()\n \n-        x = data[x_var]\n-        y = data[y_var]\n+        x = self._get_data(x_var)\n+        y = self._get_data(y_var)\n         if self._hue_var is None:\n             hue = None\n         else:\n-            hue = data.get(self._hue_var)\n+            hue = self._get_data(self._hue_var)\n \n         if \"hue\" not in kwargs:\n             kwargs.update({\n@@ -1618,7 +1626,7 @@ class PairGrid(Grid):\n         else:\n             plt.sca(ax)\n \n-        if x_var == y_var:\n+        if self._same_var(x_var, y_var):\n             axes_vars = [x_var]\n         else:\n             axes_vars = [x_var, y_var]\n@@ -1632,11 +1640,10 @@ class PairGrid(Grid):\n             try:\n                 data_k = hue_grouped.get_group(label_k)\n             except KeyError:\n-                data_k = pd.DataFrame(columns=axes_vars,\n-                                      dtype=float)\n+                data_k = self.data.iloc[:0]\n \n             if self._dropna:\n-                data_k = data_k[axes_vars].dropna()\n+                data_k = self._data_subset(axes_vars).dropna()\n \n             x = data_k[x_var]\n             y = data_k[y_var]\n@@ -1657,9 +1664,46 @@ class PairGrid(Grid):\n     def _add_axis_labels(self):\n         \"\"\"Add labels to the left and bottom Axes.\"\"\"\n         for ax, label in zip(self.axes[-1, :], self.x_vars):\n-            ax.set_xlabel(label)\n+            ax.set_xlabel(self._get_label(label))\n         for ax, label in zip(self.axes[:, 0], self.y_vars):\n-            ax.set_ylabel(label)\n+            ax.set_ylabel(self._get_label(label))\n+\n+    def _get_label(self, var):\n+        \"\"\"Get an axis label for variable ``var``.\"\"\"\n+        # MultiIndex column keys are tuples, which figure text can't handle\n+        if isinstance(var, tuple):\n+            return \"_\".join(map(str, var))\n+        return var\n+\n+    # Variable names are only used as keys when the columns are not a\n+    # MultiIndex. With a MultiIndex (e.g. from a pivot with multiple grouping\n+    # variables), selecting `data[var]` is ambiguous: the key can be read\n+    # either as a full column key or as a subset of column levels, which\n+    # raises a KeyError (GH3407). In that case the data is indexed by\n+    # position, which always returns a single column as a Series.\n+\n+    def _var_position(self, var):\n+        \"\"\"Get the position of column ``var`` in the data.\"\"\"\n+        return self.data.columns.get_loc(var)\n+\n+    def _get_data(self, var):\n+        \"\"\"Get a Series with the data for variable ``var``.\"\"\"\n+        if not isinstance(self.data.columns, pd.MultiIndex):\n+            return self.data[var]\n+        # Index by position so that a single column is returned as a Series\n+        return self.data.iloc[:, self._var_position(var)]\n+\n+    def _data_subset(self, vars):\n+        \"\"\"Get a DataFrame with the data for the variables in ``vars``.\"\"\"\n+        if not isinstance(self.data.columns, pd.MultiIndex):\n+            return self.data[vars]\n+        return self.data.iloc[:, [self._var_position(var) for var in vars]]\n+\n+    def _same_var(self, x, y):\n+        \"\"\"Test whether two variable names refer to the same column.\"\"\"\n+        if isinstance(self.data.columns, pd.MultiIndex):\n+            return self._var_position(x) == self._var_position(y)\n+        return x == y\n \n     def _find_numeric_cols(self, data):\n         \"\"\"Find which variables in a DataFrame are numeric.\"\"\"\n@@ -2134,7 +2178,7 @@ def pairplot(\n             if isinstance(markers, str):\n                 plot_kws[\"marker\"] = markers\n             elif hue is not None:\n-                plot_kws[\"style\"] = data[hue]\n+                plot_kws[\"style\"] = grid._get_data(hue)\n                 plot_kws[\"markers\"] = markers\n \n     # Draw the marginal plots on the diagonal\n",
+ "patch_lines": 179
+}

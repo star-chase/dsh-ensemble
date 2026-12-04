@@ -1,0 +1,114 @@
+{
+ "instance_id": "mwaskom__seaborn-3407",
+ "group": "B",
+ "repo": "mwaskom/seaborn",
+ "started_at": "2026-12-04 18:46:57 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "5b447f283e4acf37e8519f333a8e4c26d296d35d",
+ "owner_session": "session-37219d49-2e2a-4b05-a2eb-83ca57b941da",
+ "direct_task": "task-9ed52e7d-d008-4182-a38a-642f0b792e00",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 131.2,
+ "finished_at": "2026-12-04 18:49:08 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 13331,
+   "hit": 258688,
+   "out": 4994,
+   "calls": 23,
+   "usd": 0.005497,
+   "usd_peak_list": 0.010995,
+   "turns": 1,
+   "tool_calls": 22
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 13331,
+   "hit": 258688,
+   "out": 4994,
+   "calls": 23,
+   "usd": 0.005497,
+   "usd_peak_list": 0.010995,
+   "turns": 1,
+   "tool_calls": 22
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-37219d49-2e2a-4b05-a2eb-83ca57b941da": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-82983cbb-9552-435e-885e-c3be39b74b85": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 22,
+   "usage": {
+    "miss": 13331,
+    "hit": 258688,
+    "out": 4994,
+    "calls": 23
+   },
+   "max_call_input": 18274,
+   "mean_call_input": 11827,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-9ed52e7d-d008-4182-a38a-642f0b792e00",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 mwaskom__seaborn-3407 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 3159,
+   "report": "修复了 pairplot/PairGrid 对 MultiIndex 列 DataFrame 抛 KeyError 的问题：`sns.pairplot(df)`（含 hue、vars、corner、kde 等用法）在官方环境容器内验证通过；`tests/test_axisgrid.py` 120 passed。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/seaborn/axisgrid.py b/seaborn/axisgrid.py\nindex 75349099..02e7f350 100755\n--- a/seaborn/axisgrid.py\n+++ b/seaborn/axisgrid.py\n@@ -1241,6 +1241,14 @@ class PairGrid(Grid):\n \n         super().__init__()\n \n+        # Handle a MultiIndex, which would otherwise be ambiguous to reference\n+        # with single-element keys (e.g. a tuple-valued column name)\n+        if isinstance(data, pd.DataFrame) and data.columns.nlevels > 1:\n+            data.columns = [\n+                \"_\".join(map(str, col)) if isinstance(col, tuple) else str(col)\n+                for col in data.columns\n+            ]\n+\n         # Sort out the variables that define the grid\n         numeric_cols = self._find_numeric_cols(data)\n         if hue in numeric_cols:\n@@ -2111,6 +2119,27 @@ def pairplot(\n \n     # Set up the PairGrid\n     grid_kws.setdefault(\"diag_sharey\", diag_kind == \"hist\")\n+\n+    # Flatten the columns of a MultiIndex, as the tuple keys would otherwise\n+    # be ambiguous when indexing the data (e.g. with a single variable name)\n+    if data.columns.nlevels > 1:\n+        data = data.copy()\n+        data.columns = [\n+            \"_\".join(map(str, col)) if isinstance(col, tuple) else str(col)\n+            for col in data.columns\n+        ]\n+        if isinstance(hue, tuple):\n+            hue = \"_\".join(map(str, hue))\n+        if vars is not None:\n+            vars = [(\"_\".join(map(str, v)) if isinstance(v, tuple) else v)\n+                    for v in vars]\n+        if x_vars is not None:\n+            x_vars = [(\"_\".join(map(str, v)) if isinstance(v, tuple) else v)\n+                      for v in x_vars]\n+        if y_vars is not None:\n+            y_vars = [(\"_\".join(map(str, v)) if isinstance(v, tuple) else v)\n+                      for v in y_vars]\n+\n     grid = PairGrid(data, vars=vars, x_vars=x_vars, y_vars=y_vars, hue=hue,\n                     hue_order=hue_order, palette=palette, corner=corner,\n                     height=height, aspect=aspect, dropna=dropna, **grid_kws)\n",
+ "patch_lines": 47
+}

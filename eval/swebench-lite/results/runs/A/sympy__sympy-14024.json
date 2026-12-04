@@ -1,0 +1,116 @@
+{
+ "instance_id": "sympy__sympy-14024",
+ "group": "A",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 18:30:53 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 1428s > 1200s"
+ ],
+ "base_commit": "3b49c3bc4d129471dd4fe5eceffb5b01019f203a",
+ "dispatcher_session": "session-55f28b0f-6987-45c0-9b41-7c79de98326a",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1428.3,
+ "finished_at": "2026-12-04 18:54:42 Asia/Shanghai",
+ "dispatcher_final": "fixer 还在跑（刚在容器里逐条排查哪个表达式会卡住），不是真卡死，我让它继续；暂无需要你处理的事。",
+ "usage": {
+  "total": {
+   "miss": 73304,
+   "hit": 5016960,
+   "out": 33645,
+   "calls": 119,
+   "usd": 0.044032,
+   "usd_peak_list": 0.088064,
+   "turns": 5,
+   "tool_calls": 126
+  },
+  "dispatcher": {
+   "miss": 12474,
+   "hit": 82816,
+   "out": 1647,
+   "calls": 7,
+   "usd": 0.00296,
+   "usd_peak_list": 0.00592,
+   "turns": 4,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 60830,
+   "hit": 4934144,
+   "out": 31998,
+   "calls": 112,
+   "usd": 0.041072,
+   "usd_peak_list": 0.082144,
+   "turns": 1,
+   "tool_calls": 122
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-55f28b0f-6987-45c0-9b41-7c79de98326a": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 12474,
+    "hit": 82816,
+    "out": 1647,
+    "calls": 7
+   },
+   "max_call_input": 23267,
+   "mean_call_input": 13613,
+   "source": "live"
+  },
+  "session-144cf1c2-1226-4e6c-9cc8-f507d0ed9f86": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 122,
+   "usage": {
+    "miss": 60830,
+    "hit": 4934144,
+    "out": 31998,
+    "calls": 112
+   },
+   "max_call_input": 84914,
+   "mean_call_input": 44598,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-facb0583-5c21-4e4e-bca0-ae9955d21cf6",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 sympy issue: (-a)**x * a**(-x) 在 a 为具体正整数时 simplify 结果不一致",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1741,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/simplify/powsimp.py b/sympy/simplify/powsimp.py\nindex a7fd30e11..60f0c9b2d 100755\n--- a/sympy/simplify/powsimp.py\n+++ b/sympy/simplify/powsimp.py\n@@ -9,6 +9,7 @@\n from sympy.core.mul import prod, _keep_coeff\n from sympy.core.rules import Transform\n from sympy.functions import exp_polar, exp, log, root, polarify, unpolarify\n+from sympy.functions.elementary.integers import floor\n from sympy.polys import lcm, gcd\n from sympy.ntheory.factor_ import multiplicity\n \n@@ -171,6 +172,32 @@ def recurse(arg, **kwargs):\n                     e.append(m)\n                     coeff /= b**m\n             c_powers[b] = Add(*e)\n+\n+        # a negative number base b**e, with a non-integer exponent, cannot\n+        # be written as (-1)**e*(-b)**e since that would change the branch\n+        # of the power, e.g. (-2)**x != (-1)**x*2**x for non-integer x. So\n+        # the exponent is split into its integer part, which only carries\n+        # the sign, and the rest: (-2)**x -> (-1)**x*(-2)**(x - floor(x))\n+        # for real x. This way, only the part of the exponent that can be\n+        # combined with the exponent of -b safely is used there.\n+        for b, e in ordered(list(c_powers.items())):\n+            if not (b.is_Rational and b.is_negative and b not in\n+                    (S.NegativeOne, S.Zero) and not e.is_integer and\n+                    e.is_real):\n+                continue\n+            ei = floor(e)\n+            if not ei:\n+                continue\n+            er = e - ei\n+            if er:\n+                c_powers[b] = er\n+            else:\n+                del c_powers[b]\n+            if S.NegativeOne in c_powers:\n+                c_powers[S.NegativeOne] += ei\n+            else:\n+                c_powers[S.NegativeOne] = ei\n+\n         if coeff is not S.One:\n             if coeff in c_powers:\n                 c_powers[coeff] += S.One\n@@ -368,8 +395,11 @@ def update(b):\n         if combine == 'exp':\n             return expr.func(newexpr, expr.func(*nc_part))\n         else:\n-            return recurse(expr.func(*nc_part), combine='base') * \\\n-                recurse(newexpr, combine='base')\n+            new = recurse(newexpr, combine='base')\n+            nc = recurse(expr.func(*nc_part), combine='base')\n+            if _check_negative_base(new, lambda e: recurse(e, combine='exp')):\n+                return nc*new\n+            return expr.func(newexpr, expr.func(*nc_part))\n \n     elif combine == 'base':\n \n@@ -588,6 +618,27 @@ def powdenest(eq, force=False, polar=False):\n _y = Dummy('y')\n \n \n+def _check_negative_base(e, recurse):\n+    \"\"\"\n+    Return e unless it contains a power of a negative number with a\n+    non-integer exponent, e.g. (-2)**x, that can be written in another way,\n+    e.g. (-1)**x*2**x, by combining the bases of factors with the same\n+    exponent (see the ``combine='base'`` branch of powsimp). Such a change\n+    is not valid for non-integer exponents since it does not preserve the\n+    branch of the power, e.g. (-2)**x != (-1)**x*2**x. In that case None is\n+    returned so the caller can decide to keep the original expression.\n+    \"\"\"\n+    for p in e.atoms(Pow):\n+        b, ex = p.as_base_exp()\n+        if not (b.is_Rational and b.is_negative and b is not S.NegativeOne):\n+            continue\n+        if ex.is_integer:\n+            continue\n+        if recurse(p) != p:\n+            return None\n+    return e\n+\n+\n def _denest_pow(eq):\n     \"\"\"\n     Denest powers.\n",
+ "patch_lines": 87
+}
