@@ -1,0 +1,43 @@
+{
+ "A": {
+  "runs": 2,
+  "resolved": 1,
+  "completed": 2,
+  "cap_exceeded": 0,
+  "empty_patch": 0,
+  "usd": 0.0483,
+  "usd_peak_list": 0.0966,
+  "miss": 111918,
+  "hit": 3019904,
+  "out": 41455,
+  "wall_s_median": 635.1,
+  "wall_s_total": 958,
+  "turns": 12
+ },
+ "B": {
+  "runs": 2,
+  "resolved": 1,
+  "completed": 2,
+  "cap_exceeded": 0,
+  "empty_patch": 0,
+  "usd": 0.0428,
+  "usd_peak_list": 0.0856,
+  "miss": 59831,
+  "hit": 4172800,
+  "out": 39120,
+  "wall_s_median": 713.9,
+  "wall_s_total": 837,
+  "turns": 2
+ },
+ "paired": {
+  "n": 2,
+  "A_only": [
+   "django__django-12747"
+  ],
+  "B_only": [
+   "matplotlib__matplotlib-25079"
+  ],
+  "both": [],
+  "mcnemar_exact_p": 1.0
+ }
+}

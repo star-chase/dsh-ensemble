@@ -1,0 +1,34 @@
+{
+ "A/django__django-12747": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-0"
+ },
+ "A/matplotlib__matplotlib-25079": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-0"
+ },
+ "B/django__django-12747": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 3,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-B-2"
+ },
+ "B/matplotlib__matplotlib-25079": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-B-2"
+ }
+}

@@ -57,6 +57,7 @@ SECRET_RE = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}")
 NONTERMINAL = {"queued", "starting", "running", "verifying", "fixing", "pending", "blocked-wait"}
 
 USER_TOKEN = None
+N_PLANNED = 40
 
 
 def now():
@@ -385,7 +386,8 @@ def run_one(inst, group, spent_before):
                 if sid == actor and s["turn_open"]:
                     any_open = True
         tot = sum_rows(usage_rows)
-        cost = usd(tot, t_tier)
+        cost_actual = usd(tot, t_tier)
+        cost = usd(tot, "peak")   # caps are judged on the standard (peak) list price, conservative
         wall = time.time() - started
         if tasks and first_task_at is None:
             first_task_at = time.time()
@@ -394,7 +396,7 @@ def run_one(inst, group, spent_before):
         if os.environ.get("SWEB_DEBUG") == "1":
             print(f"  poll {group} wall={wall:.0f}s tasks={[(t.get('role'), t.get('status'), (t.get('verification') or {}).get('status')) for t in tasks]} open={any_open} cost=${cost:.4f}", flush=True)
         if cost > RUN_CAP_USD:
-            stop = f"cap: run cost ${cost:.3f} > ${RUN_CAP_USD}"
+            stop = f"cap: run cost (peak list) ${cost:.3f} > ${RUN_CAP_USD}"
         elif tot["miss"] + tot["hit"] > RUN_CAP_INPUT:
             stop = f"cap: input tokens {tot['miss'] + tot['hit']} > {RUN_CAP_INPUT}"
         elif wall > RUN_CAP_WALL:
@@ -513,7 +515,7 @@ def inflight_path(group):
     return RESULTS / f"inflight_{group}.json"
 
 
-def write_inflight(group, usd_now):
+def write_inflight(group, usd_now):  # usd_now: peak list price
     RESULTS.mkdir(parents=True, exist_ok=True)
     inflight_path(group).write_text(json.dumps({"usd": usd_now, "at": now_s()}))
 
@@ -529,13 +531,30 @@ def other_inflight(group):
     return tot
 
 
-def spent_so_far():
-    tot = 0.0
+def finished_peak():
+    vals = []
     for p in (RESULTS / "runs").glob("*/*.json"):
         r = json.loads(p.read_text())
         if not r.get("mock"):
-            tot += ((r.get("usage") or {}).get("total") or {}).get("usd") or 0
-    return tot
+            vals.append(((r.get("usage") or {}).get("total") or {}).get("usd_peak_list") or 0)
+    return vals
+
+
+def aborted_peak():
+    f = RESULTS / "aborted_spend.json"
+    return sum(x.get("usd_peak_list", 0) for x in json.loads(f.read_text())) if f.exists() else 0.0
+
+
+def spent_so_far():
+    """Spend so far at the standard (peak) list price: finished runs + runs aborted by a harness restart."""
+    return sum(finished_peak()) + aborted_peak()
+
+
+def projection(n_planned):
+    """Spent (peak) + remaining runs x current mean (peak) per finished run."""
+    vals = finished_peak()
+    mean = sum(vals) / len(vals) if vals else 0.0
+    return spent_so_far() + max(0, n_planned - len(vals)) * mean, mean
 
 
 def progress(line):
@@ -567,9 +586,11 @@ def main():
         if not est.exists():
             print("run pilot first", file=sys.stderr); return 4
         e = json.loads(est.read_text())
-        if e.get("projected_total_usd", 99) > TOTAL_CAP_USD:
-            print(f"pilot projection ${e['projected_total_usd']} > cap; not continuing", file=sys.stderr); return 4
+        if e.get("projected_total_usd_if_peak", 99) > TOTAL_CAP_USD:
+            print(f"pilot projection (peak) ${e['projected_total_usd_if_peak']} > cap; not continuing", file=sys.stderr); return 4
     groups = [g for g in ("A", "B") if not only or g == only]
+    global N_PLANNED
+    N_PLANNED = 40 if mode == "full" else 4
     tag = "[mock] " if MOCK else ""
     progress(f"{tag}start mode={mode} mock={MOCK} groups={groups} n={len(insts)} spent_before=${spent_so_far():.4f}")
     codes = {}
@@ -581,8 +602,10 @@ def main():
             if p.exists():
                 continue
             spent = spent_so_far() + other_inflight(g)
-            if not MOCK and spent >= TOTAL_CAP_USD - RUN_CAP_USD:
-                progress(f"STOP {g}: total cap reserve reached (${spent:.3f})"); codes[g] = 6; return
+            proj, mean = projection(N_PLANNED)
+            if not MOCK and (proj > TOTAL_CAP_USD or spent >= TOTAL_CAP_USD - RUN_CAP_USD or (HERE / "STOP").exists()):
+                progress(f"STOP {g}: no new runs (spent peak ${spent:.3f}, projection ${proj:.3f} = spent + remaining x mean ${mean:.4f}, cap ${TOTAL_CAP_USD})")
+                codes[g] = 6; return
             progress(f"{tag}run {g} {inst['instance_id']} ...")
             try:
                 rec = run_one(inst, g, spent)
@@ -594,8 +617,10 @@ def main():
             p.write_text(json.dumps(rec, ensure_ascii=False, indent=1))
             write_inflight(g, 0.0)
             u = rec["usage"]["total"]
+            proj, mean = projection(N_PLANNED)
             progress(f"{tag}done {g} {inst['instance_id']} status={rec['status']} wall={rec['wall_s']}s "
-                     f"tok miss/hit/out={u['miss']}/{u['hit']}/{u['out']} ${u['usd']:.4f} patch_lines={rec['patch_lines']}")
+                     f"tok miss/hit/out={u['miss']}/{u['hit']}/{u['out']} ${u['usd_peak_list']:.4f} peak (${u['usd']:.4f} {rec['price_tier']}) "
+                     f"patch_lines={rec['patch_lines']} | spent peak ${spent_so_far():.3f}, projection ${proj:.3f}")
             if rec["status"] == "total_cap":
                 progress(f"STOP {g}: total cap hit during run"); codes[g] = 6; return
         codes[g] = 0

@@ -1,0 +1,18 @@
+[
+ {
+  "group": "A",
+  "instance_id": "sympy__sympy-14024",
+  "usd_offpeak": 0.019566,
+  "usd_peak_list": 0.039133,
+  "last_poll": "2026-12-04 18:30:06 Asia/Shanghai",
+  "why": "harness restarted at ~18:30 to switch the cap rule to peak list price; run aborted and re-run from scratch"
+ },
+ {
+  "group": "B",
+  "instance_id": "sympy__sympy-14024",
+  "usd_offpeak": 0.02703,
+  "usd_peak_list": 0.05406,
+  "last_poll": "2026-12-04 18:30:04 Asia/Shanghai",
+  "why": "harness restarted at ~18:30 to switch the cap rule to peak list price; run aborted and re-run from scratch"
+ }
+]

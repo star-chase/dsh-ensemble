@@ -1,0 +1,114 @@
+{
+ "instance_id": "django__django-11179",
+ "group": "B",
+ "repo": "django/django",
+ "started_at": "2026-12-04 18:23:21 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "5875fd52e8cff72e81cecb0eaa8940b4080221ff",
+ "owner_session": "session-0968a5db-1fa9-4107-b8d2-2c778f5b279a",
+ "direct_task": "task-40e1b1c4-8124-458c-babf-2ad3c9d99e4c",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 51.8,
+ "finished_at": "2026-12-04 18:24:12 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 7723,
+   "hit": 162816,
+   "out": 3279,
+   "calls": 23,
+   "usd": 0.003442,
+   "usd_peak_list": 0.006884,
+   "turns": 1,
+   "tool_calls": 22
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 7723,
+   "hit": 162816,
+   "out": 3279,
+   "calls": 23,
+   "usd": 0.003442,
+   "usd_peak_list": 0.006884,
+   "turns": 1,
+   "tool_calls": 22
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-0968a5db-1fa9-4107-b8d2-2c778f5b279a": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-b40c6bc8-d636-40eb-8382-4fb1bb73cc65": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 22,
+   "usage": {
+    "miss": 7723,
+    "hit": 162816,
+    "out": 3279,
+    "calls": 23
+   },
+   "max_call_input": 11248,
+   "mean_call_input": 7415,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-40e1b1c4-8124-458c-babf-2ad3c9d99e4c",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django__django-11179 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 618,
+   "report": "在 Collector.delete() 的「单对象、无依赖、可 fast-delete」快速路径中，删除后把实例主键置为 None，修复 delete() 后模型实例 PK 未清空的问题。测试：tests/runtests.py delete delete_regress model_inheritance proxy_models generic_relations 共 196 个测试通过（3 skipped）；另用脚本验证无依赖模型单条删除后 pk 为 None、批量删除计数正常。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/db/models/deletion.py b/django/db/models/deletion.py\nindex 92fe4affb9..3a462f1c4c 100755\n--- a/django/db/models/deletion.py\n+++ b/django/db/models/deletion.py\n@@ -277,6 +277,7 @@ class Collector:\n             if self.can_fast_delete(instance):\n                 with transaction.mark_for_rollback_on_error():\n                     count = sql.DeleteQuery(model).delete_batch([instance.pk], self.using)\n+                setattr(instance, model._meta.pk.attname, None)\n                 return count, {model._meta.label: count}\n \n         with transaction.atomic(using=self.using, savepoint=False):\n",
+ "patch_lines": 12
+}
