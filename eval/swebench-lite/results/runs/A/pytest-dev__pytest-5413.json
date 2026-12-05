@@ -1,0 +1,88 @@
+{
+ "instance_id": "pytest-dev__pytest-5413",
+ "group": "A",
+ "repo": "pytest-dev/pytest",
+ "started_at": "2026-12-04 21:16:52 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 35981s > 1200s"
+ ],
+ "base_commit": "c08daa5908fdcedc912b07801adc12c428f352d7",
+ "dispatcher_session": "session-e5af1a33-feea-4f2d-8cde-8e36c64d0328",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 35981.3,
+ "finished_at": "2026-12-05 07:16:33 Asia/Shanghai",
+ "dispatcher_final": "我已经派发了修复任务，但插件把它拦下，转成了一条待确认请求，请求编号是 req-fec18437。\n\n- 要做的事：修复 `pytest.raises` 上下文对象调用 `str()` 时只显示位置摘要的问题，具体是在 `src/_pytest/_code/code.py` 的 ExceptionInfo 相关实现里改动。\n- 为什么需要确认：插件判断这次派单涉及「批量改写或覆盖所有文件」，因此按规则需要你先确认；这一判定与实际任务并不相符，实际改动应该很小。\n- 请你到看板的「智能体小队」页，在那条确认卡上确认或放弃。确认后插件会自动派出任务，修完后会自动交给验收成员跑测试，我再向你汇报。",
+ "usage": {
+  "total": {
+   "miss": 3237,
+   "hit": 67072,
+   "out": 1873,
+   "calls": 6,
+   "usd": 0.001724,
+   "usd_peak_list": 0.003449,
+   "turns": 2,
+   "tool_calls": 4
+  },
+  "dispatcher": {
+   "miss": 3237,
+   "hit": 67072,
+   "out": 1873,
+   "calls": 6,
+   "usd": 0.001724,
+   "usd_peak_list": 0.003449,
+   "turns": 2,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-e5af1a33-feea-4f2d-8cde-8e36c64d0328": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 2,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 3237,
+    "hit": 67072,
+    "out": 1873,
+    "calls": 6
+   },
+   "max_call_input": 14042,
+   "mean_call_input": 11718,
+   "source": "live"
+  }
+ },
+ "tasks": [],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "",
+ "patch_lines": 0
+}

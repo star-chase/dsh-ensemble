@@ -250,5 +250,61 @@
   "p2p_fail": 2,
   "infra_failure": false,
   "run_id": "dsh-ensemble-results-B-28"
+ },
+ "A/matplotlib__matplotlib-25311": {
+  "resolved": false,
+  "empty_patch": true
+ },
+ "A/pytest-dev__pytest-5413": {
+  "resolved": false,
+  "empty_patch": true
+ },
+ "A/matplotlib__matplotlib-23476": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-34"
+ },
+ "A/scikit-learn__scikit-learn-10949": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-34"
+ },
+ "A/sphinx-doc__sphinx-8801": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-34"
+ },
+ "A/sympy__sympy-17022": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-34"
+ },
+ "A/sympy__sympy-20590": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-34"
+ },
+ "A/sympy__sympy-23191": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-A-34"
  }
 }
