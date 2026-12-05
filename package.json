@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src scripts/build.mjs",
-    "test": "node scripts/test-swarm-units.mjs"
+    "test": "node scripts/test-swarm-units.mjs && node scripts/test-risk-units.mjs"
   },
   "exports": {
     ".": "./lib/index.js",
