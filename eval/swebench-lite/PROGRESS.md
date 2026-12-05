@@ -123,3 +123,4 @@
 - 2026-12-05 12:09:18 Asia/Shanghai 40 次运行完成，开始补判 A 组剩余
 - 2026-12-05 12:15 Asia/Shanghai 查明 A 组墙钟异常（pytest-5413 35981s、sympy-20590 12784s 等）：dmesg 里有大量 "virtual machine fork"（整机快照/暂停）与 timesyncd watchdog 超时，board.db interactions 在 2026-12-04 21:00–2026-12-05 07:16（CST）之间完全没有记录；fixer 的一次 bash 调用在 08:03:50 开始、11:32:51 才返回（恰好是 runner 发出 cancel 的时刻）。结论：运行期间整机被暂停，恢复后 runner 的第一次轮询看到墙钟已超限立即取消；不是 runner 逻辑失效。这几条的墙钟数据作废，只用 token 指标比较。
 - 2026-12-05 12:30 Asia/Shanghai A 组补判完成：A 11/20、B 12/20；REPORT.md 定稿（含暂停原因分析、pause_scan.py）。
+- 2026-12-05 12:13:23 Asia/Shanghai 提交 a60d3b1；dockerd 已停（镜像保留在 /var/lib/docker）。
