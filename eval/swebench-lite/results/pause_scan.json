@@ -1,0 +1,282 @@
+{
+ "A/django__django-11179": {
+  "wall_s": 220.6,
+  "max_gap_s": 23,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 221,
+  "status": "completed"
+ },
+ "A/django__django-11583": {
+  "wall_s": 243.9,
+  "max_gap_s": 100,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 244,
+  "status": "completed"
+ },
+ "A/django__django-11848": {
+  "wall_s": 128.1,
+  "max_gap_s": 27,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 128,
+  "status": "completed"
+ },
+ "A/django__django-12747": {
+  "wall_s": 635.1,
+  "max_gap_s": 324,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 635,
+  "status": "completed"
+ },
+ "A/django__django-13933": {
+  "wall_s": 559.8,
+  "max_gap_s": 432,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 560,
+  "status": "completed"
+ },
+ "A/matplotlib__matplotlib-23476": {
+  "wall_s": 2137.9,
+  "max_gap_s": 1643,
+  "paused_s_over_15min": 1643,
+  "wall_minus_paused_s": 495,
+  "status": "cap_exceeded"
+ },
+ "A/matplotlib__matplotlib-25079": {
+  "wall_s": 322.7,
+  "max_gap_s": 20,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 323,
+  "status": "completed"
+ },
+ "A/matplotlib__matplotlib-25311": {
+  "wall_s": 1900.8,
+  "max_gap_s": 1880,
+  "paused_s_over_15min": 1880,
+  "wall_minus_paused_s": 21,
+  "status": "cap_exceeded"
+ },
+ "A/matplotlib__matplotlib-25442": {
+  "wall_s": 1279.7,
+  "max_gap_s": 438,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1280,
+  "status": "cap_exceeded"
+ },
+ "A/mwaskom__seaborn-3407": {
+  "wall_s": 1206.0,
+  "max_gap_s": 254,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1206,
+  "status": "cap_exceeded"
+ },
+ "A/pytest-dev__pytest-5413": {
+  "wall_s": 35981.3,
+  "max_gap_s": 35963,
+  "paused_s_over_15min": 35963,
+  "wall_minus_paused_s": 18,
+  "status": "cap_exceeded"
+ },
+ "A/scikit-learn__scikit-learn-10949": {
+  "wall_s": 1208.6,
+  "max_gap_s": 801,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1209,
+  "status": "cap_exceeded"
+ },
+ "A/sphinx-doc__sphinx-10325": {
+  "wall_s": 395.0,
+  "max_gap_s": 5,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 395,
+  "status": "cap_exceeded"
+ },
+ "A/sphinx-doc__sphinx-8801": {
+  "wall_s": 785.7,
+  "max_gap_s": 365,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 786,
+  "status": "completed"
+ },
+ "A/sympy__sympy-14024": {
+  "wall_s": 1428.3,
+  "max_gap_s": 359,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1428,
+  "status": "cap_exceeded"
+ },
+ "A/sympy__sympy-15308": {
+  "wall_s": 181.3,
+  "max_gap_s": 164,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 181,
+  "status": "no_task"
+ },
+ "A/sympy__sympy-17022": {
+  "wall_s": 1648.7,
+  "max_gap_s": 566,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1649,
+  "status": "cap_exceeded"
+ },
+ "A/sympy__sympy-17655": {
+  "wall_s": 892.6,
+  "max_gap_s": 470,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 893,
+  "status": "completed"
+ },
+ "A/sympy__sympy-20590": {
+  "wall_s": 12784.1,
+  "max_gap_s": 12154,
+  "paused_s_over_15min": 12154,
+  "wall_minus_paused_s": 630,
+  "status": "cap_exceeded"
+ },
+ "A/sympy__sympy-23191": {
+  "wall_s": 693.2,
+  "max_gap_s": 377,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 693,
+  "status": "cap_exceeded"
+ },
+ "B/django__django-11179": {
+  "wall_s": 51.8,
+  "max_gap_s": 4,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 52,
+  "status": "completed"
+ },
+ "B/django__django-11583": {
+  "wall_s": 33.3,
+  "max_gap_s": 4,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 33,
+  "status": "completed"
+ },
+ "B/django__django-11848": {
+  "wall_s": 43.7,
+  "max_gap_s": 3,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 44,
+  "status": "completed"
+ },
+ "B/django__django-12747": {
+  "wall_s": 123.0,
+  "max_gap_s": 5,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 123,
+  "status": "completed"
+ },
+ "B/django__django-13933": {
+  "wall_s": 191.6,
+  "max_gap_s": 47,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 192,
+  "status": "completed"
+ },
+ "B/matplotlib__matplotlib-23476": {
+  "wall_s": 72.9,
+  "max_gap_s": 16,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 73,
+  "status": "completed"
+ },
+ "B/matplotlib__matplotlib-25079": {
+  "wall_s": 713.9,
+  "max_gap_s": 288,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 714,
+  "status": "completed"
+ },
+ "B/matplotlib__matplotlib-25311": {
+  "wall_s": 133.8,
+  "max_gap_s": 34,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 134,
+  "status": "completed"
+ },
+ "B/matplotlib__matplotlib-25442": {
+  "wall_s": 629.0,
+  "max_gap_s": 249,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 629,
+  "status": "completed"
+ },
+ "B/mwaskom__seaborn-3407": {
+  "wall_s": 131.2,
+  "max_gap_s": 68,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 131,
+  "status": "completed"
+ },
+ "B/pytest-dev__pytest-5413": {
+  "wall_s": 332.7,
+  "max_gap_s": 116,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 333,
+  "status": "completed"
+ },
+ "B/scikit-learn__scikit-learn-10949": {
+  "wall_s": 499.2,
+  "max_gap_s": 424,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 499,
+  "status": "completed"
+ },
+ "B/sphinx-doc__sphinx-10325": {
+  "wall_s": 433.4,
+  "max_gap_s": 250,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 433,
+  "status": "completed"
+ },
+ "B/sphinx-doc__sphinx-8801": {
+  "wall_s": 181.9,
+  "max_gap_s": 8,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 182,
+  "status": "completed"
+ },
+ "B/sympy__sympy-14024": {
+  "wall_s": 883.2,
+  "max_gap_s": 302,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 883,
+  "status": "cap_exceeded"
+ },
+ "B/sympy__sympy-15308": {
+  "wall_s": 72.0,
+  "max_gap_s": 7,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 72,
+  "status": "completed"
+ },
+ "B/sympy__sympy-17022": {
+  "wall_s": 1013.3,
+  "max_gap_s": 472,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1013,
+  "status": "cap_exceeded"
+ },
+ "B/sympy__sympy-17655": {
+  "wall_s": 363.6,
+  "max_gap_s": 248,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 364,
+  "status": "completed"
+ },
+ "B/sympy__sympy-20590": {
+  "wall_s": 91.5,
+  "max_gap_s": 30,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 92,
+  "status": "completed"
+ },
+ "B/sympy__sympy-23191": {
+  "wall_s": 1209.1,
+  "max_gap_s": 441,
+  "paused_s_over_15min": 0,
+  "wall_minus_paused_s": 1209,
+  "status": "cap_exceeded"
+ }
+}

@@ -1,0 +1,114 @@
+{
+ "instance_id": "matplotlib__matplotlib-23476",
+ "group": "B",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-04 20:15:00 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "c5cea6fb3a73b2395871dbea800dfde41c018e18",
+ "owner_session": "session-881e2e56-65df-4ded-b2f7-1f490d140579",
+ "direct_task": "task-b977cbcd-0e13-4f19-94db-479e24767d3b",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 72.9,
+ "finished_at": "2026-12-04 20:16:13 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 13071,
+   "hit": 229120,
+   "out": 3437,
+   "calls": 20,
+   "usd": 0.004486,
+   "usd_peak_list": 0.008972,
+   "turns": 1,
+   "tool_calls": 19
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 13071,
+   "hit": 229120,
+   "out": 3437,
+   "calls": 20,
+   "usd": 0.004486,
+   "usd_peak_list": 0.008972,
+   "turns": 1,
+   "tool_calls": 19
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-881e2e56-65df-4ded-b2f7-1f490d140579": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-47863d04-9556-49ad-8e1b-ab19074c1ca4": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 19,
+   "usage": {
+    "miss": 13071,
+    "hit": 229120,
+    "out": 3437,
+    "calls": 20
+   },
+   "max_call_input": 16990,
+   "mean_call_input": 12110,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-b977cbcd-0e13-4f19-94db-479e24767d3b",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib__matplotlib-23476 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 3594,
+   "report": "修复了 figure 反序列化后 DPI 被逐次翻倍的问题：FigureCanvasBase.__init__ 不再无条件用当前（可能已被 DPI 比例放大过的）figure.dpi 覆盖 figure._original_dpi，只在缺失时才初始化，因此原始 DPI 随 figure 一起 pickle，重新挂载 canvas 后不会再把已放大的 DPI 当作基准。test_figure.py + test_pickle.py 共 286 passed, 7 skipped；并用模拟 HiDPI 的脚本验证重复 pickle/unpickle 后 dpi 稳定为 200。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/backend_bases.py b/lib/matplotlib/backend_bases.py\nindex 9ae2982c62..8d112095e0 100755\n--- a/lib/matplotlib/backend_bases.py\n+++ b/lib/matplotlib/backend_bases.py\n@@ -1652,8 +1652,12 @@ class FigureCanvasBase:\n         self.mouse_grabber = None  # the Axes currently grabbing mouse\n         self.toolbar = None  # NavigationToolbar2 will set me\n         self._is_idle_drawing = False\n-        # We don't want to scale up the figure DPI more than once.\n-        figure._original_dpi = figure.dpi\n+        # The canvas cannot be (un)pickled, so it is created anew on unpickling;\n+        # this means that the figure's original DPI must be part of the figure\n+        # state, as it is used to compute the actual DPI when the device pixel\n+        # ratio is not 1.\n+        if not hasattr(figure, \"_original_dpi\"):\n+            figure._original_dpi = figure.dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n \n",
+ "patch_lines": 19
+}

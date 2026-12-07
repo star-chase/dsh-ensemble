@@ -1,0 +1,57 @@
+{
+ "A": {
+  "runs": 20,
+  "resolved": 11,
+  "completed": 8,
+  "cap_exceeded": 11,
+  "empty_patch": 3,
+  "usd": 0.4955,
+  "usd_peak_list": 0.991,
+  "miss": 816069,
+  "hit": 43923072,
+  "out": 443481,
+  "wall_s_median": 892.6,
+  "wall_s_total": 64633,
+  "turns": 91
+ },
+ "B": {
+  "runs": 20,
+  "resolved": 12,
+  "completed": 17,
+  "cap_exceeded": 3,
+  "empty_patch": 0,
+  "usd": 0.271,
+  "usd_peak_list": 0.5421,
+  "miss": 413137,
+  "hit": 27390976,
+  "out": 234072,
+  "wall_s_median": 191.6,
+  "wall_s_total": 7204,
+  "turns": 22
+ },
+ "paired": {
+  "n": 20,
+  "A_only": [
+   "django__django-12747",
+   "matplotlib__matplotlib-23476",
+   "mwaskom__seaborn-3407"
+  ],
+  "B_only": [
+   "matplotlib__matplotlib-25079",
+   "matplotlib__matplotlib-25311",
+   "matplotlib__matplotlib-25442",
+   "sympy__sympy-17022"
+  ],
+  "both": [
+   "django__django-11179",
+   "django__django-11583",
+   "django__django-11848",
+   "django__django-13933",
+   "sphinx-doc__sphinx-10325",
+   "sphinx-doc__sphinx-8801",
+   "sympy__sympy-17655",
+   "sympy__sympy-20590"
+  ],
+  "mcnemar_exact_p": 1.0
+ }
+}

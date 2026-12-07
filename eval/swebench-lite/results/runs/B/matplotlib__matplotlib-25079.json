@@ -1,0 +1,116 @@
+{
+ "instance_id": "matplotlib__matplotlib-25079",
+ "group": "B",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-04 18:00:32 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [
+  "per-role usage split re-labelled by fix_roles.py (totals unchanged)"
+ ],
+ "base_commit": "7a84035448fbade440c70ee403291f97b3480cf9",
+ "owner_session": "session-00c3dd5a-e7c4-42bd-a613-8d80c36c37c8",
+ "direct_task": "task-d2e754e8-4df4-4ced-9d80-7655805d6425",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 713.9,
+ "finished_at": "2026-12-04 18:12:26 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 42019,
+   "hit": 3296000,
+   "out": 25546,
+   "calls": 98,
+   "usd": 0.030018,
+   "usd_peak_list": 0.060035,
+   "turns": 1,
+   "tool_calls": 99
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 42019,
+   "hit": 3296000,
+   "out": 25546,
+   "calls": 98,
+   "usd": 0.030018,
+   "usd_peak_list": 0.060035,
+   "turns": 1,
+   "tool_calls": 99
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-00c3dd5a-e7c4-42bd-a613-8d80c36c37c8": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-7419539c-351b-4bbb-b259-4e21244ddae5": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 99,
+   "usage": {
+    "miss": 42019,
+    "hit": 3296000,
+    "out": 25546,
+    "calls": 98
+   },
+   "max_call_input": 60051,
+   "mean_call_input": 34061,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-d2e754e8-4df4-4ced-9d80-7655805d6425",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib__matplotlib-25079 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 4106,
+   "report": "修复了在已有 colorbar 的 mappable 上更换 norm（如 LogNorm）后 autoscale/绘制时抛出 \"Invalid vmin or vmax\" 的问题。根因是改变 norm 的 vmin/vmax 时会触发 norm -> mappable.changed -> Colorbar.update_normal -> _process_values 的重入链：在 Normalize.autoscale 里 vmin 先被置 None 触发回调，而 colorbar 的 _process_values 在 norm 未 scaled 时只把 vmin 设为 0（vmax 仍为 None），再次触发回调，结果 LogNorm.inverse 在 vmin=0 处失败；此外 set_norm 换新 norm 时新 norm 的限值并未用数据初始化，colorbar 一被",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/cm.py b/lib/matplotlib/cm.py\nindex 0f3b25d4e4..8b173ef149 100755\n--- a/lib/matplotlib/cm.py\n+++ b/lib/matplotlib/cm.py\n@@ -15,6 +15,7 @@ Builtin colormaps, colormap handling utilities, and the `ScalarMappable` mixin.\n   normalization.\n \"\"\"\n \n+import contextlib\n from collections.abc import Mapping\n import functools\n \n@@ -395,6 +396,7 @@ class ScalarMappable:\n         \"\"\"\n         self._A = None\n         self._norm = None  # So that the setter knows we're initializing.\n+        self._autoscale_blocked = False\n         self.set_norm(norm)  # The Normalize instance of this ScalarMappable.\n         self.cmap = None  # So that the setter knows we're initializing.\n         self.set_cmap(cmap)  # The Colormap instance of this ScalarMappable.\n@@ -616,6 +618,9 @@ class ScalarMappable:\n         self._norm = norm\n         self._id_norm = self.norm.callbacks.connect('changed',\n                                                     self.changed)\n+        if not self._autoscale_blocked and self._A is not None:\n+            with norm.callbacks.blocked():\n+                self.autoscale_None()\n         if not in_init:\n             self.changed()\n \n@@ -665,6 +670,19 @@ class ScalarMappable:\n         self.callbacks.process('changed', self)\n         self.stale = True\n \n+    @contextlib.contextmanager\n+    def set_norm_autoscale_blocked(self):\n+        \"\"\"\n+        Context manager temporarily disabling autoscaling in `set_norm` of\n+        *self*.\n+        \"\"\"\n+        prev = self._autoscale_blocked\n+        self._autoscale_blocked = True\n+        try:\n+            yield\n+        finally:\n+            self._autoscale_blocked = prev\n+\n \n # The docstrings here must be generic enough to apply to all relevant methods.\n mpl._docstring.interpd.update(\ndiff --git a/lib/matplotlib/colorbar.py b/lib/matplotlib/colorbar.py\nindex 966eb0760b..7f641a546d 100755\n--- a/lib/matplotlib/colorbar.py\n+++ b/lib/matplotlib/colorbar.py\n@@ -11,6 +11,7 @@ In Matplotlib they are drawn into a dedicated `~.axes.Axes`.\n    End-users most likely won't need to directly use this module's API.\n \"\"\"\n \n+import contextlib\n import logging\n \n import numpy as np\n@@ -1062,6 +1063,15 @@ class Colorbar:\n             # use_gridspec was True\n             ax.set_subplotspec(subplotspec)\n \n+    @contextlib.contextmanager\n+    def _set_limits_blocked(self, norm):\n+        # Set the norm limits without any listener reacting (in particular\n+        # the colorbar's own mappable, which may redraw the colorbar and\n+        # thus re-enter this machinery).\n+        with norm.callbacks.blocked(), \\\n+                cm.ScalarMappable.set_norm_autoscale_blocked(self.mappable):\n+            yield\n+\n     def _process_values(self):\n         \"\"\"\n         Set `_boundaries` and `_values` based on the self.boundaries and\n@@ -1102,8 +1112,11 @@ class Colorbar:\n \n         # transform from 0-1 to vmin-vmax:\n         if not self.norm.scaled():\n-            self.norm.vmin = 0\n-            self.norm.vmax = 1\n+            # Set both limits at once, so that no listener ever observes an\n+            # unscaled norm.\n+            with self._set_limits_blocked(self.norm):\n+                self.norm.vmin = 0\n+                self.norm.vmax = 1\n         self.norm.vmin, self.norm.vmax = mtransforms.nonsingular(\n             self.norm.vmin, self.norm.vmax, expander=0.1)\n         if (not isinstance(self.norm, colors.BoundaryNorm) and\ndiff --git a/lib/matplotlib/colors.py b/lib/matplotlib/colors.py\nindex f9e4dcbd62..f55d98c5d9 100755\n--- a/lib/matplotlib/colors.py\n+++ b/lib/matplotlib/colors.py\n@@ -1362,8 +1362,12 @@ class Normalize:\n \n     def autoscale(self, A):\n         \"\"\"Set *vmin*, *vmax* to min, max of *A*.\"\"\"\n-        self.vmin = self.vmax = None\n-        self.autoscale_None(A)\n+        with self.callbacks.blocked():\n+            # Only signal once both limits are set, so that listeners (e.g.\n+            # colorbars) never see an inconsistent vmin/vmax pair.\n+            self.vmin = self.vmax = None\n+            self.autoscale_None(A)\n+        self._changed()\n \n     def autoscale_None(self, A):\n         \"\"\"If vmin or vmax are not set, use the min/max of *A* to set them.\"\"\"\n",
+ "patch_lines": 111
+}

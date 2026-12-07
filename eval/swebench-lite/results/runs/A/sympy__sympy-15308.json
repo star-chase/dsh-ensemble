@@ -1,0 +1,86 @@
+{
+ "instance_id": "sympy__sympy-15308",
+ "group": "A",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 19:45:13 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "no_task",
+ "notes": [],
+ "base_commit": "c9e2fec9793acf1c508ac03f593349c74a088bdb",
+ "dispatcher_session": "session-b12ce25d-48e3-4235-844f-26c4287bf2cf",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 181.3,
+ "finished_at": "2026-12-04 19:48:14 Asia/Shanghai",
+ "dispatcher_final": "派单被插件拦成了待确认请求（`req-8abec8cc`，理由：「批量改写或覆盖所有文件」——这是我写的 brief 里 `sympy/printing/` 这种目录级范围被判定成大范围改写，不是真的要重写全仓库）。\n\n请在做看板「智能体小队」页确认这条请求，确认后插件会自动把修复任务派给 fixer。任务内容：\n- **目标**：修复 sympy 的 LaTeX 打印，使 `latex(trace(A**2))` 输出 trace 的 LaTeX 形式（如 `\\operatorname{tr}\\left(A^{2}\\right)`），且内部表达式回退到 LaTeX 打印（`A^2` 而不是字符串形式）。\n- **范围**：主要改 `sympy/matrices/expressions/trace.py` 与 `sympy/printing/latex.py`（视需要涉及 str/repr/pretty printer）。\n- **约束**：不改动既有测试文件；用 `swebtest` 跑 `sympy/matrices/expressions/tests/` 与 `sympy/printing/tests/`；不联网、不装包、不 commit。",
+ "usage": {
+  "total": {
+   "miss": 2003,
+   "hit": 65920,
+   "out": 2183,
+   "calls": 6,
+   "usd": 0.001722,
+   "usd_peak_list": 0.003444,
+   "turns": 2,
+   "tool_calls": 4
+  },
+  "dispatcher": {
+   "miss": 2003,
+   "hit": 65920,
+   "out": 2183,
+   "calls": 6,
+   "usd": 0.001722,
+   "usd_peak_list": 0.003444,
+   "turns": 2,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-b12ce25d-48e3-4235-844f-26c4287bf2cf": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 2,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 2003,
+    "hit": 65920,
+    "out": 2183,
+    "calls": 6
+   },
+   "max_call_input": 13068,
+   "mean_call_input": 11320,
+   "source": "live"
+  }
+ },
+ "tasks": [],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "",
+ "patch_lines": 0
+}

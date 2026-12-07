@@ -1,0 +1,116 @@
+{
+ "instance_id": "sympy__sympy-17022",
+ "group": "A",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 20:29:14 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 1648s > 1200s"
+ ],
+ "base_commit": "4f45d1413d131ce914900faa86a055dbe55ba623",
+ "dispatcher_session": "session-ffafe844-1788-4616-8a4c-b214f96b28fb",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1648.7,
+ "finished_at": "2026-12-04 20:56:43 Asia/Shanghai",
+ "dispatcher_final": "任务还在运行，并非卡死：成员正在修改 `pycode.py` 的 `_print_MatMul`/`_print_MatAdd`，刚才那个模型请求超时了，插件正在自动重试（第 1/5 次）。我先不动它，如果持续不动再催。",
+ "usage": {
+  "total": {
+   "miss": 57790,
+   "hit": 4087296,
+   "out": 30640,
+   "calls": 111,
+   "usd": 0.037442,
+   "usd_peak_list": 0.074885,
+   "turns": 5,
+   "tool_calls": 114
+  },
+  "dispatcher": {
+   "miss": 10232,
+   "hit": 138496,
+   "out": 3066,
+   "calls": 11,
+   "usd": 0.003609,
+   "usd_peak_list": 0.007219,
+   "turns": 4,
+   "tool_calls": 8
+  },
+  "fixer": {
+   "miss": 47558,
+   "hit": 3948800,
+   "out": 27574,
+   "calls": 100,
+   "usd": 0.033833,
+   "usd_peak_list": 0.067666,
+   "turns": 1,
+   "tool_calls": 106
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-ffafe844-1788-4616-8a4c-b214f96b28fb": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 8,
+   "usage": {
+    "miss": 10232,
+    "hit": 138496,
+    "out": 3066,
+    "calls": 11
+   },
+   "max_call_input": 21847,
+   "mean_call_input": 13521,
+   "source": "live"
+  },
+  "session-1046705f-f84e-4b78-a0f0-2b61dbe3cc68": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 106,
+   "usage": {
+    "miss": 47558,
+    "hit": 3948800,
+    "out": 27574,
+    "calls": 100
+   },
+   "max_call_input": 69781,
+   "mean_call_input": 39964,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-a4b1964d-81cc-4505-a6d9-518646289156",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 sympy issue：lambdify 把 Identity(n) 印成 Python 内置 I=1j 导致矩阵表达式结果错误（应得 [[2,2],[3,5]]），修 printer/lambdify 并用 swebtest 验证",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1818,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/printing/codeprinter.py b/sympy/printing/codeprinter.py\nindex a900b2100..0a4a2583e 100755\n--- a/sympy/printing/codeprinter.py\n+++ b/sympy/printing/codeprinter.py\n@@ -35,6 +35,14 @@ class AssignmentError(Exception):\n     pass\n \n \n+class PrintMethodNotImplementedError(NotImplementedError):\n+    \"\"\"\n+    Raised when an expression cannot be safely printed as code, e.g. when\n+    printing it would silently give code that is misinterpreted.\n+    \"\"\"\n+    pass\n+\n+\n class CodePrinter(StrPrinter):\n     \"\"\"\n     The base class for code-printing subclasses.\n@@ -491,6 +499,13 @@ def _print_not_supported(self, expr):\n         self._not_supported.add(expr)\n         return self.emptyPrinter(expr)\n \n+    def _print_NDimArray(self, expr):\n+        # N-dimensional arrays cannot in general be safely printed as code,\n+        # and silently printing them could give code that is misinterpreted.\n+        raise PrintMethodNotImplementedError(\n+            \"Cannot print %s with the %s printer: arrays are not supported\"\n+            % (type(expr).__name__, type(self).__name__))\n+\n     # The following can not be simply translated into C or Fortran\n     _print_Basic = _print_not_supported\n     _print_ComplexInfinity = _print_not_supported\n@@ -507,6 +522,10 @@ def _print_not_supported(self, expr):\n     _print_ImmutableDenseMatrix = _print_not_supported\n     _print_MutableDenseMatrix = _print_not_supported\n     _print_MatrixBase = _print_not_supported\n+    _print_ImmutableDenseNDimArray = _print_NDimArray\n+    _print_MutableDenseNDimArray = _print_NDimArray\n+    _print_ImmutableSparseNDimArray = _print_NDimArray\n+    _print_MutableSparseNDimArray = _print_NDimArray\n     _print_DeferredVector = _print_not_supported\n     _print_NaN = _print_not_supported\n     _print_NegativeInfinity = _print_not_supported\ndiff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py\nindex 6ec7bd891..14643e0bb 100755\n--- a/sympy/printing/pycode.py\n+++ b/sympy/printing/pycode.py\n@@ -8,8 +8,8 @@\n from collections import defaultdict\n from itertools import chain\n from sympy.core import S\n-from .precedence import precedence\n-from .codeprinter import CodePrinter\n+from .precedence import precedence, PRECEDENCE\n+from .codeprinter import CodePrinter, PrintMethodNotImplementedError\n \n _kw_py2and3 = {\n     'and', 'as', 'assert', 'break', 'class', 'continue', 'def', 'del', 'elif',\n@@ -283,6 +283,31 @@ def _print_Sum(self, expr):\n     def _print_ImaginaryUnit(self, expr):\n         return '1j'\n \n+    def _print_MatAdd(self, expr):\n+        \"Matrix addition printer\"\n+        args = expr.args\n+        if all(arg.is_Matrix for arg in args):\n+            return '({0})'.format(' + '.join(self._print(arg) for arg in args))\n+        # Some of the terms are not matrices themselves (e.g. Identity in a\n+        # sum that could not be evaluated), so they would print to code that\n+        # is not an array. Raise rather than silently print something that is\n+        # misinterpreted, e.g. ``I + A`` where ``I`` evaluates to 1j.\n+        raise PrintMethodNotImplementedError(\n+            \"Cannot print %s with the %s printer: the terms of the matrix \"\n+            \"sum are not all matrices\" % (type(expr).__name__,\n+                                          type(self).__name__))\n+\n+    def _print_MatMul(self, expr):\n+        \"Matrix multiplication printer\"\n+        # _print_Mul cannot be used here: it is meant for commutative factors\n+        # and would print the matrix factors wrongly. Scalar factors are\n+        # printed as they are, matrix factors in parentheses.\n+        factors = expr.args\n+        if len(factors) == 1 and not factors[0].is_Matrix:\n+            return self.parenthesize(factors[0], PRECEDENCE[\"Mul\"],\n+                                     strict=False)\n+        return '({0})'.format('*'.join(self._print(arg) for arg in factors))\n+\n     def _print_MatrixBase(self, expr):\n         name = expr.__class__.__name__\n         func = self.known_functions.get(name, name)\n@@ -298,6 +323,17 @@ def _print_MatrixBase(self, expr):\n         _print_ImmutableDenseMatrix = \\\n         lambda self, expr: self._print_MatrixBase(expr)\n \n+    def _print_ImmutableDenseNDimArray(self, expr):\n+        # An N-dimensional array cannot be printed as plain Python, and would\n+        # otherwise be silently printed with the generic code of str(expr).\n+        raise PrintMethodNotImplementedError(\n+            \"Cannot print %s with the %s printer: arrays are not supported\"\n+            % (type(expr).__name__, type(self).__name__))\n+\n+    _print_MutableDenseNDimArray = _print_ImmutableDenseNDimArray\n+    _print_ImmutableSparseNDimArray = _print_ImmutableDenseNDimArray\n+    _print_MutableSparseNDimArray = _print_ImmutableDenseNDimArray\n+\n     def _indent_codestring(self, codestring):\n         return '\\n'.join([self.tab + line for line in codestring.split('\\n')])\n \n@@ -496,8 +532,29 @@ def _print_seq(self, seq):\n         delimiter=', '\n         return '({},)'.format(delimiter.join(self._print(item) for item in seq))\n \n+    def _print_MatAdd(self, expr):\n+        \"Matrix addition printer\"\n+        args = expr.args\n+        if all(arg.is_Matrix for arg in args):\n+            return '({0})'.format(' + '.join(self._print(arg) for arg in args))\n+        # Some of the terms are not matrices themselves (e.g. Identity in a\n+        # sum that could not be evaluated), so they would print to code that\n+        # is not an array. Raise rather than silently print something that is\n+        # misinterpreted, e.g. ``I + A`` where ``I`` evaluates to 1j.\n+        raise PrintMethodNotImplementedError(\n+            \"Cannot print %s with the %s printer: the terms of the matrix \"\n+            \"sum are not all matrices\" % (type(expr).__name__,\n+                                          type(self).__name__))\n+\n     def _print_MatMul(self, expr):\n         \"Matrix multiplication printer\"\n+        if not all(arg.is_Matrix for arg in expr.args):\n+            # Anything else (e.g. an element of a matrix constant) would break\n+            # numpy.dot, so do not print code that is silently misinterpreted.\n+            raise PrintMethodNotImplementedError(\n+                \"Cannot print %s with the %s printer: the terms of the matrix \"\n+                \"product are not all matrices\"\n+                % (type(expr).__name__, type(self).__name__))\n         if expr.as_coeff_matrices()[0] is not S(1):\n             expr_list = expr.as_coeff_matrices()[1]+[(expr.as_coeff_matrices()[0])]\n             return '({0})'.format(').dot('.join(self._print(i) for i in expr_list))\ndiff --git a/sympy/printing/tensorflow.py b/sympy/printing/tensorflow.py\nindex 3b1c1d47f..83570a596 100755\n--- a/sympy/printing/tensorflow.py\n+++ b/sympy/printing/tensorflow.py\n@@ -4,6 +4,7 @@\n from sympy.core.compatibility import Iterable\n from sympy.external import import_module\n from sympy.printing.precedence import PRECEDENCE\n+from sympy.printing.codeprinter import PrintMethodNotImplementedError\n from sympy.printing.pycode import AbstractPythonCodePrinter\n import sympy\n \n@@ -141,6 +142,14 @@ def _print_MatMul(self, expr):\n         else:\n             return self._expand_fold_binary_op(\"tensorflow.matmul\", mat_args)\n \n+    def _print_MatAdd(self, expr):\n+        if not all(arg.is_Matrix for arg in expr.args):\n+            raise PrintMethodNotImplementedError(\n+                \"Cannot print %s with the %s printer: the terms of the matrix \"\n+                \"sum are not all matrices\"\n+                % (type(expr).__name__, type(self).__name__))\n+        return self._expand_fold_binary_op(\"tensorflow.add\", expr.args)\n+\n     def _print_MatPow(self, expr):\n         return self._expand_fold_binary_op(\"tensorflow.matmul\", [expr.base]*expr.exp)\n \ndiff --git a/sympy/utilities/lambdify.py b/sympy/utilities/lambdify.py\nindex a940509b4..f8b0763f9 100755\n--- a/sympy/utilities/lambdify.py\n+++ b/sympy/utilities/lambdify.py\n@@ -79,8 +79,12 @@\n     \"FallingFactorial\": \"ff\",\n }\n \n-NUMPY_TRANSLATIONS = {}\n-SCIPY_TRANSLATIONS = {}\n+NUMPY_TRANSLATIONS = {\n+    \"I\": \"1j\",  # Avoid confusion with the identity matrix in generated code\n+}\n+SCIPY_TRANSLATIONS = {\n+    \"I\": \"1j\",  # Avoid confusion with the identity matrix in generated code\n+}\n \n TENSORFLOW_TRANSLATIONS = {\n     \"Abs\": \"abs\",\n",
+ "patch_lines": 185
+}

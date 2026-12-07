@@ -1,0 +1,116 @@
+{
+ "instance_id": "sympy__sympy-14024",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-04 18:30:56 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: input tokens 6070383 > 6000000"
+ ],
+ "base_commit": "3b49c3bc4d129471dd4fe5eceffb5b01019f203a",
+ "owner_session": "session-34599ef8-e8b5-4d8e-84cc-42351bbe6e4c",
+ "direct_task": "task-7671b9f5-afff-48fa-9e26-a5c32067d9f8",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 883.2,
+ "finished_at": "2026-12-04 18:45:39 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 54255,
+   "hit": 6016128,
+   "out": 34811,
+   "calls": 144,
+   "usd": 0.044832,
+   "usd_peak_list": 0.089663,
+   "turns": 1,
+   "tool_calls": 145
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 54255,
+   "hit": 6016128,
+   "out": 34811,
+   "calls": 144,
+   "usd": 0.044832,
+   "usd_peak_list": 0.089663,
+   "turns": 1,
+   "tool_calls": 145
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-34599ef8-e8b5-4d8e-84cc-42351bbe6e4c": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-617d157c-9b1c-41d8-89c3-e52ba023285d": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 145,
+   "usage": {
+    "miss": 54255,
+    "hit": 6016128,
+    "out": 34811,
+    "calls": 144
+   },
+   "max_call_input": 77744,
+   "mean_call_input": 42155,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-7671b9f5-afff-48fa-9e26-a5c32067d9f8",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 sympy__sympy-14024 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1018,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/_dbg16.py b/_dbg16.py\nnew file mode 100644\nindex 000000000..c56287416\n--- /dev/null\n+++ b/_dbg16.py\n@@ -0,0 +1,14 @@\n+import sys\n+from sympy import *\n+sl = sys.modules['sympy.simplify.simplify']\n+x=Symbol(\"x\")\n+e=(-2)**x*2**(-x)\n+en = e\n+orig = sl._simplify\n+def w(expr, **k):\n+    r = orig(expr, **k)\n+    if expr != en:\n+        print(\"sub\", repr(expr), \"->\", repr(r))\n+    return r\n+sl._simplify = w\n+print(\"RESULT\", sl._simplify(en))\ndiff --git a/_dbg17.py b/_dbg17.py\nnew file mode 100644\nindex 000000000..8544a3399\n--- /dev/null\n+++ b/_dbg17.py\n@@ -0,0 +1,6 @@\n+import sys\n+from sympy import *\n+sl = sys.modules['sympy.simplify.simplify']\n+x=Symbol(\"x\")\n+e=(-2)**x*2**(-x)\n+print(sl.simplify(e))\ndiff --git a/sympy/simplify/__init__.py b/sympy/simplify/__init__.py\nindex 1e30271a2..0d48a924b 100755\n--- a/sympy/simplify/__init__.py\n+++ b/sympy/simplify/__init__.py\n@@ -6,7 +6,7 @@\n \"\"\"\n from .simplify import (simplify, hypersimp, hypersimilar,\n     logcombine, separatevars, posify, besselsimp,\n-    signsimp, bottom_up, nsimplify)\n+    signsimp, bottom_up, nsimplify, replace_subexpressions)\n \n from .fu import FU, fu\n \ndiff --git a/sympy/simplify/simplify.py b/sympy/simplify/simplify.py\nindex 1acc00be3..6a74403a0 100755\n--- a/sympy/simplify/simplify.py\n+++ b/sympy/simplify/simplify.py\n@@ -5,7 +5,7 @@\n from sympy.core import (Basic, S, Add, Mul, Pow,\n     Symbol, sympify, expand_mul, expand_func,\n     Function, Dummy, Expr, factor_terms,\n-    symbols, expand_power_exp)\n+    symbols, expand_power_exp, preorder_traversal)\n from sympy.core.compatibility import (iterable,\n     ordered, range, as_int)\n from sympy.core.numbers import Float, I, pi, Rational, Integer\n@@ -382,7 +382,8 @@ def signsimp(expr, evaluate=None):\n     return e\n \n \n-def simplify(expr, ratio=1.7, measure=count_ops, rational=False):\n+def simplify(expr, ratio=1.7, measure=count_ops, rational=False,\n+        subexpressions=None):\n     # type: (object, object, object, object) -> object\n     \"\"\"\n     Simplifies the given expression.\n@@ -506,11 +507,31 @@ def simplify(expr, ratio=1.7, measure=count_ops, rational=False):\n     function, we get a completely different result that is still different\n     from the input expression by doing this.\n \n+    Note that if the expression was able to be simplified only because a\n+    narrower version of it was simplified (e.g. ``(-2)**x*2**(-x)`` becoming\n+    ``(-1)**x`` because ``(-2)**x`` is rewritten as ``2**x*(-1)**x``), the\n+    change is applied to the corresponding factors of the original\n+    expression so that the result coincides with the input where the input\n+    is not simplified (here ``(-2)**x/(-2)**x -> 2**(-x)*2**x``):\n+\n+    >>> from sympy import Symbol\n+    >>> x = Symbol('x')\n+    >>> from sympy import simplify\n+    >>> simplify((-2)**x*2**(-x))\n+    (-1)**x*2**(-x)\n+\n     If rational=True, Floats will be recast as Rationals before simplification.\n     If rational=None, Floats will be recast as Rationals but the result will\n     be recast as Floats. If rational=False(default) then nothing will be done\n     to the Floats.\n     \"\"\"\n+    # subexpressions keeps track of the subexpressions whose simplification\n+    # was already considered so that the result of simplifying a narrower\n+    # version of an expression can be used in the context of the original\n+    # expression (see issue 14024)\n+    if subexpressions is None:\n+        subexpressions = {}\n+\n     expr = sympify(expr)\n \n     try:\n@@ -543,10 +564,13 @@ def simplify(expr, ratio=1.7, measure=count_ops, rational=False):\n     def shorter(*choices):\n         '''Return the choice that has the fewest ops. In case of a tie,\n         the expression listed first is selected.'''\n+        if len(choices) == 1:\n+            return choices[0]\n         if not has_variety(choices):\n             return choices[0]\n         return min(choices, key=measure)\n \n+    DEBUG_Z = True\n     # rationalize Floats\n     floats = False\n     if rational is not False and expr.has(Float):\n@@ -554,8 +578,10 @@ def shorter(*choices):\n         expr = nsimplify(expr, rational=True)\n \n     expr = bottom_up(expr, lambda w: w.normal())\n-    expr = Mul(*powsimp(expr).as_content_primitive())\n+    expr_normalized = Mul(*powsimp(expr).as_content_primitive())\n+    expr = expr_normalized\n     _e = cancel(expr)\n+    expr_cancelled = _e\n     expr1 = shorter(_e, _mexpand(_e).cancel())  # issue 6829\n     expr2 = shorter(together(expr, deep=True), together(expr1, deep=True))\n \n@@ -566,6 +592,32 @@ def shorter(*choices):\n     if not isinstance(expr, Basic):  # XXX: temporary hack\n         return expr\n \n+    # see if simplifying the whole expression was only possible because a\n+    # narrower version of it was simplified; if so, apply the same change\n+    # to the original factors so that the result is equivalent to the input\n+    # in the context in which it appears (issue 14024)\n+    if expr != expr_cancelled:\n+        subexpr_candidates = []\n+        for subexpr in preorder_traversal(expr_normalized):\n+            if not subexpr.args or subexpr.is_Mul:\n+                continue\n+            if subexpr in subexpressions:\n+                continue\n+            if subexpr**-1 in subexpressions:\n+                continue\n+            subexpr_candidates.append(subexpr)\n+        DEBUG_A = (expr_normalized, expr_cancelled, expr, dict(subexpressions))\n+        for subexpr in subexpr_candidates:\n+            simplified = simplify(subexpr, ratio=ratio,\n+                measure=measure, rational=rational,\n+                subexpressions=subexpressions)\n+            if simplified != subexpr:\n+                subexpressions[subexpr] = simplified\n+    if subexpressions:\n+        DEBUG_B = dict(subexpressions)\n+        expr = shorter(replace_subexpressions(expr_normalized, subexpressions),\n+                       expr_cancelled)\n+\n     expr = factor_terms(expr, sign=False)\n \n     # hyperexpand automatically only works on hypergeometric terms\n@@ -1030,6 +1082,46 @@ def walk(e, *target):\n                 yield w\n \n \n+def replace_subexpressions(expr, replacements):\n+    \"\"\"Replace, top-down, every subexpression of ``expr`` that is a key of\n+    the ``replacements`` dictionary by the corresponding value. Parts of the\n+    expression that were replaced are not traversed further.\n+\n+    This makes it possible to apply a transformation found for one\n+    subexpression of an expression without having it re-evaluated (and thus\n+    possibly rewritten) inside the context of the whole expression.\n+\n+    Examples\n+    ========\n+\n+    >>> from sympy import factor, replace_subexpressions, symbols\n+    >>> from sympy.abc import x\n+    >>> q = symbols('q', positive=True)\n+    >>> e = q**(-x)*(-q)**x\n+    >>> factor(e)\n+    (-1)**x\n+    >>> replace_subexpressions(e, {e: factor(e)})\n+    (-1)**x\n+    >>> replace_subexpressions(e, {(-q)**x: -q**x})\n+    q**(-x)*(-q)**x\n+    \"\"\"\n+    if not replacements:\n+        return expr\n+\n+    def _go(e):\n+        if isinstance(e, Basic) and e in replacements:\n+            return replacements[e]\n+        args = getattr(e, 'args', ())\n+        if not args:\n+            return e\n+        newargs = tuple([_go(a) for a in args])\n+        if newargs == args:\n+            return e\n+        return e.func(*newargs)\n+\n+    return _go(expr)\n+\n+\n def bottom_up(rv, F, atoms=False, nonbasic=False):\n     \"\"\"Apply ``F`` to all expressions in an expression tree from the\n     bottom up. If ``atoms`` is True, apply ``F`` even if there are no args;\n",
+ "patch_lines": 206
+}

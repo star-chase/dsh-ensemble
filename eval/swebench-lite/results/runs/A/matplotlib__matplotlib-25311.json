@@ -1,0 +1,116 @@
+{
+ "instance_id": "matplotlib__matplotlib-25311",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-05 07:28:07 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 1900s > 1200s"
+ ],
+ "base_commit": "970355a1e5a9ff1f43bccff4f47b2430da2c0307",
+ "dispatcher_session": "session-264ab42e-afc5-48c2-97ba-bf0e9b023b95",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1900.8,
+ "finished_at": "2026-12-05 07:59:47 Asia/Shanghai",
+ "dispatcher_final": "已把任务派给 `fixer`（任务 ID：task-05fc529c）：让它修改 `DraggableBase`，去掉对 canvas 的强引用，使 draggable legend 和 draggable annotation 的 figure 能够 pickle 成功，并在容器里运行复现脚本和相关测试。完成后会自动交给 `verifier` 验收；有结果我再汇报。",
+ "usage": {
+  "total": {
+   "miss": 6451,
+   "hit": 68352,
+   "out": 2551,
+   "calls": 8,
+   "usd": 0.002575,
+   "usd_peak_list": 0.005149,
+   "turns": 3,
+   "tool_calls": 6
+  },
+  "dispatcher": {
+   "miss": 3234,
+   "hit": 55808,
+   "out": 2135,
+   "calls": 5,
+   "usd": 0.001841,
+   "usd_peak_list": 0.003683,
+   "turns": 2,
+   "tool_calls": 3
+  },
+  "fixer": {
+   "miss": 3217,
+   "hit": 12544,
+   "out": 416,
+   "calls": 3,
+   "usd": 0.000733,
+   "usd_peak_list": 0.001466,
+   "turns": 1,
+   "tool_calls": 3
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-264ab42e-afc5-48c2-97ba-bf0e9b023b95": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 2,
+   "tool_calls": 3,
+   "usage": {
+    "miss": 3234,
+    "hit": 55808,
+    "out": 2135,
+    "calls": 5
+   },
+   "max_call_input": 14781,
+   "mean_call_input": 11808,
+   "source": "live"
+  },
+  "session-5fe1a5a1-1c4e-46fd-97cc-573c0e02d9e1": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 3,
+   "usage": {
+    "miss": 3217,
+    "hit": 12544,
+    "out": 416,
+    "calls": 3
+   },
+   "max_call_input": 6384,
+   "mean_call_input": 5254,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-05fc529c-7655-403e-8e33-4142024f6abd",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 issue：带 draggable legend / draggable annotation 的 figure 无法 pickle（TypeError: cannot pickle 'FigureCanvasQTAgg' object）。",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 2237,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "",
+ "patch_lines": 0
+}

@@ -1,0 +1,114 @@
+{
+ "instance_id": "matplotlib__matplotlib-25442",
+ "group": "B",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-04 18:59:35 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "3d40471d557e810b09922e4e341ed6c653d74f08",
+ "owner_session": "session-1bc9a92f-c103-46bf-b655-afb0450bf013",
+ "direct_task": "task-7221de0f-7e2e-4ea0-b271-fb429b93a91b",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 629.0,
+ "finished_at": "2026-12-04 19:10:04 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 27620,
+   "hit": 1521664,
+   "out": 15650,
+   "calls": 75,
+   "usd": 0.017236,
+   "usd_peak_list": 0.034472,
+   "turns": 1,
+   "tool_calls": 74
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 27620,
+   "hit": 1521664,
+   "out": 15650,
+   "calls": 75,
+   "usd": 0.017236,
+   "usd_peak_list": 0.034472,
+   "turns": 1,
+   "tool_calls": 74
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-1bc9a92f-c103-46bf-b655-afb0450bf013": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-6a2195dc-a445-4841-be1a-0c9947eb4b99": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 74,
+   "usage": {
+    "miss": 27620,
+    "hit": 1521664,
+    "out": 15650,
+    "calls": 75
+   },
+   "max_call_input": 39284,
+   "mean_call_input": 20657,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-7221de0f-7e2e-4ea0-b271-fb429b93a91b",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib__matplotlib-25442 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 2234,
+   "report": "修复了 issue #25405：当可拖拽（DraggableBase 及其子类 DraggableLegend / DraggableAnnotation / DraggableOffsetBox）的参考 artist 已经没有 figure 时，_check_still_parented() 原先会走 disconnect()，而 disconnect 里的 canvas 属性是 lambda self.ref_artist.figure.canvas，figure 为 None 就抛 AttributeError: 'NoneType' object has no attribute 'canvas'（正是 issue 的 traceback）。现在 _check_still_parented 在 figure 为 None 时只重置 got_artist 状态、不再访问 canva",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/legend.py b/lib/matplotlib/legend.py\nindex e06069a675..e9b085c482 100755\n--- a/lib/matplotlib/legend.py\n+++ b/lib/matplotlib/legend.py\n@@ -489,6 +489,11 @@ class Legend(Artist):\n         # method.\n         self._legend_box = None\n \n+        # _draggable is a DraggableLegend instance, initialized below by\n+        # set_draggable(); it is used to disconnect stale draggable helpers\n+        # when the legend is pickled and unpickled.\n+        self._draggable = None\n+\n         if isinstance(parent, Axes):\n             self.isaxes = True\n             self.axes = parent\n@@ -1185,6 +1190,7 @@ class Legend(Artist):\n             If *state* is ``True`` this returns the `.DraggableLegend` helper\n             instance. Otherwise this returns *None*.\n         \"\"\"\n+        self._check_draggable_still_parented()\n         if state:\n             if self._draggable is None:\n                 self._draggable = DraggableLegend(self,\n@@ -1196,6 +1202,15 @@ class Legend(Artist):\n             self._draggable = None\n         return self._draggable\n \n+    def _check_draggable_still_parented(self):\n+        \"\"\"Disconnect a stale draggable helper if it is no longer parented.\"\"\"\n+        if self._draggable is not None:\n+            # If the artist is not parented anymore, the helper is stale: only\n+            # reset its internal state (the canvas it belonged to is gone) and\n+            # drop it.\n+            still_parented = self._draggable._check_still_parented()\n+            self._draggable = None if not still_parented else self._draggable\n+\n     def get_draggable(self):\n         \"\"\"Return ``True`` if the legend is draggable, ``False`` otherwise.\"\"\"\n         return self._draggable is not None\ndiff --git a/lib/matplotlib/offsetbox.py b/lib/matplotlib/offsetbox.py\nindex 77768e7383..f4f0a83521 100755\n--- a/lib/matplotlib/offsetbox.py\n+++ b/lib/matplotlib/offsetbox.py\n@@ -1542,21 +1542,30 @@ class DraggableBase:\n \n     def on_release(self, event):\n         if self._check_still_parented() and self.got_artist:\n-            self.finalize_offset()\n-            self.got_artist = False\n-            self.canvas.mpl_disconnect(self._c1)\n-\n-            if self._use_blit:\n-                self.ref_artist.set_animated(False)\n+            self.disconnect()\n \n     def _check_still_parented(self):\n         if self.ref_artist.figure is None:\n-            self.disconnect()\n+            # The artist has been removed from its figure; the canvas (and\n+            # the callbacks attached to it) are gone as well, so only reset\n+            # our local state instead of trying to disconnect from a canvas\n+            # that no longer exists (#25405).\n+            if self.got_artist:\n+                self.finalize_offset()\n+                self.got_artist = False\n             return False\n         else:\n             return True\n \n     def disconnect(self):\n+        \"\"\"Cancel drag and button callbacks.\"\"\"\n+        if self.ref_artist.figure is not None:\n+            self._disconnect()\n+        if self.got_artist:\n+            self.finalize_offset()\n+            self.got_artist = False\n+\n+    def _disconnect(self):\n         \"\"\"Disconnect the callbacks.\"\"\"\n         for cid in self.cids:\n             self.canvas.mpl_disconnect(cid)\ndiff --git a/lib/matplotlib/text.py b/lib/matplotlib/text.py\nindex 04d1dce8b5..2228f1f707 100755\n--- a/lib/matplotlib/text.py\n+++ b/lib/matplotlib/text.py\n@@ -1434,6 +1434,9 @@ class _AnnotationBase:\n         self.xycoords = xycoords\n         self.set_annotation_clip(annotation_clip)\n \n+        # _draggable is a DraggableAnnotation instance, initialized by\n+        # set_draggable(); it is used to disconnect a stale draggable helper\n+        # when the annotation is pickled and unpickled.\n         self._draggable = None\n \n     def _get_xy(self, renderer, x, y, s):\n@@ -1613,6 +1616,7 @@ class _AnnotationBase:\n         if state is None:\n             state = not is_draggable\n \n+        self._check_draggable_still_parented()\n         if state:\n             if self._draggable is None:\n                 self._draggable = DraggableAnnotation(self, use_blit)\n@@ -1623,6 +1627,15 @@ class _AnnotationBase:\n \n         return self._draggable\n \n+    def _check_draggable_still_parented(self):\n+        \"\"\"Disconnect a stale draggable helper if it is no longer parented.\"\"\"\n+        if self._draggable is not None:\n+            # If the artist is not parented anymore, the helper is stale: only\n+            # reset its internal state (the canvas it belonged to is gone) and\n+            # drop it.\n+            if not self._draggable._check_still_parented():\n+                self._draggable = None\n+\n \n class Annotation(Text, _AnnotationBase):\n     \"\"\"\n",
+ "patch_lines": 120
+}

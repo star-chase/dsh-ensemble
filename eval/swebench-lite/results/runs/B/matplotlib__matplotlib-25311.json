@@ -1,0 +1,114 @@
+{
+ "instance_id": "matplotlib__matplotlib-25311",
+ "group": "B",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-04 20:11:14 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "base_commit": "970355a1e5a9ff1f43bccff4f47b2430da2c0307",
+ "owner_session": "session-e1293146-1f79-41be-86a5-bb09f22e97cc",
+ "direct_task": "task-0017144c-c19d-4b0a-bee8-dea013db693f",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 133.8,
+ "finished_at": "2026-12-04 20:13:28 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 12772,
+   "hit": 372992,
+   "out": 6655,
+   "calls": 30,
+   "usd": 0.006693,
+   "usd_peak_list": 0.013386,
+   "turns": 2,
+   "tool_calls": 29
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 12772,
+   "hit": 372992,
+   "out": 6655,
+   "calls": 30,
+   "usd": 0.006693,
+   "usd_peak_list": 0.013386,
+   "turns": 2,
+   "tool_calls": 29
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-e1293146-1f79-41be-86a5-bb09f22e97cc": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-d757f931-423f-4c53-ae0f-3ece71133053": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 2,
+   "tool_calls": 29,
+   "usage": {
+    "miss": 12772,
+    "hit": 372992,
+    "out": 6655,
+    "calls": 30
+   },
+   "max_call_input": 19206,
+   "mean_call_input": 12859,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-0017144c-c19d-4b0a-bee8-dea013db693f",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib__matplotlib-25311 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1251,
+   "report": "修复了带可拖拽 legend/annotation 的 figure 无法 pickle 的问题：不再把 canvas 存成 DraggableBase 的属性，改为通过 ref_artist.figure.canvas 的 property 获取，回调连接改为存 functools.partial 形式的断开器（_disconnectors），cids 改为只读 property。复现脚本（legend+annotation 均 set_draggable/draggable 后 pickle.dumps/loads 并 savefig）通过；test_offsetbox/test_legend/test_text 全过。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/offsetbox.py b/lib/matplotlib/offsetbox.py\nindex 1dee8a23d9..018d1949ec 100755\n--- a/lib/matplotlib/offsetbox.py\n+++ b/lib/matplotlib/offsetbox.py\n@@ -1505,15 +1505,24 @@ class DraggableBase:\n         if not ref_artist.pickable():\n             ref_artist.set_picker(True)\n         self.got_artist = False\n-        self.canvas = self.ref_artist.figure.canvas\n         self._use_blit = use_blit and self.canvas.supports_blit\n-        self.cids = [\n-            self.canvas.callbacks._connect_picklable(\n-                'pick_event', self.on_pick),\n-            self.canvas.callbacks._connect_picklable(\n-                'button_release_event', self.on_release),\n+        callbacks = self.canvas.callbacks\n+        self._disconnectors = [\n+            functools.partial(\n+                callbacks.disconnect, callbacks._connect_picklable(name, func))\n+            for name, func in [\n+                (\"pick_event\", self.on_pick),\n+                (\"button_release_event\", self.on_release),\n+                (\"motion_notify_event\", self.on_motion),\n+            ]\n         ]\n \n+    # A property, not an attribute, to maintain picklability.\n+    canvas = property(lambda self: self.ref_artist.figure.canvas)\n+\n+    cids = property(lambda self: [\n+        disconnect.args[0] for disconnect in self._disconnectors[:2]])\n+\n     def on_motion(self, evt):\n         if self._check_still_parented() and self.got_artist:\n             dx = evt.x - self.mouse_x\n@@ -1562,14 +1571,8 @@ class DraggableBase:\n \n     def disconnect(self):\n         \"\"\"Disconnect the callbacks.\"\"\"\n-        for cid in self.cids:\n-            self.canvas.mpl_disconnect(cid)\n-        try:\n-            c1 = self._c1\n-        except AttributeError:\n-            pass\n-        else:\n-            self.canvas.mpl_disconnect(c1)\n+        for disconnector in self._disconnectors:\n+            disconnector()\n \n     def save_offset(self):\n         pass\n",
+ "patch_lines": 52
+}

@@ -1,0 +1,116 @@
+{
+ "instance_id": "sphinx-doc__sphinx-10325",
+ "group": "A",
+ "repo": "sphinx-doc/sphinx",
+ "started_at": "2026-12-04 20:09:34 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: input tokens 6182461 > 6000000"
+ ],
+ "base_commit": "52c82666d03f0f58cb7463564a2898cd34b6c63d",
+ "dispatcher_session": "session-a3e601dc-c1cb-4cfe-aeb5-0fc0dbf2bc5c",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 395.0,
+ "finished_at": "2026-12-04 20:16:09 Asia/Shanghai",
+ "dispatcher_final": "已派给 fixer 开工：实现 `:inherited-members:` 接受类名列表（如 `list, set, tuple`）、在这些基类处停止收集继承成员，并保持无参数时的原有行为。完成后会自动交给 verifier 验收，有结果我再汇报。",
+ "usage": {
+  "total": {
+   "miss": 54717,
+   "hit": 6127744,
+   "out": 41368,
+   "calls": 145,
+   "usd": 0.048963,
+   "usd_peak_list": 0.097927,
+   "turns": 3,
+   "tool_calls": 143
+  },
+  "dispatcher": {
+   "miss": 3239,
+   "hit": 67712,
+   "out": 2192,
+   "calls": 6,
+   "usd": 0.001909,
+   "usd_peak_list": 0.003817,
+   "turns": 2,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 51478,
+   "hit": 6060032,
+   "out": 39176,
+   "calls": 139,
+   "usd": 0.047055,
+   "usd_peak_list": 0.094109,
+   "turns": 1,
+   "tool_calls": 139
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-a3e601dc-c1cb-4cfe-aeb5-0fc0dbf2bc5c": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 2,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 3239,
+    "hit": 67712,
+    "out": 2192,
+    "calls": 6
+   },
+   "max_call_input": 14419,
+   "mean_call_input": 11825,
+   "source": "live"
+  },
+  "session-4dd7c8b9-d881-4992-8b61-8cb8d74ecdd3": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 139,
+   "usage": {
+    "miss": 51478,
+    "hit": 6060032,
+    "out": 39176,
+    "calls": 139
+   },
+   "max_call_input": 77760,
+   "mean_call_input": 43968,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-e555d0eb-2daf-4cfe-946f-19e845ae9422",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "实现 :inherited-members: 支持传入多个类名（排除这些基类的继承成员），修复 sphinx-doc/sphinx 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1285,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py\nindex 62631f7ff..45d52d4d2 100755\n--- a/sphinx/ext/autodoc/__init__.py\n+++ b/sphinx/ext/autodoc/__init__.py\n@@ -110,11 +110,17 @@ def exclude_members_option(arg: Any) -> Union[object, Set[str]]:\n \n \n def inherited_members_option(arg: Any) -> Union[object, Set[str]]:\n-    \"\"\"Used to convert the :members: option to auto directives.\"\"\"\n+    \"\"\"Used to convert the :inherited-members: option to auto directives.\n+\n+    Without an argument, all inherited members except the ones of ``object``\n+    are shown (i.e. the ``object`` class is used as the stopping point).\n+    Otherwise, the argument is a comma separated list of class names whose\n+    members (and the members of their ancestors) are not inherited.\n+    \"\"\"\n     if arg in (None, True):\n         return 'object'\n     else:\n-        return arg\n+        return {x.strip() for x in arg.split(',') if x.strip()}\n \n \n def member_order_option(arg: Any) -> Optional[str]:\n@@ -337,6 +343,11 @@ class Documenter:\n         self.config: Config = directive.env.config\n         self.env: BuildEnvironment = directive.env\n         self.options = directive.genopt\n+        if isinstance(self.options.get('inherited_members'), str):\n+            # normalize an unparsed option value (a string) to a set of class names.\n+            # :inherited-members: without an argument is given as True (or None).\n+            self.options.inherited_members = inherited_members_option(\n+                self.options.inherited_members)\n         self.name = name\n         self.indent = indent\n         # the module and object path within the module, and the fully\n@@ -680,9 +691,13 @@ class Documenter:\n         ``autodoc-skip-member`` event.\n         \"\"\"\n         def is_filtered_inherited_member(name: str, obj: Any) -> bool:\n+            inherited_members = self.options.inherited_members or set()\n+            if inherited_members is True:\n+                inherited_members = set()\n+\n             if inspect.isclass(self.object):\n                 for cls in self.object.__mro__:\n-                    if cls.__name__ == self.options.inherited_members and cls != self.object:\n+                    if cls != self.object and cls.__name__ in inherited_members:\n                         # given member is a member of specified *super class*\n                         return True\n                     elif name in cls.__dict__:\n@@ -1696,7 +1711,8 @@ class ClassDocumenter(DocstringSignatureMixin, ModuleLevelDocumenter):  # type:\n             self.add_line('   ' + _('Bases: %s') % ', '.join(base_classes), sourcename)\n \n     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:\n-        members = get_class_members(self.object, self.objpath, self.get_attr)\n+        members = get_class_members(self.object, self.objpath, self.get_attr,\n+                                    self.options.inherited_members)\n         if not want_all:\n             if not self.options.members:\n                 return False, []  # type: ignore\ndiff --git a/sphinx/ext/autodoc/importer.py b/sphinx/ext/autodoc/importer.py\nindex 9d5902d2f..ba84aedf1 100755\n--- a/sphinx/ext/autodoc/importer.py\n+++ b/sphinx/ext/autodoc/importer.py\n@@ -3,7 +3,7 @@\n import importlib\n import traceback\n import warnings\n-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple\n+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple, Type, Union\n \n from sphinx.deprecation import RemovedInSphinx50Warning\n from sphinx.ext.autodoc.mock import ismock, undecorate\n@@ -229,9 +229,15 @@ def get_object_members(subject: Any, objpath: List[str], attrgetter: Callable,\n     return members\n \n \n-def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n+def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable,\n+                      inherited_members: Union[Set[str], bool] = True,\n                       ) -> Dict[str, \"ObjectMember\"]:\n-    \"\"\"Get members and attributes of target class.\"\"\"\n+    \"\"\"Get members and attributes of target class.\n+\n+    *inherited_members* is either True (get all members including inherited ones),\n+    False (get only directly defined members) or a set of class names; members\n+    inherited from the given classes (and their ancestors) are not collected.\n+    \"\"\"\n     from sphinx.ext.autodoc import INSTANCEATTR, ObjectMember\n \n     # the members directly defined in the class\n@@ -280,7 +286,7 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n             continue\n \n     try:\n-        for cls in getmro(subject):\n+        for cls in _get_inheritable_classes(subject, inherited_members):\n             try:\n                 modname = safe_getattr(cls, '__module__')\n                 qualname = safe_getattr(cls, '__qualname__')\n@@ -313,4 +319,31 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n     except AttributeError:\n         pass\n \n+    if inherited_members is False:\n+        # only members directly defined in the class itself\n+        members = {name: member for name, member in members.items()\n+                   if member.class_ is subject}\n+\n     return members\n+\n+\n+def _get_inheritable_classes(subject: Any, inherited_members: Union[Set[str], bool]\n+                             ) -> List[Type]:\n+    \"\"\"Return the classes of the MRO of *subject* to collect the members from.\n+\n+    With ``inherited_members=True`` all classes are used.  With a set of class\n+    names, the MRO is followed until one of the given classes is found; members\n+    inherited from that class (and its ancestors) are not collected.  With\n+    ``inherited_members=False``, only the *subject* class itself is used.\n+    \"\"\"\n+    classes: List[Type] = []\n+    for index, cls in enumerate(getmro(subject)):\n+        if inherited_members is False and index > 0:\n+            break\n+        elif isinstance(inherited_members, set) and index > 0:\n+            if getattr(cls, '__name__', None) in inherited_members:\n+                break\n+\n+        classes.append(cls)\n+\n+    return classes\n",
+ "patch_lines": 133
+}

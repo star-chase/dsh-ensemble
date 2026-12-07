@@ -1,0 +1,116 @@
+{
+ "instance_id": "matplotlib__matplotlib-25442",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-04 19:48:14 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 1279s > 1200s"
+ ],
+ "base_commit": "3d40471d557e810b09922e4e341ed6c653d74f08",
+ "dispatcher_session": "session-4ebf7234-d161-4682-8487-1f061b921935",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1279.7,
+ "finished_at": "2026-12-04 20:09:34 Asia/Shanghai",
+ "dispatcher_final": "任务还在运行，第 52 步正遇到模型流的空闲超时，并正在重试。我不打断，继续观察。\n\nfixer 还在处理这个任务：它已经读了源码，但正遇到一次模型请求超时，并在自动重试。先不催它，等结果。",
+ "usage": {
+  "total": {
+   "miss": 51784,
+   "hit": 4887808,
+   "out": 37814,
+   "calls": 130,
+   "usd": 0.042971,
+   "usd_peak_list": 0.085942,
+   "turns": 4,
+   "tool_calls": 138
+  },
+  "dispatcher": {
+   "miss": 6769,
+   "hit": 83456,
+   "out": 1679,
+   "calls": 7,
+   "usd": 0.002165,
+   "usd_peak_list": 0.00433,
+   "turns": 3,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 45015,
+   "hit": 4804352,
+   "out": 36135,
+   "calls": 123,
+   "usd": 0.040806,
+   "usd_peak_list": 0.081612,
+   "turns": 1,
+   "tool_calls": 134
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-4ebf7234-d161-4682-8487-1f061b921935": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 6769,
+    "hit": 83456,
+    "out": 1679,
+    "calls": 7
+   },
+   "max_call_input": 17391,
+   "mean_call_input": 12889,
+   "source": "live"
+  },
+  "session-776c9ec9-dc97-4ff9-a02f-d0dc4c46b4d1": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 134,
+   "usage": {
+    "miss": 45015,
+    "hit": 4804352,
+    "out": 36135,
+    "calls": 123
+   },
+   "max_call_input": 71692,
+   "mean_call_input": 39426,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-61c01b5d-0232-4915-ac51-3a0af6317a44",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 matplotlib issue：AnnotationBbox.disconnect 在其 ref_artist 已被置空 figure 时抛 AttributeError: 'NoneType' object has no attribute 'canvas'",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1771,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/tests/test_zz_probe.py b/lib/matplotlib/tests/test_zz_probe.py\nnew file mode 100644\nindex 0000000000..6d3a01a8fa\n--- /dev/null\n+++ b/lib/matplotlib/tests/test_zz_probe.py\n@@ -0,0 +1,11 @@\n+import matplotlib\n+import matplotlib.pyplot as plt\n+import matplotlib.tests.test_pickle as tp\n+\n+def test_probe(tmp_path):\n+    fig_ref = plt.figure(\"reference\")\n+    tp._generate_complete_test_figure(fig_ref)\n+    import pickle, gzip\n+    gz = gzip.open(\"/testbed/probe_fig.pkl.gz\", \"wb\")\n+    pickle.dump(fig_ref, gz, pickle.HIGHEST_PROTOCOL)\n+    gz.close()\n",
+ "patch_lines": 17
+}

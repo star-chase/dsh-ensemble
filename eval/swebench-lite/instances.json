@@ -1,0 +1,32 @@
+{
+  "dataset": "SWE-bench/SWE-bench_Lite",
+  "split": "test",
+  "seed": 20261204,
+  "n": 20,
+  "rule": "sorted(instance_ids) -> random.Random(seed).shuffle -> first N (skip only if image unavailable)",
+  "skipped": [
+    "psf__requests-2674"
+  ],
+  "instance_ids": [
+    "matplotlib__matplotlib-25079",
+    "django__django-12747",
+    "django__django-11179",
+    "sympy__sympy-14024",
+    "django__django-11848",
+    "django__django-11583",
+    "mwaskom__seaborn-3407",
+    "sympy__sympy-17655",
+    "django__django-13933",
+    "sympy__sympy-15308",
+    "matplotlib__matplotlib-25442",
+    "sphinx-doc__sphinx-10325",
+    "sphinx-doc__sphinx-8801",
+    "sympy__sympy-17022",
+    "scikit-learn__scikit-learn-10949",
+    "pytest-dev__pytest-5413",
+    "sympy__sympy-23191",
+    "matplotlib__matplotlib-25311",
+    "sympy__sympy-20590",
+    "matplotlib__matplotlib-23476"
+  ]
+}

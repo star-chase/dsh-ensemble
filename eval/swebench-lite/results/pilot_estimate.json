@@ -1,0 +1,22 @@
+{
+ "at": "2026-12-04 18:16:27 Asia/Shanghai",
+ "per_run_usd": {
+  "A": [
+   0.025588,
+   0.022717
+  ],
+  "B": [
+   0.030018,
+   0.012806
+  ]
+ },
+ "avg_usd": {
+  "A": 0.0241525,
+  "B": 0.021412
+ },
+ "projected_total_usd": 0.9113,
+ "projected_total_usd_if_peak": 1.8226,
+ "cap_usd": 2.0,
+ "usd_cny": 7.0,
+ "within_cap": true
+}
