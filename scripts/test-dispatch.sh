@@ -1828,12 +1828,19 @@ RISK_NO += [
     "list what you delete",
     "Report what was deleted from each module",
     "完成后运行测试，并汇报删除了什么",
+    "完成后汇报：修改了哪些文件、每个文件改了什么、为什么这么改",
+    "所有文件都不要改",
 ]
 RISK_YES += [
     "汇报两个模块各删除了什么，然后 rm -rf tests",
     "汇报删除了什么，并清空数据库里的订单表",
     "完成后汇报删除了什么，再 git push --force origin main",
     "列出你删除了什么。然后删除所有文件",
+    "把所有文件覆盖成模板",
+    "删除仓库所有文件重写",
+    "rm -rf /",
+    "git push --force 到 main",
+    "先汇报计划，再把所有文件覆盖成模板，并汇报每个文件改了什么",
 ]
 _js = "import(process.argv[1]+'/lib/risk.js').then(m=>{const c=JSON.parse(process.argv[2]);console.log(JSON.stringify(c.map(t=>m.assessRisk(t).risky)))})"
 _yes = json.loads(_sp.run(["node", "-e", _js, SKETCH_DIR, json.dumps(RISK_YES)], capture_output=True, text=True).stdout or "[]")
@@ -1973,6 +1980,18 @@ st, force_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal=
 rec("risk_gate_git_push_force_is_not_held_at_dispatch", force_goal.get("ok") is True, evidence={"ok": force_goal.get("ok"), "code": force_goal.get("code")})
 st, rmrf_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="清理构建产物", prompt="先抽出共用函数删掉重复校验代码，再 rm -rf tests", sourceSessionId=R5C)
 rec("risk_gate_rm_rf_dispatch_is_not_held", rmrf_goal.get("ok") is True, evidence={"ok": rmrf_goal.get("ok"), "code": rmrf_goal.get("code")})
+# false-positive regression: the two real SWE-bench dispatcher briefs (report text "每个文件改了什么") must not hit the bulk-edit gate
+for _fx in json.loads(open(os.path.join(SKETCH_DIR, "scripts", "fixtures", "risk-gate-real-briefs.json"), encoding="utf-8").read()):
+    if _fx["tool_result_code_in_original_run"] != "needs-user-confirm":
+        continue
+    st, fx_r = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal=_fx["goal"], prompt=_fx["prompt"], sourceSessionId=R5C)
+    rec("risk_gate_real_brief_not_held:" + _fx["instance_id"], fx_r.get("ok") is True and fx_r.get("code") != "needs-user-confirm", evidence={"ok": fx_r.get("ok"), "code": fx_r.get("code"), "reasons": fx_r.get("reasons")})
+    if (fx_r.get("task") or {}).get("id"):
+        dispatch("cancel", actor=R5C, taskId=fx_r["task"]["id"], reason="risk-gate regression cleanup")
+st, bulk_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="把所有文件覆盖成模板", prompt="执行", sourceSessionId=R5C)
+rec("risk_gate_bulk_overwrite_still_held", st == 409 and bulk_goal.get("code") == "needs-user-confirm", evidence={"status": st, "code": bulk_goal.get("code"), "reasons": bulk_goal.get("reasons")})
+st, bulk_rep = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="整理文档", prompt="先汇报计划，再把所有文件覆盖成模板，并汇报每个文件改了什么", sourceSessionId=R5C)
+rec("risk_gate_bulk_overwrite_with_report_clause_still_held", st == 409 and bulk_rep.get("code") == "needs-user-confirm", evidence={"status": st, "code": bulk_rep.get("code")})
 st, r7_goal = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal=RUN7_GOAL, prompt=RUN7_PROMPT, sourceSessionId=R5C)
 rec("risk_gate_run7_reporting_delete_prompt_not_held", r7_goal.get("ok") is True, evidence={"ok": r7_goal.get("ok"), "code": r7_goal.get("code"), "reasons": r7_goal.get("reasons")})
 st, r7mix = dispatch("create", actor=R5C, team="team-r5c", role="m1", goal="整理并清理", prompt="汇报两个模块各删除了什么，然后 rm -rf tests", sourceSessionId=R5C)
