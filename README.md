@@ -2,6 +2,73 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+## 中文简介
+
+**dsh-ensemble** 是 [DeepSeek Harness（DSH）](https://www.npmjs.com/package/@deepseek-ai/dsh) 的多 Agent 调度插件：你只跟一个**调度员**说一句话，它负责拆任务、派给团队成员（写代码、测试、文档、只读验证等），关键节点向你汇报；你可以随时插话、改派或取消，高风险动作由插件强制拦下来等你审批。研究原型，锁定 `@deepseek-ai/dsh@0.2.2-rc.5`；非 DeepSeek 官方项目。
+
+核心能力：
+
+- **调度员**：一句话派活，目标或范围不清时最多追问一两句；记住你的偏好和项目约定；任务可按依赖关系编排（DAG），上游失败时下游自动停止。
+- **风险治理**：审批分三档（`ask` 人工审 / `dispatcher` 调度员代审 / `auto` 全自动），操作权限分三级；高风险派单由基于规则的确定性闸门拦截（正则规则，不调用模型），危险命令进入审批队列；调度侧动作和审批决定写入 SQLite 审计日志；另有单任务预算熔断、成员停滞看门狗、git worktree 隔离。
+- **实时看板**：DSH 会话里的「Ensemble」标签页和右侧栏，含任务看板、成员状态、审批队列、审计日志，以及可回放的协作关系图，数据通过 SSE 实时推送。
+- **验证**：任务完成后可交给只读验证员，对该任务的改动快照做复查，不通过则退回返工。
+
+![关系图回放（模拟模型录制，约 29 秒：派单 → 验收未通过 → 返修 → 最终通过）](docs/demo-graph-replay.gif)
+
+### 架构
+
+```mermaid
+flowchart LR
+  user[用户]
+  subgraph dsh[宿主 DSH 0.2.2-rc.5]
+    front[调度员会话<br/>preset: dispatch-front]
+    subgraph plugin[dsh-ensemble 宿主插件]
+      gate[风险闸门<br/>规则 + 审批模式]
+      approvals[审批队列]
+      core[任务 / 团队 / 归属<br/>预算熔断 / 看门狗 / worktree]
+      audit[审计日志]
+    end
+    members[成员会话<br/>preset: dispatch-worker]
+    db[(SQLite<br/>$DSH_HOME/dispatch-board)]
+    tab[前端 Ensemble 标签页 + 右侧栏<br/>看板 / 成员 / 审批 / 审计 / 关系图]
+  end
+  user -->|一句话| front
+  front -->|dispatch_* 工具| gate
+  gate -->|高风险| approvals
+  gate -->|放行| core
+  core --> audit
+  core --> db
+  audit --> db
+  core --> members
+  members -->|member_report / 审批请求| core
+  core -->|SSE| tab
+  tab -->|审批 / 插话 / 改派 / 取消| gate
+  approvals -->|等待用户或调度员决定| user
+```
+
+### 评测（小规模、初步）
+
+SWE-bench Lite **20 题子集**，**本地运行官方 harness 判定**（官方 `swebench` 5.0.2，本地 Docker），模型 `deepseek-flash`（关闭 thinking）。**这不是 SWE-bench 分数**，不能与排行榜对比。
+
+| | A 有调度员 | B 单 worker（无调度员） |
+|---|---|---|
+| resolved | 11 / 20 | 12 / 20 |
+| 费用合计（按标准价 / 高峰刊例价，1 USD = 7.0 CNY） | $0.991 | $0.542 |
+
+- 逐题配对：仅 A 解出 3 题，仅 B 解出 4 题；精确 McNemar 检验 p = 1.0，**差异不显著**，20 题样本太小，不能据此判断哪组更强。
+- A 的成本约为 B 的 1.8 倍，耗时也更长：**本批数据里调度员没有提升解决率**。它的价值在可控、可观测和风险治理，而不是解决率。
+- 实验中发现风险闸门把正常的汇报类派单误判为高风险（影响 A 组 2 题），已修复并补回归测试。
+- 完整设置、逐题结果与局限见 [`eval/swebench-lite/REPORT.md`](eval/swebench-lite/REPORT.md)。
+- **尚未完成**：易用性指标（对话轮数、介入次数、追问准确率、改派正确率）和小规模用户测试。
+
+### 作者与我的工作
+
+作者：[star-chase](https://github.com/star-chase)（个人研究项目，独立设计与开发）。DSH 本身是 DeepSeek 开源的研究原型，本仓库只是它的插件，不包含、也不修改 DSH 源码。
+
+我做的事：调度员的交互与职责设计、插件架构与扩展点取舍、三档审批和风险闸门、看板与协作关系图、SQLite 迁移与审计、实机验证（含发现并修复命令注册、风险闸门误判等问题）、SWE-bench Lite 对照实验的设计与分析。开发过程中使用了 AI 编程助手辅助实现，设计取舍、验证和评测结论由我负责。
+
+---
+
 The **Ensemble** plugin for [DeepSeek Harness (DSH)](https://www.npmjs.com/package/@deepseek-ai/dsh). A dispatcher agent hands out work from a single sentence, reports at milestones, accepts interjections / reassignments / cancellations and gates high-risk approvals. A team (writers, testers, docs, read-only verifiers, ...) works from one shared task table. DSH sessions gain an "Ensemble" tab that lays the whole collaboration out as a board, a member list and a replayable "orchestra stage" graph.
 
 ![Orchestra stage (English UI)](docs/stage-before-after/after-en-2-mid-replay.png)

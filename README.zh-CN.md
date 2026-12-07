@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文**
 
+> 架构图、关系图回放、评测摘要（SWE-bench Lite 20 题子集）与作者说明见 [README.md 顶部「中文简介」](README.md#中文简介)。
+
 [DeepSeek Harness（DSH）](https://www.npmjs.com/package/@deepseek-ai/dsh)的**合奏**插件：一个调度员 agent 负责一句话派活、关键节点汇报、插话 / 改派 / 取消和高风险审批；一支小队（写手、测试、文档、只读验收……）在同一张任务表上干活；DSH 会话里多出一个「合奏」页签，用看板、成员列表和一幅可回放的“乐团舞台”图把整个协作过程摊开给你看。
 
 ![乐团舞台（中文界面）](docs/stage-before-after/after-2-mid-replay.png)
