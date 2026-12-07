@@ -1,6 +1,6 @@
 # SWE-bench Lite 20 题子集对照实验：有调度员（A）vs 无调度员（B）
 
-状态：定稿（2026-12-04 18:00 起运行，12-05 12:08 结束）。所有时间为 Asia/Shanghai。分支 `eval/swebench-lite-20`（本地，未 push、未合并）。
+状态：定稿（2026-12-04 18:00 起运行，12-05 12:08 结束）。所有时间为 Asia/Shanghai。分支 `eval/swebench-lite-20`，已合并入 main。
 
 ## 一句话结论
 
