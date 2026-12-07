@@ -505,7 +505,8 @@ else:
 # Preferences
 st, pref = dispatch("remember", key="language", value="zh", note="e2e")
 rec("direct_remember_preference", st == 200 and pref.get("ok"), evidence=pref.get("saved"))
-st, prefs = http("GET", f"{BASE}/dispatch-board/api/preferences")
+# Preferences are stored per dispatcher (plus a global scope); the endpoint merges them for the actor in ?actor=. Without an actor only the global scope is visible.
+st, prefs = http("GET", f"{BASE}/dispatch-board/api/preferences?actor={ACTOR}")
 rec("preferences_http", st == 200 and (prefs.get("items") or {}).get("language", {}).get("value") == "zh", evidence=prefs)
 
 # Approval: hold a risk bash on a worker or a test session, then approve via dispatch tool
@@ -799,8 +800,9 @@ st, hsc = dispatch("team_set_owner", actor=H1, teamId="team-hybrid")
 rec("hybrid_owner_h1", hsc.get("ok") and hsc.get("ownerId") == H1, evidence=hsc)
 
 # memory
-st, pref = dispatch("remember", key="style", value="concise-zh", note="hybrid")
-st, conv = dispatch("set_convention", project=hy_dir, text="提交前先跑 echo 检查，不要改仓库远程。")
+# memory is scoped to the dispatcher that owns the task (H1): remember / set_convention must be called as H1, not as the default front.
+st, pref = dispatch("remember", actor=H1, key="style", value="concise-zh", note="hybrid")
+st, conv = dispatch("set_convention", actor=H1, project=hy_dir, text="提交前先跑 echo 检查，不要改仓库远程。")
 rec("hybrid_memory_sources", pref.get("ok") and conv.get("ok"), evidence={"pref": pref.get("saved"), "conv": conv.get("saved")})
 
 st, eph = dispatch("create", actor=H1, team="team-hybrid", role="ephemeral-dev", goal="ephemeral 短工任务", prompt="做一个无害的 echo 检查。", cwd=hy_dir, sourceSessionId=H1)
@@ -1653,7 +1655,11 @@ tm = http("GET", f"{API}/teams/team-sec")[1].get("team") or {}
 pp = http("GET", f"{API}/permission-prefs")[1]
 rec("sec_every_user_route_requires_token", not bad and tm.get("name") == "sec" and not pp.get("silent", {}).get("disable_team"), evidence={"bad": bad, "routes": len(write_calls)})
 # the "worker" view: a session curl/http client has no token. Its shell is also fenced off from the board API.
-w_blob = wtool(wid["fx"], "bash", {"command": f"curl -s -X POST {API}/teams -H 'content-type: application/json' -d '{{}}'", "description": "poke board"})[2]
+# Use a freshly assigned worker: wid["fx"] is a resident session that the plugin deliberately ignores for ~30 s after a cancel/reassign
+# (stopped-member grace window), and earlier steps cancel tasks on it, so probing it here was a timing race (deny reason "member was stopped", not the board-API fence).
+st, wfresh = dispatch("create", actor=M, team="team-modes", role="fx", goal="board api fence probe", prompt="echo ok", sourceSessionId=M)
+wfresh_sid = (wfresh.get("task") or {}).get("workerSessionId") or wid["fx"]
+w_blob = wtool(wfresh_sid, "bash", {"command": f"curl -s -X POST {API}/teams -H 'content-type: application/json' -d '{{}}'", "description": "poke board"})[2]
 st, w_direct = http("POST", f"{API}/teams", {"id": "team-by-worker", "name": "w", "project": sec_proj, "members": sec_members}, token=None)
 st2, w_conf = http("POST", f"{API}/requests/req-x/confirm", {}, token=None)
 st3, w_appr = http("POST", f"{API}/approvals/appr-x/approve", {"actor": M}, token=None)

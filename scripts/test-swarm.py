@@ -46,6 +46,17 @@ def sw_notes(sid, *needles):
     return [n for n in sw_notices() if n.get("sessionId") == sid and all(str(x) in (n.get("text") or "") for x in needles)]
 
 
+def sw_milestone_head(n):
+    # Wake notices append a 【看板现状】 snapshot that lists other tasks; count/inspect only the milestone line.
+    if n.get("head"):
+        return n.get("head")
+    return (n.get("text") or "").split("【看板现状】")[0]
+
+def sw_milestones(sid, task_id):
+    return [n for n in sw_notices() if n.get("sessionId") == sid and "dispatch-milestone" in (n.get("text") or "") and task_id in sw_milestone_head(n)]
+
+
+
 def sw_tasks(actor):
     return http("GET", f"{SW_API}/tasks?actor={actor}")[1].get("items") or []
 
@@ -240,7 +251,7 @@ def run_swarm():
         L = (c.get("task") or {}).get("id")
         S["L"] = L
         sw_wait_task(SV, L, lambda x: x.get("status") == "succeeded" and sw_ver(x).get("status") == "suggested", timeout=30)
-        n_before = len(sw_notes(SV, L, "dispatch-milestone"))
+        n_before = len(sw_milestones(SV, L))
         st, d, blob, out = sw_tool(SV, "dispatch_verify_task", {"taskId": L, "role": "checker", "focus": "边界值"})
         rec("verify_dispatch_verify_task_starts_round_1", '"ok": true' in blob.replace('\\"', '"') or "verifyTaskId" in blob or "验收" in blob, evidence=blob[:300])
         fin = sw_wait_task(SV, L, lambda x: sw_ver(x).get("status") in ("passed", "failed", "unknown", "error", "cancelled"), timeout=90, interval=0.5)
@@ -262,9 +273,9 @@ def run_swarm():
         rec("verify_writer_fixed_in_second_segment", a.count("mock-edit") >= 2 and len((fin or {}).get("changes") or []) >= 2, evidence={"edits": a.count("mock-edit"), "segments": len((fin or {}).get("changes") or [])})
         final = wait_until("pass wake", lambda: (sw_notes(SV, L, "通过验收") or [None])[0], timeout=15)
         ft = (final or {}).get("text") or ""
-        mil = sw_notes(SV, L, "dispatch-milestone")
-        rec("verify_pass_wakes_dispatcher_once", bool(final) and "第 2/2 轮" in ft and len(mil) == n_before + 1, evidence={"text": ft[:240], "milestones_before": n_before, "after": len(mil)})
-        rec("verify_verify_tasks_do_not_wake_separately", not any(any(v.get("id") in (n.get("text") or "") for v in vts) and "dispatch-milestone" in (n.get("text") or "") and "通过验收" not in (n.get("text") or "") for n in sw_notices() if n.get("sessionId") == SV), evidence=len(vts))
+        mil = sw_milestones(SV, L)
+        rec("verify_pass_wakes_dispatcher_once", bool(final) and "第 2/2 轮" in ft and len(mil) == n_before + 1, evidence={"text": ft[:240], "milestones_before": n_before, "after": len(mil), "heads": [sw_milestone_head(n)[:180] for n in mil]})
+        rec("verify_verify_tasks_do_not_wake_separately", not any(any(v.get("id") in sw_milestone_head(n) for v in vts) and "通过验收" not in sw_milestone_head(n) for n in sw_milestones(SV, "")), evidence={"verify_tasks": len(vts), "hits": [sw_milestone_head(n)[:180] for n in sw_notices() if n.get("sessionId") == SV and "dispatch-milestone" in (n.get("text") or "") and any(v.get("id") in sw_milestone_head(n) for v in vts) and "通过验收" not in sw_milestone_head(n)]})
         st, snap = dispatch("snapshot_text", actor=SV)
         stext = snap.get("text") or _j.dumps(snap, ensure_ascii=False)
         rec("verify_label_in_snapshot", "验收通过" in stext, evidence=stext[:300])

@@ -193,16 +193,26 @@ rec("dispatcher_mode_allow_is_logged_in_feed", len(dp_feed) >= 2 and all(p.get("
 dp_pass = wait_until("dp pass notice", lambda: next((n["text"] for n in notices()["notices"] if n["sessionId"] == DP and "[dispatch-pass]" in n["text"] and "调度员放行" in n["text"]), None), timeout=8, interval=0.3)
 dp_pass_all = "\n".join(n["text"] for n in notices()["notices"] if n["sessionId"] == DP and "[dispatch-pass]" in n["text"])
 rec("dispatcher_mode_pass_notifies_the_dispatcher", bool(dp_pass) and "dispatch_cancel" in dp_pass_all and ("cache" in dp_pass_all or "cache2" in dp_pass_all) and "工作目录" in dp_pass_all, evidence=(dp_pass_all or "")[:500])
-# inside the workspace, but the command is one the dispatcher itself would have to ask about (network): escalated
+# inside the workspace, but the command is one the dispatcher itself would have to ask about (network): escalated.
+# Use a fresh dispatcher: the previous DP chat still has "批准这条审批" as a user turn, and waking that
+# same session can let the mock decide the new item before this assertion sees it pending.
+st, fr_net = dispatch("create_front", cwd=str(dp_root))
+DPN = (fr_net.get("created") or {}).get("sessionId")
+dispatch("team_create", id="team-dp-net", name="DPNet", project=str(dp_proj), members=m_r5, managedBy=DPN)
+st, t_net = dispatch("create", actor=DPN, team="team-dp-net", role="m1", goal="网络探测", prompt="check", sourceSessionId=DPN)
+net_tid = (t_net.get("task") or {}).get("id")
+dispatch("prompt", sessionId=DPN, text="请让调度员监管审批：没超出你权限的你直接放行，越权的再来问我 [mode:dispatcher]")
+wait_until("dpn dispatcher mode on", lambda: mode_of(DPN) == "dispatcher", timeout=40, interval=0.5)
+wait_until("dpn idle after mode switch", lambda: front_idle(DPN), timeout=40, interval=0.5)
 ws_c = worker_session_at(dp_proj, "approval-seam")
-if dp_tid and ws_c: dispatch("task_patch", taskId=dp_tid, patch={"workerSessionId": ws_c})
+if net_tid and ws_c: dispatch("task_patch", taskId=net_tid, patch={"workerSessionId": ws_c})
 c_out = {}
 def _run_c():
     c_out["r"] = http("POST", f"{API}/test/tool", {"sessionId": ws_c, "name": "bash", "arguments": {"command": f"rm -rf {dp_proj}/keep-curl && curl -s http://127.0.0.1:9/x", "description": "inside but networked"}}, timeout=70)
 th_c = _th.Thread(target=_run_c, daemon=True); th_c.start()
-c_pend = wait_until("dp network command escalated", lambda: next((i for i in (http("GET", f"{API}/approvals?actor={DP}")[1].get("items") or []) if i.get("sessionId") == ws_c), None), timeout=20)
-rec("dispatcher_mode_command_the_dispatcher_would_ask_about_escalates", bool(c_pend) and (dp_proj / "keep-curl").exists(), evidence={"pending": bool(c_pend), "reason": (c_pend or {}).get("reason")})
-if c_pend: dispatch("decide_approval", actor=DP, approvalId=c_pend["id"], allow=False)
+c_pend = wait_until("dp network command escalated", lambda: next((i for i in (http("GET", f"{API}/approvals?actor={DPN}")[1].get("items") or []) if i.get("sessionId") == ws_c), None), timeout=20)
+rec("dispatcher_mode_command_the_dispatcher_would_ask_about_escalates", bool(c_pend) and (dp_proj / "keep-curl").exists(), evidence={"pending": bool(c_pend), "reason": (c_pend or {}).get("reason"), "keep": (dp_proj / "keep-curl").exists(), "call": (c_out.get("r") or [None])[0]})
+if c_pend: dispatch("decide_approval", actor=DPN, approvalId=c_pend["id"], allow=False)
 th_c.join(timeout=30)
 # whole-team delete is the user's decision in this mode too
 dispatch("team_create", id="team-dp-del", name="DPDel", project=str(dp_proj), members=m_r5, managedBy=DP)
