@@ -1,3 +1,6 @@
 results-mock/
 __pycache__/
 results/inflight_*.json
+results-r2/inflight_*.json
+results-r2-mock/
+PROGRESS-r2-mock.md

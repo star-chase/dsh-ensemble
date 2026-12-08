@@ -49,3 +49,26 @@ eval/swebench-lite/run.sh full                  # 20 题 × 2 组；外推超出
 - `run.sh`、`run_swebench.py`：启动隔离 DSH、执行两组运行（每个运行结束即落盘 `results/runs/<组>/<题>.json`）
 - `evaluate.py`：官方 harness 判分与汇总；`owner_stub.py`：B 组占位归属桩；`bin/swebtest`：容器内运行测试；`leak_scan.py`：密钥泄露扫描
 - `PROGRESS.md`：进度日志；`REPORT.md`：结论
+
+
+## 第二轮（r2）：放宽上限、两组全部重跑
+
+分支 eval/swebench-lite-20-r2（基于 main 0d328a9，本地分支，worktree 在 ../dsh-plugin-sketch-r2）。结果在 results-r2/，进度在 PROGRESS-r2.md，报告 REPORT-r2.md（运行结束后自动生成）。第一轮的 results/、PROGRESS.md、REPORT.md 不改动。
+同样的 20 题、模型（deepseek-flash，thinking 关闭）、提示词、判分方式、调度员 180 s 未派单记 no_task；A 组用 main 0d328a9 的插件（含风险闸门误判修复），差异见 REPORT-r2.md。
+
+上限全部做成环境变量（默认值 = 第一轮的值；r2 在 r2_launch.sh 里显式设置，并写进每个运行记录的 caps 字段和 PROGRESS-r2.md 的 start 行）：
+
+| 环境变量 | 第一轮 | 第二轮 | 含义 |
+|---|---|---|---|
+| SWEB_RUN_CAP_USD | 0.20 | 0.40 | 单次运行花费上限（标准/高峰刊例价） |
+| SWEB_RUN_CAP_INPUT_TOKENS | 6000000 | 12000000 | 单次运行输入 token（命中+未命中） |
+| SWEB_RUN_CAP_WALL_S | 1200 | 2400 | 单次运行墙钟 |
+| SWEB_TOTAL_CAP_USD | 2.0 | 5.0 | 总花费硬上限（标准价）；剩余额度 < 单次上限时不再开新运行 |
+| SWEB_PROJECTION_STOP | 1 | 0 | 1 = 另外按“已花 + 剩余运行数 × 当前均值 > 总上限”停止新运行；r2 只记录不据此停止 |
+| SWEB_NO_TASK_S | 180 | 180 | A 组调度员未派单判 no_task 的秒数 |
+| SWEB_RESULTS_DIR / SWEB_PROGRESS_FILE | results / PROGRESS.md | results-r2 / PROGRESS-r2.md | 输出位置 |
+| SWEB_NOT_BEFORE | - | 2026-12-08 18:00:30 | run.sh 在此之前拒绝真实模型运行（exit 3） |
+
+脚本：r2_launch.sh（脱离会话的总控：等到 18:00:30、跑 run.sh full、增量判分、收尾判分、生成报告、本地提交、不 push）、r2_grader.py（每约 3 分钟用官方 harness 给新完成的运行判分并写进度，每 30 分钟一条心跳）、make_report_r2.py。
+手动补救：全部跑完后若没有自动生成，执行
+../swebench-venv/.venv/bin/python eval/swebench-lite/evaluate.py --results results-r2 ，再 SWEB_RESULTS_DIR=results-r2 ../swebench-venv/.venv/bin/python eval/swebench-lite/make_report_r2.py 。

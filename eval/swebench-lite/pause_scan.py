@@ -2,7 +2,7 @@
 """Find idle gaps in each run's session event streams. A single tool call is capped at 600 s by swebtest and model
 calls take seconds, so a gap > 15 min inside a run means the machine/process was not running (VM pause), not agent work.
 Usage: pause_scan.py <dsh-home>  -> results/pause_scan.json"""
-import json, subprocess, sys
+import json, os, subprocess, sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -12,7 +12,7 @@ idx = {}
 for d in sess_root.glob("*/session-*"):
     idx[d.name] = d
 out = {}
-for p in sorted((HERE / "results" / "runs").glob("*/*.json")):
+for p in sorted((HERE / os.environ.get("SWEB_RESULTS_DIR", "results") / "runs").glob("*/*.json")):
     r = json.loads(p.read_text())
     times = []
     for sid in r["sessions"]:
@@ -37,7 +37,7 @@ for p in sorted((HERE / "results" / "runs").glob("*/*.json")):
     paused = sum(g for g, _ in gaps if g > 900)
     out[f"{r['group']}/{r['instance_id']}"] = {"wall_s": r["wall_s"], "max_gap_s": round(mx[0]), "paused_s_over_15min": round(paused),
                                                 "wall_minus_paused_s": round(r["wall_s"] - paused), "status": r["status"]}
-(HERE / "results" / "pause_scan.json").write_text(json.dumps(out, indent=1))
+(HERE / os.environ.get("SWEB_RESULTS_DIR", "results") / "pause_scan.json").write_text(json.dumps(out, indent=1))
 for k, v in out.items():
     if v["max_gap_s"] > 600:
         print(k, v)

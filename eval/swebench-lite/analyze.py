@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Print the tables used in REPORT.md from results/runs.csv + results/runs/*.json (+ grades)."""
-import csv, json, statistics as st
+import csv, json, os, statistics as st
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-R = HERE / "results"
+R = HERE / os.environ.get("SWEB_RESULTS_DIR", "results")
 rows = list(csv.DictReader(open(R / "runs.csv")))
 num = lambda v: float(v or 0)
 recs = {(j["group"], j["instance_id"]): j for j in (json.loads(p.read_text()) for p in (R / "runs").glob("*/*.json"))}

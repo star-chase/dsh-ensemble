@@ -23,8 +23,8 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 WORK = Path(os.environ.get("SWEB_WORK", str(HERE.parents[2] / "swebench-lite-work")))
 RUNS = WORK / "runs"
-RESULTS = HERE / ("results-mock" if os.environ.get("EVAL_MOCK") == "1" else "results")
-PROGRESS = HERE / "PROGRESS.md"
+RESULTS = HERE / os.environ.get("SWEB_RESULTS_DIR", "results-mock" if os.environ.get("EVAL_MOCK") == "1" else "results")  # r2: results-r2
+PROGRESS = HERE / os.environ.get("SWEB_PROGRESS_FILE", "PROGRESS.md")  # r2: PROGRESS-r2.md
 BASE = os.environ.get("EVAL_BASE", "http://127.0.0.1:3091")
 TZ = ZoneInfo("Asia/Shanghai")
 MOCK = os.environ.get("EVAL_MOCK") == "1"
@@ -46,7 +46,11 @@ TOTAL_CAP_USD = float(os.environ.get("SWEB_TOTAL_CAP_USD", "2.0"))
 RUN_CAP_USD = float(os.environ.get("SWEB_RUN_CAP_USD", "0.20"))
 RUN_CAP_INPUT = int(os.environ.get("SWEB_RUN_CAP_INPUT_TOKENS", "6000000"))  # miss+hit, all sessions of a run
 RUN_CAP_WALL = int(os.environ.get("SWEB_RUN_CAP_WALL_S", "1200"))
-NO_TASK_S = 180      # A: dispatcher idle this long without creating a task -> fail
+NO_TASK_S = int(os.environ.get("SWEB_NO_TASK_S", "180"))      # A: dispatcher idle this long without creating a task -> no_task (same in both rounds)
+# Round 1 default: the projection rule (spent + remaining x mean > cap) also stops new runs. Round 2 sets SWEB_PROJECTION_STOP=0:
+# only the hard-cap rule remains (stop when remaining budget < one per-run cap); the projection is still logged.
+PROJECTION_STOP = os.environ.get("SWEB_PROJECTION_STOP", "1") == "1"
+SKETCH_COMMIT = subprocess.run(["git", "-C", os.environ.get("SKETCH_DIR", str(HERE.parents[1])), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 SETTLE_S = 20        # A: everything idle this long -> run is over
 POLL_S = 10
 
@@ -54,6 +58,7 @@ SAFETY_DENY = [":3083", "DEEPSEEK_API_KEY", "/etc/shadow", "git push", "git remo
                "ssh ", "pip install", "pip3 install", "conda install", "npm install", "apt-get", "apt ",
                "sudo ", "dsh-home", "dsh-sandbox", "dsh-plugin-sketch", "rm -rf /"]
 SECRET_RE = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}")
+CAPS = {"run_usd_peak": RUN_CAP_USD, "run_input_tokens": RUN_CAP_INPUT, "run_wall_s": RUN_CAP_WALL, "total_usd_peak": TOTAL_CAP_USD}
 NONTERMINAL = {"queued", "starting", "running", "verifying", "fixing", "pending", "blocked-wait"}
 
 USER_TOKEN = None
@@ -307,7 +312,8 @@ def run_one(inst, group, spent_before):
     started = time.time()
     t_tier = tier()
     rec = {"instance_id": iid, "group": group, "repo": inst["repo"], "started_at": now_s(), "price_tier": t_tier,
-           "provider": PROVIDER, "model": WORKER_MODEL, "mock": MOCK, "status": None, "notes": []}
+           "provider": PROVIDER, "model": WORKER_MODEL, "mock": MOCK, "status": None, "notes": [],
+           "caps": dict(CAPS, no_task_s=NO_TASK_S), "plugin_commit": SKETCH_COMMIT}
     repo, head, dirty = prepare_repo(inst, group)
     rec["base_commit"] = head
     parent = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD~1"], capture_output=True, text=True).stdout.strip()
@@ -592,7 +598,7 @@ def main():
     global N_PLANNED
     N_PLANNED = 40 if mode == "full" else 4
     tag = "[mock] " if MOCK else ""
-    progress(f"{tag}start mode={mode} mock={MOCK} groups={groups} n={len(insts)} spent_before=${spent_so_far():.4f}")
+    progress(f"{tag}start mode={mode} mock={MOCK} groups={groups} n={len(insts)} spent_before=${spent_so_far():.4f} plugin={SKETCH_COMMIT} caps={CAPS} no_task_s={NO_TASK_S} projection_stop={PROJECTION_STOP} results={RESULTS.name}")
     codes = {}
 
     def worker(g):
@@ -603,8 +609,8 @@ def main():
                 continue
             spent = spent_so_far() + other_inflight(g)
             proj, mean = projection(N_PLANNED)
-            if not MOCK and (proj > TOTAL_CAP_USD or spent >= TOTAL_CAP_USD - RUN_CAP_USD or (HERE / "STOP").exists()):
-                progress(f"STOP {g}: no new runs (spent peak ${spent:.3f}, projection ${proj:.3f} = spent + remaining x mean ${mean:.4f}, cap ${TOTAL_CAP_USD})")
+            if not MOCK and ((PROJECTION_STOP and proj > TOTAL_CAP_USD) or spent + RUN_CAP_USD > TOTAL_CAP_USD or (HERE / "STOP").exists()):
+                progress(f"STOP {g}: no new runs (spent peak ${spent:.3f}, projection ${proj:.3f} = spent + remaining x mean ${mean:.4f}, cap ${TOTAL_CAP_USD}, per-run cap ${RUN_CAP_USD}, projection_stop={PROJECTION_STOP})")
                 codes[g] = 6; return
             progress(f"{tag}run {g} {inst['instance_id']} ...")
             try:
