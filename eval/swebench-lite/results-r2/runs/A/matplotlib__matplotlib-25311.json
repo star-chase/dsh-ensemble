@@ -1,0 +1,174 @@
+{
+ "instance_id": "matplotlib__matplotlib-25311",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-09 00:06:24 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "970355a1e5a9ff1f43bccff4f47b2430da2c0307",
+ "dispatcher_session": "session-dd80c624-4674-4263-8ac9-1f15bca470ab",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 2376.1,
+ "finished_at": "2026-12-09 00:46:00 Asia/Shanghai",
+ "dispatcher_final": "已完成，验收通过（第 1 轮）。\n\n**根因**：`lib/matplotlib/offsetbox.py` 的 `DraggableBase.__init__` 把 `self.canvas = self.ref_artist.figure.canvas` 直接存下 canvas 实例，而 draggable 对象被 legend/annotation 以 `_draggable` 引用，于是整个 figure 带上了不可 pickle 的 canvas，`pickle.dumps(fig)` 抛 `TypeError: cannot pickle 'FigureCanvasQTAgg' object`。\n\n**改动**：仅 `lib/matplotlib/offsetbox.py` 一个文件（未碰任何测试文件）。\n- 只保存 canvas 的 `weakref`（`self._canvas`），`canvas` 改为 property 从 `ref_artist.figure.canvas` 取；\n- 加 `__getstate__`（序列化时剔除 canvas）/ `__setstate__`（反序列化时图可能还没恢复，先放占位 weakref）；\n- 抽出 `connect()`，在 `_check_still_parented()` 里调用，使 unpickle 后拖动事",
+ "usage": {
+  "total": {
+   "miss": 54673,
+   "hit": 2318336,
+   "out": 35403,
+   "calls": 124,
+   "usd": 0.034665,
+   "usd_peak_list": 0.069329,
+   "turns": 6,
+   "tool_calls": 121
+  },
+  "dispatcher": {
+   "miss": 14152,
+   "hit": 177664,
+   "out": 2724,
+   "calls": 13,
+   "usd": 0.004086,
+   "usd_peak_list": 0.008172,
+   "turns": 4,
+   "tool_calls": 9
+  },
+  "fixer": {
+   "miss": 23508,
+   "hit": 1338624,
+   "out": 17742,
+   "calls": 60,
+   "usd": 0.017321,
+   "usd_peak_list": 0.034642,
+   "turns": 1,
+   "tool_calls": 62
+  },
+  "verifier": {
+   "miss": 17013,
+   "hit": 802048,
+   "out": 14937,
+   "calls": 51,
+   "usd": 0.013257,
+   "usd_peak_list": 0.026515,
+   "turns": 1,
+   "tool_calls": 50
+  }
+ },
+ "sessions": {
+  "session-dd80c624-4674-4263-8ac9-1f15bca470ab": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 9,
+   "usage": {
+    "miss": 14152,
+    "hit": 177664,
+    "out": 2724,
+    "calls": 13
+   },
+   "max_call_input": 25003,
+   "mean_call_input": 14755,
+   "source": "live"
+  },
+  "session-7d9fac96-ee20-418f-8d52-cb930bf5dd43": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 62,
+   "usage": {
+    "miss": 23508,
+    "hit": 1338624,
+    "out": 17742,
+    "calls": 60
+   },
+   "max_call_input": 38463,
+   "mean_call_input": 22702,
+   "source": "live"
+  },
+  "session-bee5761c-cd0a-4f53-a030-6ad51359f213": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 50,
+   "usage": {
+    "miss": 17013,
+    "hit": 802048,
+    "out": 14937,
+    "calls": 51
+   },
+   "max_call_input": 29397,
+   "mean_call_input": 16060,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-559a08db-d2ae-4bd3-92ff-9fa40aabed50",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib 中「带 draggable legend / annotation 的 figure 无法 pickle」的 bug（TypeError: cannot pickle 'FigureCanvasQTAgg' object）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-matplotlib-matplotlib-25311",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-5d687147-3034-4fbe-a68a-cdb37908a082",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "改动达标：DraggableBase 不再把 canvas 实例存进 __dict__（改用 weakref + __getstate__/__setstate__），canvas 改为 property，并在 _check_still_parented 里通过 connect() 惰性重连到新 canvas；仅改动 lib/matplotlib/offsetbox.py，未触碰任何测试文件。因沙箱内无 matplotlib 可运行依赖（无 cycler/kiwisolver/pyparsing，也无 pip、禁止写工作目录外），无法跑 pytest；改为只读静态审查 + 真实 weakref/pickle 语义的内存桩执行验证，各条路径均符合预期。",
+      "tests": "环境限制：repo 内 .so 为 cpython-311，仅 sys 级解释器路径可用，但所有可用解释器都缺 matplotlib 运行依赖（cycler/kiwisolver/pyparsing/PIL 均缺失）、无 pip 无法安装，且沙箱只读并禁止写工作目录外，故无法执行 pytest 或真实 import matplotlib。已做的检查：(1) `git diff -- lib/matplotlib/offsetbox.py` 审阅全部 47+/11- 改动；(2) `git status --porcelain` 确认全树仅 offsetbox.py 一个文件改动，tests/t",
+      "at": "2026-12-08T16:45:25.377Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T16:45:25.377Z"
+   },
+   "prompt_chars": 2152,
+   "report": "修复了 pickling 带可拖动 legend/annotation 的 figure 失败的问题：DraggableBase 不再把 canvas 实例存进 __dict__（改为 weakref + __getstate__/__setstate__，并在 _check_still_parented 里惰性 connect 到新 canvas）。两个复现命令均输出 OK，相关回归测试 669 passed / 20 skipped，唯一失败的 test_pickle.py::test_pickle_load_from_subprocess[png] 是环境问题（基线同样失败，与本次改动无关）。",
+   "verdict": null
+  },
+  {
+   "id": "task-5d687147-3034-4fbe-a68a-cdb37908a082",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-559a08db-d2ae-4bd3-92ff-9fa40aabed50（第 1 轮）：修复 matplotlib 中「带 draggable legend / annotation 的 figure 无法 …",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1152,
+   "report": "改动达标：DraggableBase 不再把 canvas 实例存进 __dict__（改用 weakref + __getstate__/__setstate__），canvas 改为 property，并在 _check_still_parented 里通过 connect() 惰性重连到新 canvas；仅改动 lib/matplotlib/offsetbox.py，未触碰任何测试文件。因沙箱内无 matplotlib 可运行依赖（无 cycler/kiwisolver/pyparsing，也无 pip、禁止写工作目录外），无法跑 pytest；改为只读静态审查 + 真实 weakref/pickle 语义的内存桩执行验证，各条路径均符合预期。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/offsetbox.py b/lib/matplotlib/offsetbox.py\nindex 1dee8a23d9..4e045ff7be 100755\n--- a/lib/matplotlib/offsetbox.py\n+++ b/lib/matplotlib/offsetbox.py\n@@ -23,6 +23,7 @@ Container classes for `.Artist`\\s.\n \"\"\"\n \n import functools\n+import weakref\n \n import numpy as np\n \n@@ -1505,14 +1506,34 @@ class DraggableBase:\n         if not ref_artist.pickable():\n             ref_artist.set_picker(True)\n         self.got_artist = False\n-        self.canvas = self.ref_artist.figure.canvas\n-        self._use_blit = use_blit and self.canvas.supports_blit\n-        self.cids = [\n-            self.canvas.callbacks._connect_picklable(\n-                'pick_event', self.on_pick),\n-            self.canvas.callbacks._connect_picklable(\n-                'button_release_event', self.on_release),\n-        ]\n+        # Keep the canvas as a weak reference: the canvas itself is not\n+        # picklable (e.g. FigureCanvasQTAgg), and pickling the figure must not\n+        # fail just because a draggable artist is attached to it.\n+        self._canvas = weakref.ref(self.ref_artist.figure.canvas)\n+        self._use_blit = use_blit and self._canvas().supports_blit\n+        self.connect()\n+\n+    @property\n+    def canvas(self):\n+        return self.ref_artist.figure.canvas\n+\n+    def __getstate__(self):\n+        state = self.__dict__.copy()\n+        # The canvas cannot be pickled (e.g. FigureCanvasQTAgg); drop the\n+        # weakref to it.  The connection ids (self.cids) are preserved by the\n+        # unpickled callback registry, as they were registered with\n+        # ._connect_picklable.\n+        state.pop('_canvas', None)\n+        return state\n+\n+    def __setstate__(self, state):\n+        self.__dict__ = state\n+        # The figure (and hence the canvas) may not have been restored yet\n+        # when this object gets unpickled; fall back on a placeholder weakref,\n+        # which is refreshed on first usage (see _check_still_parented).\n+        # NB: pickling without a figure is tolerated, but dragging won't work.\n+        self._canvas = weakref.ref(\n+            getattr(self.ref_artist, \"figure\", self))\n \n     def on_motion(self, evt):\n         if self._check_still_parented() and self.got_artist:\n@@ -1558,18 +1579,33 @@ class DraggableBase:\n             self.disconnect()\n             return False\n         else:\n+            self.connect()\n             return True\n \n+    def connect(self):\n+        \"\"\"Connect the callbacks to the canvas and refresh the canvas ref.\"\"\"\n+        self._canvas = weakref.ref(self.ref_artist.figure.canvas)\n+        self.cids = [\n+            self.canvas.callbacks._connect_picklable(\n+                'pick_event', self.on_pick),\n+            self.canvas.callbacks._connect_picklable(\n+                'button_release_event', self.on_release),\n+        ]\n+\n     def disconnect(self):\n         \"\"\"Disconnect the callbacks.\"\"\"\n-        for cid in self.cids:\n-            self.canvas.mpl_disconnect(cid)\n+        for cid in getattr(self, \"cids\", []):\n+            # The weakref may already have died (e.g. after unpickling, before\n+            # the first _check_still_parented call refreshed it).\n+            if (canvas := self._canvas()) is not None:\n+                canvas.mpl_disconnect(cid)\n         try:\n             c1 = self._c1\n         except AttributeError:\n             pass\n         else:\n-            self.canvas.mpl_disconnect(c1)\n+            if (canvas := self._canvas()) is not None:\n+                canvas.mpl_disconnect(c1)\n \n     def save_offset(self):\n         pass\n",
+ "patch_lines": 92
+}

@@ -1,0 +1,122 @@
+{
+ "instance_id": "sympy__sympy-20590",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 22:32:10 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "5efaed257c694e4452b4c8361aae1cd9cdefd6d1",
+ "owner_session": "session-502d74c6-19a9-481d-a78c-77bcd254b2e6",
+ "direct_task": "task-bc0e1ca5-6c62-444c-a4af-d9351988658f",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 252.8,
+ "finished_at": "2026-12-08 22:36:23 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 25684,
+   "hit": 1419008,
+   "out": 13466,
+   "calls": 76,
+   "usd": 0.015418,
+   "usd_peak_list": 0.030837,
+   "turns": 1,
+   "tool_calls": 75
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 25684,
+   "hit": 1419008,
+   "out": 13466,
+   "calls": 76,
+   "usd": 0.015418,
+   "usd_peak_list": 0.030837,
+   "turns": 1,
+   "tool_calls": 75
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-502d74c6-19a9-481d-a78c-77bcd254b2e6": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-1b4b0d35-c4dd-4770-bd85-cd0082b0419e": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 75,
+   "usage": {
+    "miss": 25684,
+    "hit": 1419008,
+    "out": 13466,
+    "calls": 76
+   },
+   "max_call_input": 33184,
+   "mean_call_input": 19009,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-bc0e1ca5-6c62-444c-a4af-d9351988658f",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-20590 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1091,
+   "report": "修复了 Symbol 实例重新出现 __dict__ 的问题：给没有定义 __slots__ 的基类/子类补上 __slots__ = ()。现在 Symbol、Dummy、Wild、BooleanTrue、BooleanFalse 等实例均不再有 __dict__，已用容器内 sympy 测试框架跑 core、logic、printing、simplify 测试全部通过。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/core/_print_helpers.py b/sympy/core/_print_helpers.py\nindex 96d7e72676..f7875b9eec 100755\n--- a/sympy/core/_print_helpers.py\n+++ b/sympy/core/_print_helpers.py\n@@ -17,6 +17,8 @@ class Printable:\n     This also adds support for LaTeX printing in jupyter notebooks.\n     \"\"\"\n \n+    __slots__ = ()\n+\n     # Note, we always use the default ordering (lex) in __str__ and __repr__,\n     # regardless of the global setting. See issue 5487.\n     def __str__(self):\ndiff --git a/sympy/logic/boolalg.py b/sympy/logic/boolalg.py\nindex c01628fe58..688d1a26f8 100755\n--- a/sympy/logic/boolalg.py\n+++ b/sympy/logic/boolalg.py\n@@ -181,6 +181,8 @@ class BooleanAtom(Boolean):\n     \"\"\"\n     Base class of BooleanTrue and BooleanFalse.\n     \"\"\"\n+    __slots__ = ()\n+\n     is_Boolean = True\n     is_Atom = True\n     _op_priority = 11  # higher than Expr\n@@ -228,6 +230,8 @@ def __lt__(self, other):\n \n \n class BooleanTrue(BooleanAtom, metaclass=Singleton):\n+    __slots__ = ()\n+\n     \"\"\"\n     SymPy version of True, a singleton that can be accessed via S.true.\n \n@@ -345,6 +349,8 @@ def as_set(self):\n \n \n class BooleanFalse(BooleanAtom, metaclass=Singleton):\n+    __slots__ = ()\n+\n     \"\"\"\n     SymPy version of False, a singleton that can be accessed via S.false.\n \n",
+ "patch_lines": 44
+}

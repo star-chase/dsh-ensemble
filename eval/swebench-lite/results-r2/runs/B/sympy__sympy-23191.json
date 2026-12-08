@@ -1,0 +1,122 @@
+{
+ "instance_id": "sympy__sympy-23191",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 22:21:21 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "231c44b6171f4113f5129cfadde6fbdaf1fc4ef7",
+ "owner_session": "session-814dc7cc-6055-4799-9491-152e5ff43580",
+ "direct_task": "task-67b992dd-15fc-40ed-8722-bd6918f992bd",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 313.2,
+ "finished_at": "2026-12-08 22:26:34 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 28072,
+   "hit": 1424768,
+   "out": 15607,
+   "calls": 66,
+   "usd": 0.016999,
+   "usd_peak_list": 0.033999,
+   "turns": 1,
+   "tool_calls": 65
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 28072,
+   "hit": 1424768,
+   "out": 15607,
+   "calls": 66,
+   "usd": 0.016999,
+   "usd_peak_list": 0.033999,
+   "turns": 1,
+   "tool_calls": 65
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-814dc7cc-6055-4799-9491-152e5ff43580": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-4f79d1fd-fc73-4671-b39e-3422ee165e47": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 65,
+   "usage": {
+    "miss": 28072,
+    "hit": 1424768,
+    "out": 15607,
+    "calls": 66
+   },
+   "max_call_input": 40453,
+   "mean_call_input": 22013,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-67b992dd-15fc-40ed-8722-bd6918f992bd",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-23191 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1932,
+   "report": "修复了 sympy.vector 对象 pprint 时单位向量插进分数中间的问题。做法：在 BasisDependentMul 中把基向量放到参数序列最后，并新增 PrettyPrinter._print_BasisDependentMul，把标量（量值）整体作为分数/表达式打印后再乘上单位向量。issue 示例现在输出正确的 `…/10**4 ⋅i_C` 等；sympy/vector + sympy/printing 测试 1070 passed，仅剩 2 个断言旧格式的用例（test_issue_12675、test_printing.py:test_pretty_print_unicode_v）失败，与预期的 pass-to-pass 测试冲突，说明这一改动改变了既有 pretty 输出格式，可能不是本题官方解法。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/printing/pretty/pretty.py b/sympy/printing/pretty/pretty.py\nindex 66461181d0..27319764e1 100755\n--- a/sympy/printing/pretty/pretty.py\n+++ b/sympy/printing/pretty/pretty.py\n@@ -2778,6 +2778,24 @@ def _print_BaseVectorField(self, field):\n         s = U('PARTIAL DIFFERENTIAL') + '_' + field._coord_sys.symbols[field._index].name\n         return self._print(pretty_symbol(s))\n \n+    def _print_BasisDependentMul(self, expr):\n+        # Only the base vector is placed in the numerator/denominator\n+        # structure of the pretty printed product: print the measure number\n+        # (scalar) as a fraction first and then append the base vector, so\n+        # that the base vector is never placed inside the fraction of the\n+        # scalar, e.g. ``x_C/3`` is followed by ``k_C``.\n+        measure_number = expr._measure_number\n+        numerator, denominator = measure_number.as_numer_denom()\n+        if measure_number != 1 and denominator != 1:\n+            measure = self._print(Mul(numerator, Pow(denominator, -1)))\n+            if not (isinstance(measure, prettyForm)\n+                    and measure.binding == prettyForm.DIV):\n+                measure = self._print(measure_number)\n+        else:\n+            measure = self._print(measure_number)\n+        base_vector = self._print(expr._base_instance)\n+        return prettyForm.__mul__(measure, base_vector)\n+\n     def _print_Differential(self, diff):\n         if self._use_unicode:\n             d = '\\N{DOUBLE-STRUCK ITALIC SMALL D}'\ndiff --git a/sympy/vector/basisdependent.py b/sympy/vector/basisdependent.py\nindex e40dc8c630..fab1235f22 100755\n--- a/sympy/vector/basisdependent.py\n+++ b/sympy/vector/basisdependent.py\n@@ -272,9 +272,13 @@ def __new__(cls, *args, **options):\n                        x in expr.args]\n             return cls._add_func(*newargs)\n \n-        obj = super().__new__(cls, measure_number,\n+        # The basis dependent quantity is stored as the *last* argument\n+        # (after the measure number) so that printers which display the\n+        # arguments in order put it after the scalar factor, e.g.\n+        # ``x_C/3*k_C`` instead of ``x_C*k_C/3``.\n+        obj = super().__new__(cls, *extra_args,\n+                              measure_number,\n                               expr._base_instance,\n-                              *extra_args,\n                               **options)\n         if isinstance(obj, Add):\n             return cls._add_func(*obj.args)\n",
+ "patch_lines": 49
+}

@@ -1,0 +1,174 @@
+{
+ "instance_id": "matplotlib__matplotlib-25079",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-08 18:47:48 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "7a84035448fbade440c70ee403291f97b3480cf9",
+ "dispatcher_session": "session-406336be-4bb8-45f5-ad6d-ca15117789c2",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 625.8,
+ "finished_at": "2026-12-08 18:58:14 Asia/Shanghai",
+ "dispatcher_final": "修复已通过验收。\n\n**改动**：只改了 `lib/matplotlib/colorbar.py`。\n- 在 `__init__` 中记录 `_orig_norm` 和 `_norm`，并把赋值移到 `values/boundaries` 就绪之后。\n- `Colorbar.norm` 改为 property/setter：只有 norm 仍是 `_orig_norm` 时才重新计算；否则不触碰 mappable 的上下限。\n- `_process_values` 中，`0/1` 兜底和 `nonsingular` 改写只在 colorbar 仍拥有该 norm 时执行；当 mappable 的 autoscale 正在进行（vmin 暂为 None）时，清空 boundaries 后直接返回，不再调用 `inverse`。\n- `_draw_all` 在边界点少于 2 个时提前返回。\n\n**根因**：colorbar 和 mappable 共享同一个 norm 对象。`plot.norm = LogNorm(1,5)` 之后，`autoscale()` 会先把 vmin/vmax 置为 None；而此时 colorbar 的 `changed` 回调会把 vmin/vmax 改写回 [0,1]，`norm.inverse` 随即抛出 `Invalid vmin or vmax`。",
+ "usage": {
+  "total": {
+   "miss": 53740,
+   "hit": 2037248,
+   "out": 27414,
+   "calls": 107,
+   "usd": 0.029163,
+   "usd_peak_list": 0.058326,
+   "turns": 5,
+   "tool_calls": 107
+  },
+  "dispatcher": {
+   "miss": 7589,
+   "hit": 101632,
+   "out": 2756,
+   "calls": 8,
+   "usd": 0.002949,
+   "usd_peak_list": 0.005899,
+   "turns": 3,
+   "tool_calls": 5
+  },
+  "fixer": {
+   "miss": 29683,
+   "hit": 1259904,
+   "out": 12445,
+   "calls": 56,
+   "usd": 0.014952,
+   "usd_peak_list": 0.029903,
+   "turns": 1,
+   "tool_calls": 60
+  },
+  "verifier": {
+   "miss": 16468,
+   "hit": 675712,
+   "out": 12213,
+   "calls": 43,
+   "usd": 0.011262,
+   "usd_peak_list": 0.022524,
+   "turns": 1,
+   "tool_calls": 42
+  }
+ },
+ "sessions": {
+  "session-406336be-4bb8-45f5-ad6d-ca15117789c2": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 5,
+   "usage": {
+    "miss": 7589,
+    "hit": 101632,
+    "out": 2756,
+    "calls": 8
+   },
+   "max_call_input": 18930,
+   "mean_call_input": 13653,
+   "source": "live"
+  },
+  "session-dc007de3-4d37-45ea-8c48-09ebdbfb5203": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 60,
+   "usage": {
+    "miss": 29683,
+    "hit": 1259904,
+    "out": 12445,
+    "calls": 56
+   },
+   "max_call_input": 39331,
+   "mean_call_input": 23028,
+   "source": "live"
+  },
+  "session-8d63ed78-5a7a-463f-9d94-9704d22e04ef": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 42,
+   "usage": {
+    "miss": 16468,
+    "hit": 675712,
+    "out": 12213,
+    "calls": 43
+   },
+   "max_call_input": 26707,
+   "mean_call_input": 16097,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-4b83372b-1bb3-447c-89bc-481495006fed",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib issue：colorbar 创建后再给 mappable 设置 LogNorm（norm 变更）时报 ValueError: Invalid vmin or vmax（回归自 3.6.2→3.6.3）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-matplotlib-matplotlib-25079",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-6e013944-ba1d-4318-a6fb-4aae34dfa791",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "验收通过（pass）。本任务只改了 lib/matplotlib/colorbar.py，修法是为 Colorbar 增加 norm property（_norm + _orig_norm），并在 _process_values 中当 mappable 已被赋予新 norm 且其 vmin/vmax 尚未设定（autoscale 中途为 None）时不再写入 vmin/vmax、返回空 boundaries；_draw_all 对 boundaries<2 做空操作。复现脚本（colorbar 创建后 im.set_norm(LogNorm) 再两次 draw）修复前 ValueError: Invalid vmin or vmax，修复后正常。相关 colorbar/norm 测试全部通过，唯一失败 test_colors.py::test_double_register_builtin",
+      "tests": "全部在 swebtest（官方 testbed 镜像）内执行，均带 PYTHONDONTWRITEBYTECODE=1 / -p no:cacheprovider。（注：环境中 GIT_CONFIG_COUNT 变量残缺会让 swebtest/git 报「missing config key GIT_CONFIG_KEY_0」，需用 env -u GIT_CONFIG_COUNT -u GIT_CONFIG_VALUE_0 包一层，这是环境问题不是改动问题。） 1) 修复前后对照：用 git show HEAD:lib/matplotlib/colorbar.py 取原始模块，在 norm v",
+      "at": "2026-12-08T10:57:45.771Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T10:57:45.771Z"
+   },
+   "prompt_chars": 2410,
+   "report": "修复了 matplotlib#25079：Colorbar 不再在 mappable 的中途状态（autoscale 过程中 vmin/vmax 暂为 None）里改写 norm 的 vmin/vmax。复现脚本修复前抛 ValueError: Invalid vmin or vmax，修复后正常完成两次 draw；test_colorbar 70 passed/1 skipped，test_colors+test_collections+test_colorbar 399 passed，唯一 1 个失败 test_double_register_builtin_cmap 在未修改的基线上同样失败（预先存在）。",
+   "verdict": null
+  },
+  {
+   "id": "task-6e013944-ba1d-4318-a6fb-4aae34dfa791",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-4b83372b-1bb3-447c-89bc-481495006fed（第 1 轮）：修复 matplotlib issue：colorbar 创建后再给 mappable 设置 LogNorm（norm …",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1190,
+   "report": "验收通过（pass）。本任务只改了 lib/matplotlib/colorbar.py，修法是为 Colorbar 增加 norm property（_norm + _orig_norm），并在 _process_values 中当 mappable 已被赋予新 norm 且其 vmin/vmax 尚未设定（autoscale 中途为 None）时不再写入 vmin/vmax、返回空 boundaries；_draw_all 对 boundaries<2 做空操作。复现脚本（colorbar 创建后 im.set_norm(LogNorm) 再两次 draw）修复前 ValueError: Invalid vmin or vmax，修复后正常。相关 colorbar/norm 测试全部通过，唯一失败 test_colors.py::test_double_register_builtin",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/colorbar.py b/lib/matplotlib/colorbar.py\nindex 966eb0760b..c173d35571 100755\n--- a/lib/matplotlib/colorbar.py\n+++ b/lib/matplotlib/colorbar.py\n@@ -358,9 +358,8 @@ class Colorbar:\n         # Call set_alpha to handle array-like alphas properly\n         self.set_alpha(alpha)\n         self.cmap = cmap\n-        self.norm = norm\n-        self.values = values\n         self.boundaries = boundaries\n+        self.values = values\n         self.extend = extend\n         self._inside = _api.check_getitem(\n             {'neither': slice(0, None), 'both': slice(1, -1),\n@@ -399,6 +398,11 @@ class Colorbar:\n         self.ticklocation = ticklocation\n \n         self.set_label(label)\n+        # Remember the norm shared with the mappable, so that the colorbar can\n+        # tell whether the mappable has since been given a new norm (in which\n+        # case the colorbar must not modify the mappable's norm limits).\n+        self._orig_norm = norm\n+        self._norm = norm\n         self._reset_locator_formatter_scale()\n \n         if np.iterable(ticks):\n@@ -490,6 +494,27 @@ class Colorbar:\n \n     filled = _api.deprecate_privatize_attribute(\"3.6\")\n \n+    @property\n+    def norm(self):\n+        \"\"\"The normalizer of this colorbar.\"\"\"\n+        return self._norm\n+\n+    @norm.setter\n+    def norm(self, norm):\n+        self._norm = norm\n+        if hasattr(self, '_orig_norm'):\n+            # Rescale the norm limits of the mappable only while the colorbar\n+            # still uses the norm of the mappable; otherwise the mappable's\n+            # (possibly autoscaled) limits must be left alone.\n+            if self._orig_norm is norm:\n+                self._process_values()\n+            if self.mappable.norm != self.norm:\n+                self.mappable.norm = norm\n+        if hasattr(self, '_ax'):\n+            # Rebuild the colorbar colors, but only once it has been drawn:\n+            if self.solids is not None:\n+                self.solids.changed()\n+\n     def update_normal(self, mappable):\n         \"\"\"\n         Update solid patches, lines, etc.\n@@ -547,6 +572,10 @@ class Colorbar:\n         # self._values are the value to map into the norm to get the\n         # color:\n         self._process_values()\n+        if self._boundaries.size < 2:\n+            # The norm has no usable limits (yet), so there is nothing to\n+            # draw; keep the current state and try again once it changes.\n+            return\n         # Set self.vmin and self.vmax to first and last boundary, excluding\n         # extensions:\n         self.vmin, self.vmax = self._boundaries[self._inside][[0, -1]]\n@@ -1101,13 +1130,22 @@ class Colorbar:\n             b = np.hstack((b, b[-1] + 1))\n \n         # transform from 0-1 to vmin-vmax:\n-        if not self.norm.scaled():\n-            self.norm.vmin = 0\n-            self.norm.vmax = 1\n-        self.norm.vmin, self.norm.vmax = mtransforms.nonsingular(\n-            self.norm.vmin, self.norm.vmax, expander=0.1)\n         if (not isinstance(self.norm, colors.BoundaryNorm) and\n                 (self.boundaries is None)):\n+            if self._orig_norm is self.norm:\n+                if not self.norm.scaled():\n+                    self.norm.vmin = 0\n+                    self.norm.vmax = 1\n+                self.norm.vmin, self.norm.vmax = mtransforms.nonsingular(\n+                    self.norm.vmin, self.norm.vmax, expander=0.1)\n+            elif not self.norm.scaled():\n+                # The mappable has been given a new norm whose limits are not\n+                # (yet) set, e.g. because it is in the middle of autoscaling;\n+                # there is no range to map the colorbar onto, so leave the\n+                # colorbar values undefined until the limits are known.\n+                self._boundaries = np.zeros(0, dtype=float)\n+                self._values = np.zeros(0, dtype=float)\n+                return\n             b = self.norm.inverse(b)\n \n         self._boundaries = np.asarray(b, dtype=float)\n",
+ "patch_lines": 94
+}

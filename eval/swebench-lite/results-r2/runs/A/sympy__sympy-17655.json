@@ -1,0 +1,174 @@
+{
+ "instance_id": "sympy__sympy-17655",
+ "group": "A",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 21:16:13 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "9c28170b2b065837a8cfaffa5dab95eff73e73ef",
+ "dispatcher_session": "session-ae80109a-0792-42df-acce-911ebfdc78a7",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 895.4,
+ "finished_at": "2026-12-08 21:31:09 Asia/Shanghai",
+ "dispatcher_final": "修复完成，并已通过 verifier 验收（第 1 轮，pass）。\n\n**改动**：只改了 `sympy/geometry/point.py` 一个文件——\n- 新增 `Point.__rmul__`，让 `2.0*Point` 与 `Point*2.0` 走同一条路径；\n- `__mul__` 遇到 Point 因子时抛 `TypeError`（原先会被误当标量因子、递归崩溃）；\n- `__add__` 在 `Point(other)` 失败时用新增的 `_extract_point_from_mul` 从 Mul 里取出唯一的 Point 因子、与系数相乘后再相加；`__sub__` 同样支持 Mul 形式，并新增 `__rsub__`。\n\n**验证**：`p1 + sympify(2.0)*p2` 现在与 `p1 + p2*sympify(2.0)` 都返回 `Point2D(2.0, 2.0)` 且相等；`test_point.py` 12 passed，`sympy/geometry/` 全量 98 passed / 4 skipped，doctest 39 passed，`test_args` 814 passed。未修改测试文件、未 commit/push、未联网。\n\n**附带的既有行为变化**（写手已申报，验收判定不构成问题）：`Point - 数字` 由 `Ty",
+ "usage": {
+  "total": {
+   "miss": 43855,
+   "hit": 1339392,
+   "out": 26173,
+   "calls": 89,
+   "usd": 0.025048,
+   "usd_peak_list": 0.050096,
+   "turns": 5,
+   "tool_calls": 84
+  },
+  "dispatcher": {
+   "miss": 6749,
+   "hit": 103552,
+   "out": 3521,
+   "calls": 8,
+   "usd": 0.003272,
+   "usd_peak_list": 0.006544,
+   "turns": 3,
+   "tool_calls": 5
+  },
+  "fixer": {
+   "miss": 20112,
+   "hit": 673280,
+   "out": 11245,
+   "calls": 40,
+   "usd": 0.011223,
+   "usd_peak_list": 0.022445,
+   "turns": 1,
+   "tool_calls": 39
+  },
+  "verifier": {
+   "miss": 16994,
+   "hit": 562560,
+   "out": 11407,
+   "calls": 41,
+   "usd": 0.010553,
+   "usd_peak_list": 0.021107,
+   "turns": 1,
+   "tool_calls": 40
+  }
+ },
+ "sessions": {
+  "session-ae80109a-0792-42df-acce-911ebfdc78a7": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 5,
+   "usage": {
+    "miss": 6749,
+    "hit": 103552,
+    "out": 3521,
+    "calls": 8
+   },
+   "max_call_input": 18990,
+   "mean_call_input": 13788,
+   "source": "live"
+  },
+  "session-0656d953-df4d-4c7e-aebb-75fb41ec6476": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 39,
+   "usage": {
+    "miss": 20112,
+    "hit": 673280,
+    "out": 11245,
+    "calls": 40
+   },
+   "max_call_input": 29938,
+   "mean_call_input": 17335,
+   "source": "live"
+  },
+  "session-5cf62ec7-2250-49f0-af67-4854219ddc86": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 40,
+   "usage": {
+    "miss": 16994,
+    "hit": 562560,
+    "out": 11407,
+    "calls": 41
+   },
+   "max_call_input": 27120,
+   "mean_call_input": 14135,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-fe6ff597-7199-46ac-8883-b271f362d1ba",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy/sympy issue 17655：geometry.Point 与数字相乘时因操作数顺序不同（2.0*point 与 point*2.0）导致 __add__ 抛 GeometryError 的缺陷",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-sympy-sympy-17655",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-880d3dbc-5fd2-439b-8636-332670a7e3e6",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "验收通过。插件快照列出的唯一改动 sympy/geometry/point.py 达成了目标：point1 + sympify(2.0)*point2 与 point1 + point2*sympify(2.0) 现在都返回 Point2D(2.0, 2.0) 且相等（修复前前者抛 GeometryError）。test_point.py 12 个测试全过；扩大到整个 sympy/geometry 测试目录 + core 的 test_arit/test_expr 共 288 个测试，0 个真实失败。写手自报的三处附带行为变化经与 HEAD 原实现对照均有改进且未破坏既有测试，不构成必须修的问题。",
+      "tests": "环境说明：该机只有系统 python3.13 有 mpmath（无 pytest），/tmp/r2py 有 pytest 但缺 mpmath 且 python3.12 无 distutils，故用 python3 直接 exec 测试模块并逐个调用 test_* 函数（等价于 py.test 收集执行）。 1) 目标复现：python3 内 sympy 已可导入；p1 + sympify(2.0)*p2 == p1 + p2*sympify(2.0) -> True，两者均为 Point2D(2.0, 2.0)；Point3D 同样成立。未打补丁（HEAD 原 __add__ 等）复现为 Ge",
+      "at": "2026-12-08T13:30:44.842Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T13:30:44.842Z"
+   },
+   "prompt_chars": 1757,
+   "report": "修复了 `point1 + sympify(2.0)*point2` 抛 GeometryError 的问题：给 Point 加了 __rmul__（number*Point 与 Point*number 同路径），并在 __add__/__sub__ 中对「未化简的 Mul（单个 Point 因子 + 系数）」做提取系数乘回 Point 的处理。现在两个表达式结果均为 Point2D(2.0, 2.0) 且相等；sympy/geometry 全量 98 passed/4 skipped，point.py/entity.py doctest 39 passed，test_args 814 passed。",
+   "verdict": null
+  },
+  {
+   "id": "task-880d3dbc-5fd2-439b-8636-332670a7e3e6",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-fe6ff597-7199-46ac-8883-b271f362d1ba（第 1 轮）：修复 sympy/sympy issue 17655：geometry.Point 与数字相乘时因操作数顺序不同（2.0…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1314,
+   "report": "验收通过。插件快照列出的唯一改动 sympy/geometry/point.py 达成了目标：point1 + sympify(2.0)*point2 与 point1 + point2*sympify(2.0) 现在都返回 Point2D(2.0, 2.0) 且相等（修复前前者抛 GeometryError）。test_point.py 12 个测试全过；扩大到整个 sympy/geometry 测试目录 + core 的 test_arit/test_expr 共 288 个测试，0 个真实失败。写手自报的三处附带行为变化经与 HEAD 原实现对照均有改进且未破坏既有测试，不构成必须修的问题。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/geometry/point.py b/sympy/geometry/point.py\nindex 7c978c47be..479873b6b5 100755\n--- a/sympy/geometry/point.py\n+++ b/sympy/geometry/point.py\n@@ -22,6 +22,8 @@\n import warnings\n \n from sympy.core import S, sympify, Expr\n+from sympy.core.mul import Mul\n+from sympy.core.symbol import Dummy\n from sympy.core.compatibility import is_sequence\n from sympy.core.containers import Tuple\n from sympy.simplify import nsimplify, simplify\n@@ -216,10 +218,28 @@ def __add__(self, other):\n         try:\n             s, o = Point._normalize_dimension(self, Point(other, evaluate=False))\n         except TypeError:\n-            raise GeometryError(\"Don't know how to add {} and a Point object\".format(other))\n+            # maybe `other` is an unevaluated Mul containing a single\n+            # Point factor, e.g. 2.0*Point2D(1, 1) or x*Point2D(1, 1);\n+            # extract the coefficients and apply them to the Point\n+            point, coefficient = Point._extract_point_from_mul(other)\n+            if point is None:\n+                raise GeometryError(\n+                    \"Don't know how to add {} and a Point object\".format(other))\n+            other = Point._normalize_dimension(self, point)[1]\n+            # multiply the extracted coefficients back into the Point\n+            s, o = Point._normalize_dimension(self, other*coefficient)\n \n         coords = [simplify(a + b) for a, b in zip(s, o)]\n-        return Point(coords, evaluate=False)\n+        point = Point(coords, evaluate=False)\n+        if isinstance(other, Mul):\n+            # the Point was extracted from an unevaluated Mul; if the\n+            # user explicitly requests evaluation of the whole\n+            # expression (e.g. `2.0*Point2D(1, 1) + Point2D(0, 0)`)\n+            # then return the evaluated Point\n+            no_evaluate = getattr(other, '_no_evaluate', False)\n+            if not (no_evaluate or global_evaluate[0] is False):\n+                point = Point(point.args)\n+        return point\n \n     def __contains__(self, item):\n         return item in self.args\n@@ -274,9 +294,18 @@ def __mul__(self, factor):\n \n         sympy.geometry.point.Point.scale\n         \"\"\"\n-        factor = sympify(factor)\n-        coords = [simplify(x*factor) for x in self.args]\n-        return Point(coords, evaluate=False)\n+        if not isinstance(factor, Point):\n+            # a Point cannot be a scalar factor (e.g. the unextracted\n+            # factors of a Mul such as 2.0*Point2D(1, 1))\n+            factor = sympify(factor)\n+            coords = [simplify(x*factor) for x in self.args]\n+            return Point(coords, evaluate=False)\n+        raise TypeError(filldedent('''\n+            Multiplying a Point by a Point is not supported.'''))\n+\n+    def __rmul__(self, factor):\n+        \"\"\"Same as __mul__: allow the factor to appear on either side.\"\"\"\n+        return self.__mul__(factor)\n \n     def __neg__(self):\n         \"\"\"Negate the point.\"\"\"\n@@ -286,7 +315,42 @@ def __neg__(self):\n     def __sub__(self, other):\n         \"\"\"Subtract two points, or subtract a factor from this point's\n         coordinates.\"\"\"\n-        return self + [-x for x in other]\n+        if isinstance(other, Point):\n+            return self + (-other)\n+        if is_sequence(other):\n+            return self + [-x for x in other]\n+        # e.g. the unevaluated Mul 2.0*Point2D(1, 1)\n+        point, coefficient = Point._extract_point_from_mul(other)\n+        if point is not None:\n+            return self + point*(-coefficient)\n+        raise GeometryError(\n+            \"Don't know how to subtract {} from a Point object\".format(other))\n+\n+    def __rsub__(self, other):\n+        \"\"\"Same as __sub__ but with the subtrahend on the left.\"\"\"\n+        return (-self) + other\n+\n+    @classmethod\n+    def _extract_point_from_mul(cls, other):\n+        \"\"\"If `other` is a `Mul` with a single `Point` factor, return\n+        that Point and the remaining multiplicative factor (as a Mul);\n+        otherwise return ``(None, None)``.\"\"\"\n+        if not isinstance(other, Mul):\n+            return None, None\n+        points = [a for a in other.args if isinstance(a, Point)]\n+        if len(points) != 1:\n+            return None, None\n+        coefficient = []\n+        for a in other.args:\n+            if a is points[0]:\n+                continue\n+            if a.is_Number:\n+                coefficient.append(a)\n+            else:\n+                # a non-point factor that may still contain this point,\n+                # e.g. sin(Point2D(1, 1)); replace it by a Dummy\n+                coefficient.append(a.subs(points[0], Dummy('p')))\n+        return points[0], Mul(*coefficient)\n \n     @classmethod\n     def _normalize_dimension(cls, *points, **kwargs):\n",
+ "patch_lines": 110
+}

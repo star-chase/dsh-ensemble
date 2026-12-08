@@ -1,0 +1,174 @@
+{
+ "instance_id": "sphinx-doc__sphinx-8801",
+ "group": "A",
+ "repo": "sphinx-doc/sphinx",
+ "started_at": "2026-12-08 22:22:50 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "806d10d6a66c884868b02f27c46cbaa0b24ffd8a",
+ "dispatcher_session": "session-eb809e3c-d1e2-4aa0-a0a2-202775da015a",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 431.9,
+ "finished_at": "2026-12-08 22:30:02 Asia/Shanghai",
+ "dispatcher_final": "fixer 已完成修复，且已通过验收（第 1/2 轮，判定 pass；验收环境受限，结论主要基于代码审读）。\n\n**改了 2 个实现文件**，未触碰 `tests/`：\n- `sphinx/ext/autodoc/importer.py`：新增 `update_annotations(subject)`，把 subject 及其所有父类的 `__annotations__`（含 analyzer 从源码补出的 type_comment 注解）合并写回。\n- `sphinx/ext/autodoc/__init__.py`：`Documenter.filter_members` 在使用 `:inherited-members:` 时额外收集父类的 `attr_docs`，父类中有 `#:` 注释的成员按「已文档化」保留；`is_filtered_inherited_member` 调整判断顺序；`ClassDocumenter.get_object_members` 调用 `update_annotations`；`AttributeDocumenter` 改为委托该助手，去掉重复实现。\n\n**根因**：继承来的 annotation-only 成员 `getdoc(INSTANCEATTR)` 拿到的是 `object` 的文档且等于 `cls.__doc__`，被判为 None，",
+ "usage": {
+  "total": {
+   "miss": 69874,
+   "hit": 4542336,
+   "out": 37687,
+   "calls": 152,
+   "usd": 0.044496,
+   "usd_peak_list": 0.088991,
+   "turns": 5,
+   "tool_calls": 149
+  },
+  "dispatcher": {
+   "miss": 6282,
+   "hit": 84736,
+   "out": 2438,
+   "calls": 7,
+   "usd": 0.002533,
+   "usd_peak_list": 0.005065,
+   "turns": 3,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 46962,
+   "hit": 3858304,
+   "out": 26417,
+   "calls": 102,
+   "usd": 0.032828,
+   "usd_peak_list": 0.065656,
+   "turns": 1,
+   "tool_calls": 103
+  },
+  "verifier": {
+   "miss": 16630,
+   "hit": 599296,
+   "out": 8832,
+   "calls": 43,
+   "usd": 0.009135,
+   "usd_peak_list": 0.01827,
+   "turns": 1,
+   "tool_calls": 42
+  }
+ },
+ "sessions": {
+  "session-eb809e3c-d1e2-4aa0-a0a2-202775da015a": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 6282,
+    "hit": 84736,
+    "out": 2438,
+    "calls": 7
+   },
+   "max_call_input": 17469,
+   "mean_call_input": 13003,
+   "source": "live"
+  },
+  "session-2475ba8d-4c31-4a8f-8425-21fbb4208ca3": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 103,
+   "usage": {
+    "miss": 46962,
+    "hit": 3858304,
+    "out": 26417,
+    "calls": 102
+   },
+   "max_call_input": 65045,
+   "mean_call_input": 38287,
+   "source": "live"
+  },
+  "session-906d7059-389f-4747-b079-fe825669808b": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 42,
+   "usage": {
+    "miss": 16630,
+    "hit": 599296,
+    "out": 8832,
+    "calls": 43
+   },
+   "max_call_input": 23811,
+   "mean_call_input": 14324,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-e1633d4d-5a03-4675-a438-488f1f94e714",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sphinx-doc/sphinx issue #8801：autodoc 中父类的 annotation-only 成员（有 #: 注释文档）被误判为 undocumented，导致 :inherited-members: 下不显示",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-sphinx-doc-sphinx-8801",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-59b5de10-6551-4198-adf6-2ddecb3f602f",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "只读验收了 sphinx#8801 的修复（快照文件 sphinx/ext/autodoc/importer.py、sphinx/ext/autodoc/__init__.py）。改动与上游修复一致：新增 importer.update_annotations() 合并父类注解、ClassDocumenter.get_object_members 在 :inherited-members: 时调用它、filter_members 读取父类 #: 属性文档并把这类成员视为「已在父类文档化」（同时修正了 is_filtered_inherited_member 的判断顺序，避免父类无注解的属性被误判为未过滤的继承成员）。导入依赖、mypy 无关问题均排查通过。但本沙箱无法真正执行 autodoc 测试（见 tests），结论仅基于代码审读与静态验证。",
+      "tests": "无法在本沙箱运行 autodoc 用例：本会话文件策略为只读，/tmp、/var/tmp、cwd 均不可写（mkdir .tmpverify → \"Read-only file system\"，touch /tmp/x_probe 被策略拦截），pytest 启动即因无可写临时目录报 FileNotFoundError；环境内也找不到 docutils（系统 python3.13 与 /tmp/r2py 均无），而 tests/conftest.py 依赖 docutils，网络安装被拦截。已做的替代验证：1) `git diff` 只读查看两个快照文件，改动范围符合简报（仅 sphinx/，",
+      "at": "2026-12-08T14:29:30.465Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T14:29:30.465Z"
+   },
+   "prompt_chars": 2032,
+   "report": "修好了 sphinx#8801：`.. autoclass:: X :members: :inherited-members:` 现在会把父类中「只有注解、没有赋值」且有 `#:` 注释的成员（如 Bar.attr1）正常输出，不再需要 :undoc-members:。根因是继承来的 annotation-only 成员在过滤阶段被当成 undocumented（getdoc(INSTANCEATTR) 拿到的是 object 的文档且与 cls.__doc__ 相同而被判为 None，注解又只存在于父类 __dict__），于是被 filter_members 丢弃。改动集中在 sphinx/ext/autodoc/__init__.py 与 sphinx/ext/autodoc/importer.py（新增可复用的 update_annotations() 助手）。验证：tests/t",
+   "verdict": null
+  },
+  {
+   "id": "task-59b5de10-6551-4198-adf6-2ddecb3f602f",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-e1633d4d-5a03-4675-a438-488f1f94e714（第 1 轮）：修复 sphinx-doc/sphinx issue #8801：autodoc 中父类的 annotation-onl…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1230,
+   "report": "只读验收了 sphinx#8801 的修复（快照文件 sphinx/ext/autodoc/importer.py、sphinx/ext/autodoc/__init__.py）。改动与上游修复一致：新增 importer.update_annotations() 合并父类注解、ClassDocumenter.get_object_members 在 :inherited-members: 时调用它、filter_members 读取父类 #: 属性文档并把这类成员视为「已在父类文档化」（同时修正了 is_filtered_inherited_member 的判断顺序，避免父类无注解的属性被误判为未过滤的继承成员）。导入依赖、mypy 无关问题均排查通过。但本沙箱无法真正执行 autodoc 测试（见 tests），结论仅基于代码审读与静态验证。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py\nindex dc413b5c2..621d2b5dc 100755\n--- a/sphinx/ext/autodoc/__init__.py\n+++ b/sphinx/ext/autodoc/__init__.py\n@@ -26,7 +26,7 @@ from sphinx.deprecation import (RemovedInSphinx40Warning, RemovedInSphinx50Warni\n                                 RemovedInSphinx60Warning)\n from sphinx.environment import BuildEnvironment\n from sphinx.ext.autodoc.importer import (get_class_members, get_object_members, import_module,\n-                                         import_object)\n+                                         import_object, update_annotations)\n from sphinx.ext.autodoc.mock import ismock, mock, undecorate\n from sphinx.locale import _, __\n from sphinx.pycode import ModuleAnalyzer, PycodeError\n@@ -682,12 +682,12 @@ class Documenter:\n                     if cls.__name__ == self.options.inherited_members and cls != self.object:\n                         # given member is a member of specified *super class*\n                         return True\n+                    elif isinstance(obj, ObjectMember) and obj.class_ is cls:\n+                        return False\n                     elif name in cls.__dict__:\n                         return False\n                     elif name in self.get_attr(cls, '__annotations__', {}):\n                         return False\n-                    elif isinstance(obj, ObjectMember) and obj.class_ is cls:\n-                        return False\n \n             return False\n \n@@ -701,6 +701,26 @@ class Documenter:\n         else:\n             attr_docs = {}\n \n+        # If the members of this class are documented with inherited members, also\n+        # search for the attribute docs of the super classes.  This makes the members\n+        # inherited from the super classes (especially annotation only attributes)\n+        # recognized as documented ones (refs: #8801).\n+        inherited_attr_docs = {}  # type: Dict[Tuple[str, str], List[str]]\n+        if self.options.inherited_members and inspect.isclass(self.object):\n+            for cls in inspect.getmro(self.object):\n+                if cls is self.object:\n+                    continue\n+                try:\n+                    module = safe_getattr(cls, '__module__')\n+                    qualname = safe_getattr(cls, '__qualname__')\n+                    analyzer = ModuleAnalyzer.for_module(module)\n+                    analyzer.analyze()\n+                    for (ns, name) in analyzer.attr_docs:\n+                        if ns == qualname:\n+                            inherited_attr_docs[(ns, name)] = analyzer.attr_docs[(ns, name)]\n+                except (AttributeError, PycodeError):\n+                    pass\n+\n         # process members and determine which to skip\n         for obj in members:\n             membername, member = obj\n@@ -730,6 +750,18 @@ class Documenter:\n \n             has_doc = bool(doc)\n \n+            # An inherited member may be documented by the doc-comment in its super class\n+            # (ex. annotation only attributes).  Consider it as documented one.\n+            documented_in_superclass = False\n+            if inherited_attr_docs:\n+                for cls in inspect.getmro(self.object):\n+                    if cls is self.object:\n+                        continue\n+                    key = (safe_getattr(cls, '__qualname__', None), membername)\n+                    if key in inherited_attr_docs:\n+                        documented_in_superclass = True\n+                        break\n+\n             metadata = extract_metadata(doc)\n             if 'private' in metadata:\n                 # consider a member private if docstring has \"private\" metadata\n@@ -782,6 +814,10 @@ class Documenter:\n                 if (self.options.members is ALL and\n                         is_filtered_inherited_member(membername, obj)):\n                     keep = False\n+                elif documented_in_superclass:\n+                    # keep the member documented in its super class\n+                    keep = True\n+                    isattr = True\n                 else:\n                     # ignore undocumented members if :undoc-members: is not given\n                     keep = has_doc or self.options.undoc_members\n@@ -1631,6 +1667,15 @@ class ClassDocumenter(DocstringSignatureMixin, ModuleLevelDocumenter):  # type:\n                 self.add_line('   ' + _('Bases: %s') % ', '.join(bases), sourcename)\n \n     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:\n+        # If this class is documented with inherited members, the annotations of the\n+        # super classes have to be merged into the annotations of this class.  Without\n+        # that, annotation only attributes (ex. ``attr: int``) inherited from super\n+        # classes are not recognized as members of this class and they are dropped by\n+        # filter_members() as undocumented ones (even if they have doc-comments).\n+        # refs: #8801\n+        if self.options.inherited_members:\n+            update_annotations(self.object)\n+\n         members = get_class_members(self.object, self.objpath, self.get_attr)\n         if not want_all:\n             if not self.options.members:\n@@ -2428,21 +2473,7 @@ class AttributeDocumenter(GenericAliasMixin, NewTypeMixin, SlotsMixin,  # type:\n     def update_annotations(self, parent: Any) -> None:\n         \"\"\"Update __annotations__ to support type_comment and so on.\"\"\"\n         try:\n-            annotations = dict(inspect.getannotations(parent))\n-            parent.__annotations__ = annotations\n-\n-            for cls in inspect.getmro(parent):\n-                try:\n-                    module = safe_getattr(cls, '__module__')\n-                    qualname = safe_getattr(cls, '__qualname__')\n-\n-                    analyzer = ModuleAnalyzer.for_module(module)\n-                    analyzer.analyze()\n-                    for (classname, attrname), annotation in analyzer.annotations.items():\n-                        if classname == qualname and attrname not in annotations:\n-                            annotations[attrname] = annotation\n-                except (AttributeError, PycodeError):\n-                    pass\n+            update_annotations(parent)\n         except TypeError:\n             # Failed to set __annotations__ (built-in, extensions, etc.)\n             pass\ndiff --git a/sphinx/ext/autodoc/importer.py b/sphinx/ext/autodoc/importer.py\nindex 477aae247..6fc007e79 100755\n--- a/sphinx/ext/autodoc/importer.py\n+++ b/sphinx/ext/autodoc/importer.py\n@@ -242,6 +242,34 @@ def get_object_members(subject: Any, objpath: List[str], attrgetter: Callable,\n     return members\n \n \n+def update_annotations(subject: Any) -> None:\n+    \"\"\"Update the __annotations__ of the subject to support type_comment and so on.\n+\n+    The annotations of the super classes are also merged into the annotations of\n+    the subject so that annotation only attributes (ex. ``attr: int``) inherited\n+    from the super classes are recognized as members of the subject (refs: #8801).\n+    \"\"\"\n+    try:\n+        annotations = dict(getannotations(subject))\n+        subject.__annotations__ = annotations  # type: ignore\n+    except TypeError:\n+        # Failed to set __annotations__ (built-in, extensions, etc.)\n+        return\n+\n+    for cls in getmro(subject):\n+        try:\n+            module = safe_getattr(cls, '__module__')\n+            qualname = safe_getattr(cls, '__qualname__')\n+\n+            analyzer = ModuleAnalyzer.for_module(module)\n+            analyzer.analyze()\n+            for (classname, attrname), annotation in analyzer.annotations.items():\n+                if classname == qualname and attrname not in annotations:\n+                    annotations[attrname] = annotation\n+        except (AttributeError, PycodeError):\n+            pass\n+\n+\n def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n                       ) -> Dict[str, \"ObjectMember\"]:\n     \"\"\"Get members and attributes of target class.\"\"\"\n",
+ "patch_lines": 163
+}

@@ -1,0 +1,174 @@
+{
+ "instance_id": "matplotlib__matplotlib-25442",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-08 21:49:19 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "3d40471d557e810b09922e4e341ed6c653d74f08",
+ "dispatcher_session": "session-71560796-4ffc-4585-8345-ac70677e0f77",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1608.7,
+ "finished_at": "2026-12-08 22:16:08 Asia/Shanghai",
+ "dispatcher_final": "修复完成并通过验收。\n\n**改动文件**：仅 `lib/matplotlib/offsetbox.py`\n\n**根因**：`DraggableBase`（`AnnotationBbox`/`DraggableAnnotation` 的拖动支持）在 `ref_artist.figure` 已为 `None`（艺术家被 remove 或图被回收）时，`_check_still_parented()` 会调用 `disconnect()`，而 `disconnect()` 通过 `self.canvas`（即 `ref_artist.figure.canvas`）断开回调，于是抛出 issue 中的 `AttributeError: 'NoneType' object has no attribute 'canvas'`。\n\n**修复**：`disconnect()` 先从 `ref_artist.figure` 取 canvas，为 `None` 时安全返回；新增 `_disconnect_control()` 安全断开 `motion_notify_event` 回调，`on_release()` 不再直接访问 `self.canvas`；保留原属性名以兼容 pickle。未改动任何测试文件，临时文件已清理（`figure.py` 的临时改动已完整还原）。\n\n**验证**（均在 sw",
+ "usage": {
+  "total": {
+   "miss": 75207,
+   "hit": 3154944,
+   "out": 33616,
+   "calls": 159,
+   "usd": 0.038967,
+   "usd_peak_list": 0.077934,
+   "turns": 7,
+   "tool_calls": 153
+  },
+  "dispatcher": {
+   "miss": 25715,
+   "hit": 253312,
+   "out": 2531,
+   "calls": 13,
+   "usd": 0.005844,
+   "usd_peak_list": 0.011687,
+   "turns": 5,
+   "tool_calls": 8
+  },
+  "fixer": {
+   "miss": 31056,
+   "hit": 2051328,
+   "out": 20215,
+   "calls": 88,
+   "usd": 0.021849,
+   "usd_peak_list": 0.043698,
+   "turns": 1,
+   "tool_calls": 88
+  },
+  "verifier": {
+   "miss": 18436,
+   "hit": 850304,
+   "out": 10870,
+   "calls": 58,
+   "usd": 0.011275,
+   "usd_peak_list": 0.022549,
+   "turns": 1,
+   "tool_calls": 57
+  }
+ },
+ "sessions": {
+  "session-71560796-4ffc-4585-8345-ac70677e0f77": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 5,
+   "tool_calls": 8,
+   "usage": {
+    "miss": 25715,
+    "hit": 253312,
+    "out": 2531,
+    "calls": 13
+   },
+   "max_call_input": 36445,
+   "mean_call_input": 21464,
+   "source": "live"
+  },
+  "session-e6422659-3163-4d1d-aebd-b2e29d95d46b": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 88,
+   "usage": {
+    "miss": 31056,
+    "hit": 2051328,
+    "out": 20215,
+    "calls": 88
+   },
+   "max_call_input": 43603,
+   "mean_call_input": 23663,
+   "source": "live"
+  },
+  "session-916b6e1a-af57-4391-8295-20da5a9e388a": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 57,
+   "usage": {
+    "miss": 18436,
+    "hit": 850304,
+    "out": 10870,
+    "calls": 58
+   },
+   "max_call_input": 25415,
+   "mean_call_input": 14978,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-110fac06-b75f-4561-8f2e-fa537d1f8166",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib 中 AnnotationBbox._check_still_parented 在 figure 已为 None 时触发 AttributeError 的缺陷",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-matplotlib-matplotlib-25442",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-64e78d79-42f0-4d9d-a114-360c35788a92",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "修复达标。lib/matplotlib/offsetbox.py 中 DraggableBase 现在在 ref_artist.figure 为 None 时不再访问 self.canvas（= figure.canvas）：_check_still_parented 调用 disconnect() 前已无 AttributeError，disconnect() 在 figure 为 None 时安全返回，新增 _disconnect_control() 复用 motion 回调（_c1）断开逻辑。官方环境测试通过：test_offsetbox.py 283 passed / 2 skipped，_check_still_parented 的 figure=None 路径在官方环境实测不抛异常；邻近 draggable/text 测试 90 passed / 8 skipped。",
+      "tests": "1) 在官方环境（swebtest = miniconda testbed 镜像，repo 挂载 /testbed）跑 `swebtest python -m pytest lib/matplotlib/tests/test_offsetbox.py -q -p no:cacheprovider` → 283 passed, 2 skipped。2) `swebtest python -m pytest lib/matplotlib/tests/test_legend.py::test_get_set_draggable lib/matplotlib/tests/test_legend.py:",
+      "at": "2026-12-08T14:15:40.091Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T14:15:40.092Z"
+   },
+   "prompt_chars": 1876,
+   "report": "根因：DraggableBase（DraggableAnnotation/AnnotationBbox 的拖动支持）在 ref_artist.figure 已为 None（艺术家被 remove / 图被回收）时调用 disconnect()，而 disconnect() 通过 self.canvas（= ref_artist.figure.canvas）断开回调，于是抛 AttributeError: 'NoneType' object has no attribute 'canvas'。现改为 disconnect()/断控回调都先从 ref_artist.figure 取 canvas，figure 为 None 时安全退出；on_release 也不再直接访问 self.canvas。复现用例通过，test_offsetbox/test_legend/test_cbook/test",
+   "verdict": null
+  },
+  {
+   "id": "task-64e78d79-42f0-4d9d-a114-360c35788a92",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-110fac06-b75f-4561-8f2e-fa537d1f8166（第 1 轮）：修复 matplotlib 中 AnnotationBbox._check_still_parented 在 figur…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1121,
+   "report": "修复达标。lib/matplotlib/offsetbox.py 中 DraggableBase 现在在 ref_artist.figure 为 None 时不再访问 self.canvas（= figure.canvas）：_check_still_parented 调用 disconnect() 前已无 AttributeError，disconnect() 在 figure 为 None 时安全返回，新增 _disconnect_control() 复用 motion 回调（_c1）断开逻辑。官方环境测试通过：test_offsetbox.py 283 passed / 2 skipped，_check_still_parented 的 figure=None 路径在官方环境实测不抛异常；邻近 draggable/text 测试 90 passed / 8 skipped。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/offsetbox.py b/lib/matplotlib/offsetbox.py\nindex 77768e7383..2c59fda17a 100755\n--- a/lib/matplotlib/offsetbox.py\n+++ b/lib/matplotlib/offsetbox.py\n@@ -1544,28 +1544,43 @@ class DraggableBase:\n         if self._check_still_parented() and self.got_artist:\n             self.finalize_offset()\n             self.got_artist = False\n-            self.canvas.mpl_disconnect(self._c1)\n+            self._disconnect_control()\n \n             if self._use_blit:\n                 self.ref_artist.set_animated(False)\n \n     def _check_still_parented(self):\n-        if self.ref_artist.figure is None:\n+        # ``self.figure`` (and hence ``self.canvas``) can be None if the\n+        # referenced artist has been removed from its figure in the meantime;\n+        # in that case simply drop all callbacks instead of touching the\n+        # (non-existent) canvas.\n+        fig = self.ref_artist.figure\n+        if fig is None:\n             self.disconnect()\n             return False\n         else:\n             return True\n \n+    def _disconnect_control(self):\n+        \"\"\"Disconnect the motion_notify_event callback, if any.\"\"\"\n+        c1 = getattr(self, \"_c1\", None)\n+        if c1 is None:\n+            return\n+        del self._c1\n+        canvas = self.ref_artist.figure.canvas if self.ref_artist.figure \\\n+            else None\n+        if canvas is not None:\n+            canvas.mpl_disconnect(c1)\n+\n     def disconnect(self):\n         \"\"\"Disconnect the callbacks.\"\"\"\n+        canvas = self.ref_artist.figure.canvas if self.ref_artist.figure \\\n+            else None\n+        if canvas is None:\n+            return\n         for cid in self.cids:\n-            self.canvas.mpl_disconnect(cid)\n-        try:\n-            c1 = self._c1\n-        except AttributeError:\n-            pass\n-        else:\n-            self.canvas.mpl_disconnect(c1)\n+            canvas.mpl_disconnect(cid)\n+        self._disconnect_control()\n \n     def save_offset(self):\n         pass\n",
+ "patch_lines": 57
+}

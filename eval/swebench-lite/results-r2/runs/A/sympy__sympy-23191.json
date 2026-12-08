@@ -1,0 +1,124 @@
+{
+ "instance_id": "sympy__sympy-23191",
+ "group": "A",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 23:14:15 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 3127s > 2400s"
+ ],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "231c44b6171f4113f5129cfadde6fbdaf1fc4ef7",
+ "dispatcher_session": "session-836ed1ba-2d56-4b5e-81a8-b8ecff6fc366",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 3128.2,
+ "finished_at": "2026-12-09 00:06:23 Asia/Shanghai",
+ "dispatcher_final": "fixer 仍在运行（已推进到第 62 步，正在用 swebtest 检查 BasisDependent 的打印路径），没真卡住，只是节奏慢。我不打断它，等它收尾。",
+ "usage": {
+  "total": {
+   "miss": 66742,
+   "hit": 5869824,
+   "out": 38015,
+   "calls": 146,
+   "usd": 0.048028,
+   "usd_peak_list": 0.096057,
+   "turns": 4,
+   "tool_calls": 143
+  },
+  "dispatcher": {
+   "miss": 10444,
+   "hit": 102400,
+   "out": 3089,
+   "calls": 8,
+   "usd": 0.00355,
+   "usd_peak_list": 0.007099,
+   "turns": 3,
+   "tool_calls": 5
+  },
+  "fixer": {
+   "miss": 56298,
+   "hit": 5767424,
+   "out": 34926,
+   "calls": 138,
+   "usd": 0.044479,
+   "usd_peak_list": 0.088957,
+   "turns": 1,
+   "tool_calls": 138
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-836ed1ba-2d56-4b5e-81a8-b8ecff6fc366": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 5,
+   "usage": {
+    "miss": 10444,
+    "hit": 102400,
+    "out": 3089,
+    "calls": 8
+   },
+   "max_call_input": 22481,
+   "mean_call_input": 14106,
+   "source": "live"
+  },
+  "session-d36b8bd2-c193-4619-bded-e1b370b139ec": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 138,
+   "usage": {
+    "miss": 56298,
+    "hit": 5767424,
+    "out": 34926,
+    "calls": 138
+   },
+   "max_call_input": 81135,
+   "mean_call_input": 42201,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-c730705a-7209-4028-b23d-c5392db13f3a",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 issue 23191：pretty printer 打印含 sympy.vector 基向量（k_C/i_C 等）的乘积分式时，基向量被挤到外框右侧导致输出错乱",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 3246,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/_one.py b/_one.py\nnew file mode 100644\nindex 0000000000..3045fb68ea\n--- /dev/null\n+++ b/_one.py\n@@ -0,0 +1,8 @@\n+from sympy import *\n+from sympy.vector import CoordSys3D\n+from sympy.printing.pretty.pretty import PrettyPrinter\n+x, y, t, j = symbols('x y t j')\n+e = CoordSys3D('e')\n+expr = (x/y)**t*e.j\n+pp = PrettyPrinter()\n+print(repr(pp._print(expr)))\ndiff --git a/sympy/printing/pretty/pretty.py b/sympy/printing/pretty/pretty.py\nold mode 100755\nnew mode 100644\nindex 66461181d0..80ef678c4e\n--- a/sympy/printing/pretty/pretty.py\n+++ b/sympy/printing/pretty/pretty.py\n@@ -20,7 +20,7 @@\n from sympy.printing.pretty.stringpict import prettyForm, stringPict\n from sympy.printing.pretty.pretty_symbology import hobj, vobj, xobj, \\\n     xsym, pretty_symbol, pretty_atom, pretty_use_unicode, greek_unicode, U, \\\n-    pretty_try_use_unicode,  annotated\n+    pretty_try_use_unicode,  annotated, line_width\n \n # rename for usage from outside\n pprint_use_unicode = pretty_use_unicode\n@@ -1145,24 +1145,48 @@ def _print_BasisDependent(self, expr):\n                 tempstr = partstr\n                 tempstr = tempstr.replace(vectstrs[i], '')\n                 if '\\N{right parenthesis extension}' in tempstr:   # If scalar is a fraction\n-                    for paren in range(len(tempstr)):\n+                    # The basis vector goes right after the closing\n+                    # parenthesis of the scalar (the last parenthesis\n+                    # extension, i.e. the bottom right hook), and not after\n+                    # the first extension found, which may belong to a\n+                    # parenthesis inside e.g. the numerator.\n+                    bottom_hook = tempstr.rfind(\n+                        '\\N{right parenthesis extension}')\n+                    if bottom_hook >= 0:\n                         flag[i] = 1\n-                        if tempstr[paren] == '\\N{right parenthesis extension}':\n-                            tempstr = tempstr[:paren] + '\\N{right parenthesis extension}'\\\n-                                         + ' '  + vectstrs[i] + tempstr[paren + 1:]\n-                            break\n+                        tempstr = tempstr[:bottom_hook] + \\\n+                            '\\N{right parenthesis extension}' + ' ' + \\\n+                            vectstrs[i] + tempstr[bottom_hook + 1:]\n                 elif '\\N{RIGHT PARENTHESIS LOWER HOOK}' in tempstr:\n                     flag[i] = 1\n                     tempstr = tempstr.replace('\\N{RIGHT PARENTHESIS LOWER HOOK}',\n                                         '\\N{RIGHT PARENTHESIS LOWER HOOK}'\n                                         + ' ' + vectstrs[i])\n                 else:\n-                    tempstr = tempstr.replace('\\N{RIGHT PARENTHESIS UPPER HOOK}',\n-                                        '\\N{RIGHT PARENTHESIS UPPER HOOK}'\n-                                        + ' ' + vectstrs[i])\n+                    # The basis vector follows the closing parenthesis\n+                    # below the baseline (on the line of the opening\n+                    # parenthesis on the first line it would end up in the\n+                    # middle of the scalar).\n+                    newlines = tempstr.split('\\n')\n+                    baseline = len(newlines) - 1 - newlines[::-1].index(\n+                        '\\N{RIGHT PARENTHESIS UPPER HOOK}')\n+                    for lineno in range(baseline, len(newlines)):\n+                        if '\\N{RIGHT PARENTHESIS UPPER HOOK}' in newlines[lineno]:\n+                            hook = newlines[lineno].index(\n+                                '\\N{RIGHT PARENTHESIS UPPER HOOK}')\n+                            newlines[lineno] = newlines[lineno][:hook + 1] + \\\n+                                ' ' + vectstrs[i] + newlines[lineno][hook + 1:]\n+                            print('DBG inserted at', lineno, repr(newlines[lineno]))\n+                            break\n+                    tempstr = '\\n'.join(newlines)\n                 o1[i] = tempstr\n \n-        o1 = [x.split('\\n') for x in o1]\n+        # Pad the lines of each part to the same width: the parts are glued\n+        # together line by line below without taking the width of their\n+        # columns into account.\n+        o1 = [[line + ' '*(max(map(len, part.split('\\n'))) - len(line))\n+               for line in part.split('\\n')]\n+              for part in o1]\n         n_newlines = max([len(x) for x in o1])  # Width of part in its pretty form\n \n         if 1 in flag:                           # If there was a fractional scalar\n",
+ "patch_lines": 87
+}

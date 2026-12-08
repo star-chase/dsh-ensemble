@@ -1,0 +1,124 @@
+{
+ "instance_id": "matplotlib__matplotlib-25079",
+ "group": "B",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-08 18:47:51 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 3422s > 2400s"
+ ],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "7a84035448fbade440c70ee403291f97b3480cf9",
+ "owner_session": "session-b9c1c7b1-739c-4069-a5fd-510c0a7aa723",
+ "direct_task": "task-0df9c2f0-59ae-4f94-bb6d-78ad3cf13ac7",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 3423.0,
+ "finished_at": "2026-12-08 19:44:54 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 50432,
+   "hit": 4243584,
+   "out": 29303,
+   "calls": 114,
+   "usd": 0.036074,
+   "usd_peak_list": 0.072147,
+   "turns": 1,
+   "tool_calls": 114
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 50432,
+   "hit": 4243584,
+   "out": 29303,
+   "calls": 114,
+   "usd": 0.036074,
+   "usd_peak_list": 0.072147,
+   "turns": 1,
+   "tool_calls": 114
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-b9c1c7b1-739c-4069-a5fd-510c0a7aa723": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-d8023e5c-d7d7-445e-a820-90ba8d8f83a8": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 114,
+   "usage": {
+    "miss": 50432,
+    "hit": 4243584,
+    "out": 29303,
+    "calls": 114
+   },
+   "max_call_input": 73009,
+   "mean_call_input": 37667,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-0df9c2f0-59ae-4f94-bb6d-78ad3cf13ac7",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 matplotlib__matplotlib-25079 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 4106,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/_probe_25079.py b/_probe_25079.py\nnew file mode 100644\nindex 0000000000..927b997597\n--- /dev/null\n+++ b/_probe_25079.py\n@@ -0,0 +1,23 @@\n+import matplotlib\n+matplotlib.use('agg')\n+import matplotlib.pyplot as plt\n+from matplotlib import colors\n+import numpy as np\n+\n+orig = colors.LogNorm.autoscale_None\n+\n+def patched(self, *a, **k):\n+    print(\"autoscale_None\", self.vmin, self.vmax, k)\n+    return orig(self, *a, **k)\n+\n+colors.LogNorm.autoscale_None = patched\n+\n+rng = np.random.default_rng(0)\n+img = rng.uniform(1, 5, (25, 25))\n+fig, ax = plt.subplots()\n+plot = ax.pcolormesh(img)\n+cbar = fig.colorbar(plot, ax=ax)\n+plot.norm = colors.LogNorm(1, 5)\n+print(\"after set norm\")\n+plot.norm.autoscale(plot._A)\n+print(\"vmin\", plot.norm.vmin, \"vmax\", plot.norm.vmax)\ndiff --git a/_repro_25079.py b/_repro_25079.py\nnew file mode 100644\nindex 0000000000..61468bd2d9\n--- /dev/null\n+++ b/_repro_25079.py\n@@ -0,0 +1,25 @@\n+import matplotlib\n+matplotlib.use('agg')\n+import matplotlib.pyplot as plt\n+from matplotlib.colors import LogNorm, Normalize, SymLogNorm, PowerNorm\n+import numpy as np\n+rng = np.random.default_rng(0)\n+img = rng.uniform(1, 5, (25, 25))\n+fig, ax = plt.subplots(layout=\"constrained\")\n+plot = ax.pcolormesh(img)\n+cbar = fig.colorbar(plot, ax=ax)\n+plot.norm = LogNorm(1, 5)\n+plot.autoscale()\n+fig.canvas.draw()\n+print(\"norm\", plot.norm.vmin, plot.norm.vmax)\n+fig.colorbar(plot, ax=ax)\n+fig.canvas.draw()\n+print(\"ok\")\n+\n+# unset norm\n+fig, ax = plt.subplots()\n+pc = ax.pcolormesh(img)\n+fig.colorbar(pc, ax=ax)\n+pc.norm = SymLogNorm(1, vmin=1, vmax=5)\n+fig.canvas.draw()\n+print(\"symlog ok\", pc.norm.vmin, pc.norm.vmax)\ndiff --git a/lib/matplotlib/colorbar.py b/lib/matplotlib/colorbar.py\nindex 966eb0760b..95f532379e 100755\n--- a/lib/matplotlib/colorbar.py\n+++ b/lib/matplotlib/colorbar.py\n@@ -1100,12 +1100,15 @@ class Colorbar:\n         if self._extend_upper():\n             b = np.hstack((b, b[-1] + 1))\n \n-        # transform from 0-1 to vmin-vmax:\n-        if not self.norm.scaled():\n-            self.norm.vmin = 0\n-            self.norm.vmax = 1\n-        self.norm.vmin, self.norm.vmax = mtransforms.nonsingular(\n-            self.norm.vmin, self.norm.vmax, expander=0.1)\n+        # transform from 0-1 to vmin-vmax.  Block the norm's callbacks while\n+        # updating its limits, so that listeners are never notified of a\n+        # half-updated norm (e.g. a LogNorm with a non-positive limit).\n+        with self.norm.callbacks.blocked():\n+            if not self.norm.scaled():\n+                self.norm.vmin = 0\n+                self.norm.vmax = 1\n+            self.norm.vmin, self.norm.vmax = mtransforms.nonsingular(\n+                self.norm.vmin, self.norm.vmax, expander=0.1)\n         if (not isinstance(self.norm, colors.BoundaryNorm) and\n                 (self.boundaries is None)):\n             b = self.norm.inverse(b)\ndiff --git a/lib/matplotlib/colors.py b/lib/matplotlib/colors.py\nindex f9e4dcbd62..f3d3495c08 100755\n--- a/lib/matplotlib/colors.py\n+++ b/lib/matplotlib/colors.py\n@@ -1362,7 +1362,18 @@ class Normalize:\n \n     def autoscale(self, A):\n         \"\"\"Set *vmin*, *vmax* to min, max of *A*.\"\"\"\n-        self.vmin = self.vmax = None\n+        with self.callbacks.blocked():\n+            # Pause the callbacks to avoid triggering listener updates\n+            # until we've updated vmin and vmax.\n+            self.vmin = self.vmax = None\n+            A = np.asanyarray(A)\n+            if self.vmin is None and A.size:\n+                self.vmin = A.min()\n+            if self.vmax is None and A.size:\n+                self.vmax = A.max()\n+        # Notify the listeners once both limits are set, so that they never\n+        # act on a half-updated norm (e.g. a LogNorm with a non-positive\n+        # limit cannot build its scale).\n         self.autoscale_None(A)\n \n     def autoscale_None(self, A):\n",
+ "patch_lines": 110
+}

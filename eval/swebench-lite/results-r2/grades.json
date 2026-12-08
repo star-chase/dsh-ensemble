@@ -1,0 +1,318 @@
+{
+ "A/matplotlib__matplotlib-25079": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-0"
+ },
+ "A/django__django-12747": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-1"
+ },
+ "B/matplotlib__matplotlib-25079": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-2"
+ },
+ "A/django__django-11179": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-3"
+ },
+ "B/django__django-11179": {
+  "resolved": false,
+  "empty_patch": true
+ },
+ "B/django__django-12747": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 2,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-5"
+ },
+ "B/django__django-11848": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-6"
+ },
+ "B/sympy__sympy-14024": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 2,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-6"
+ },
+ "B/django__django-11583": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-8"
+ },
+ "A/sympy__sympy-14024": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 2,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-9"
+ },
+ "A/django__django-11583": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-10"
+ },
+ "A/django__django-11848": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-10"
+ },
+ "B/mwaskom__seaborn-3407": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-12"
+ },
+ "A/mwaskom__seaborn-3407": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-13"
+ },
+ "B/sympy__sympy-17655": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-14"
+ },
+ "A/sympy__sympy-17655": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-15"
+ },
+ "B/django__django-13933": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-16"
+ },
+ "B/sympy__sympy-15308": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-17"
+ },
+ "A/django__django-13933": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-18"
+ },
+ "B/matplotlib__matplotlib-25442": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-19"
+ },
+ "B/sphinx-doc__sphinx-10325": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-19"
+ },
+ "A/sympy__sympy-15308": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-21"
+ },
+ "B/sphinx-doc__sphinx-8801": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-22"
+ },
+ "B/sympy__sympy-17022": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-23"
+ },
+ "A/matplotlib__matplotlib-25442": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-24"
+ },
+ "B/pytest-dev__pytest-5413": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-25"
+ },
+ "B/scikit-learn__scikit-learn-10949": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 1,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-25"
+ },
+ "A/sphinx-doc__sphinx-10325": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-27"
+ },
+ "B/sympy__sympy-23191": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 1,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-28"
+ },
+ "A/sphinx-doc__sphinx-8801": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-29"
+ },
+ "B/matplotlib__matplotlib-25311": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-30"
+ },
+ "B/matplotlib__matplotlib-23476": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-31"
+ },
+ "B/sympy__sympy-20590": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-B-31"
+ },
+ "A/sympy__sympy-17022": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-33"
+ },
+ "A/scikit-learn__scikit-learn-10949": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-34"
+ },
+ "A/pytest-dev__pytest-5413": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-35"
+ },
+ "A/sympy__sympy-23191": {
+  "resolved": false,
+  "patch_applied": true,
+  "f2p_fail": 1,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-36"
+ },
+ "A/matplotlib__matplotlib-25311": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-37"
+ },
+ "A/sympy__sympy-20590": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-38"
+ },
+ "A/matplotlib__matplotlib-23476": {
+  "resolved": true,
+  "patch_applied": true,
+  "f2p_fail": 0,
+  "p2p_fail": 0,
+  "infra_failure": false,
+  "run_id": "dsh-ensemble-results-r2-A-39"
+ }
+}

@@ -1,0 +1,122 @@
+{
+ "instance_id": "sympy__sympy-14024",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 19:49:33 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "3b49c3bc4d129471dd4fe5eceffb5b01019f203a",
+ "owner_session": "session-9db2d27f-21b3-4ef2-afdd-69be94b03f12",
+ "direct_task": "task-7ea24b84-a384-4a97-b042-c57f492ab910",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 161.0,
+ "finished_at": "2026-12-08 19:52:14 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 27773,
+   "hit": 1326080,
+   "out": 12299,
+   "calls": 65,
+   "usd": 0.014784,
+   "usd_peak_list": 0.029569,
+   "turns": 1,
+   "tool_calls": 65
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 27773,
+   "hit": 1326080,
+   "out": 12299,
+   "calls": 65,
+   "usd": 0.014784,
+   "usd_peak_list": 0.029569,
+   "turns": 1,
+   "tool_calls": 65
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-9db2d27f-21b3-4ef2-afdd-69be94b03f12": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 0,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 0
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-fb56ca58-9e7d-4ee4-b1d4-2a22fd95ed93": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 65,
+   "usage": {
+    "miss": 27773,
+    "hit": 1326080,
+    "out": 12299,
+    "calls": 65
+   },
+   "max_call_input": 35969,
+   "mean_call_input": 20829,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-7ea24b84-a384-4a97-b042-c57f492ab910",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-14024 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1018,
+   "report": "在 powsimp 的 combine='base' 分支中，当同一指数 e 下同时出现互为相反数的数值底（如 2 与 -2）时，不再把它们合并成一个底（合并会得到 (-1)**e，分支对非整数指数不成立）。修复后 (-2)**x*2**(-x) 不再被 simplify 变成 (-1)**x，符号 a（integer,positive）情形 (-a)**x*a**(-x) 仍化简为 (-1)**x，两者在 x=-10/3 处的数值现在一致（0.5-0.866i）。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/simplify/powsimp.py b/sympy/simplify/powsimp.py\nindex a7fd30e11..81d566c4b 100755\n--- a/sympy/simplify/powsimp.py\n+++ b/sympy/simplify/powsimp.py\n@@ -412,7 +412,15 @@ def update(b):\n \n             if len(bases) == 1:\n                 new_base = bases[0]\n-            elif e.is_integer or force:\n+            elif (e.is_integer or force) and not any(\n+                    -bi in bases and bi.is_negative and bi.is_Number\n+                    for bi in bases):\n+                # Joining the bases is only valid if the sign of the\n+                # combined base is known. When both b and -b are present\n+                # and b is a Number (e.g. 2 and -2) joining them gives\n+                # (-1)**e which differs in branch for non-integer e, e.g.\n+                # (-2)**x*2**(-x) != (-1)**x for non-integer x, so keep\n+                # such bases apart.\n                 new_base = expr.func(*bases)\n             else:\n                 # see which ones can be joined\n",
+ "patch_lines": 21
+}

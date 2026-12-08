@@ -18,3 +18,174 @@
 - DEEPSEEK_API_KEY 只用 [ -n ] 检查；不打印、不记录。
 
 ## 运行日志（脚本自动追加）
+- 2026-12-08 10:53:15 Asia/Shanghai [orchestrator] pid 1836171 started; waiting until 2026-12-08 18:00:30 before the first real model call
+- 2026-12-08 10:53 Asia/Shanghai 定时进程已启动：PID 1836171（独立 session，gid=docker）。启动命令（不含密钥，密钥来自启动环境变量）：cd /workspace/dsh-plugin-sketch-r2 && nohup setsid sg docker -c "/workspace/dsh-plugin-sketch-r2/eval/swebench-lite/r2_launch.sh" > /workspace/swebench-lite-work-r2/r2-launch.out 2>&1 < /dev/null &
+- 日志：/workspace/swebench-lite-work-r2/r2-orchestrator.log（总控）、r2-run.log（run.sh/runner）、r2-grader.log、r2-final-eval.log；DSH 日志在 dsh-home-swebench-eval/logs/。停止：touch eval/swebench-lite/STOP（不再开新运行）或 kill 1836171（不要杀 3083 端口的进程）。
+- 2026-12-08 18:47:43 Asia/Shanghai [orchestrator] pid 62861 started; waiting until 2026-12-08 18:46:43 before the first real model call
+- 2026-12-08 18:47:43 Asia/Shanghai [orchestrator] wait over; preflight
+- 2026-12-08 18:47:43 Asia/Shanghai [orchestrator] grader pid 62929; caps: run $0.40 / 12000000 input tok / 2400 s, total $5.0 (standard price)
+- 2026-12-08 18:47:43 Asia/Shanghai [orchestrator] run.sh full attempt 1 (finished runs so far: 0/40)
+- 2026-12-08 18:47:43 Asia/Shanghai [heartbeat] finished A 0/20, B 0/20; graded resolved so far A 0, B 0; spent (finished runs, standard price) $0.000; in-flight $0.000; cumulative incl. in-flight $0.000 / cap $5.00
+- 2026-12-08 18:47:48 Asia/Shanghai start mode=full mock=False groups=['A', 'B'] n=20 spent_before=$0.0000 plugin=fb435f2 caps={'run_usd_peak': 0.4, 'run_input_tokens': 12000000, 'run_wall_s': 2400, 'total_usd_peak': 5.0} no_task_s=180 projection_stop=False results=results-r2
+- 2026-12-08 18:47:48 Asia/Shanghai run A matplotlib__matplotlib-25079 ...
+- 2026-12-08 18:47:51 Asia/Shanghai run B matplotlib__matplotlib-25079 ...
+- 2026-12-08 18:47 Asia/Shanghai 【重启说明】17:31 的整机重启杀掉了第一次启动的定时进程（PID 1836171，等待期间被杀，没有发出任何真实调用），重启还清掉了 docker、/workspace/swebench-venv/.venv 和所有 node_modules。已恢复：apt docker.io 26.1.5（data-root=/workspace/docker-data，socket 仍为 root:docker 0660，box 已加入 docker 组）、swebench 5.0.2 venv（Python 3.11.18，datasets 5.2.0）、dsh-sandbox-022 的 npm ci（@deepseek-ai/dsh 0.2.2-rc.5）、20 个实例镜像重新拉取（Docker Hub swebench/sweb.eval.*）。mock 干跑通过（A 组按 30s 墙钟上限取消、B 组完成、caps 写入记录、leak_scan clean）。
+- 2026-12-08 18:47:43 Asia/Shanghai 【重新启动】用 SWEB_NOT_BEFORE=2026-12-08 18:46:43 重新启动 r2_launch.sh，新 PID 62861（独立 session，gid=docker）。上限不变：单次 2400 s / $0.40 / 12M 输入 token，总 $5（标准价）。
+- 2026-12-08 18:58:14 Asia/Shanghai done A matplotlib__matplotlib-25079 status=completed wall=625.8s tok miss/hit/out=53740/2037248/27414 $0.0583 peak ($0.0292 offpeak) patch_lines=94 | spent peak $0.058, projection $2.333
+- 2026-12-08 18:58:14 Asia/Shanghai run A django__django-12747 ...
+- 2026-12-08 19:01:17 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/matplotlib__matplotlib-25079
+- 2026-12-08 19:04:53 Asia/Shanghai [graded] A/matplotlib__matplotlib-25079 resolved=False status=completed wall=625.8s $0.0583 peak ($0.0292 actual) patch_lines=94
+- 2026-12-08 19:18:19 Asia/Shanghai [heartbeat] finished A 1/20, B 0/20; graded resolved so far A 0, B 0; spent (finished runs, standard price) $0.058; in-flight $0.106; cumulative incl. in-flight $0.164 / cap $5.00
+- 2026-12-08 19:44:55 Asia/Shanghai done B matplotlib__matplotlib-25079 status=cap_exceeded wall=3423.0s tok miss/hit/out=50432/4243584/29303 $0.0721 peak ($0.0361 offpeak) patch_lines=110 | spent peak $0.130, projection $2.609
+- 2026-12-08 19:44:55 Asia/Shanghai run B django__django-12747 ...
+- 2026-12-08 19:44:55 Asia/Shanghai done A django__django-12747 status=cap_exceeded wall=2800.1s tok miss/hit/out=44081/1517056/16178 $0.0398 peak ($0.0199 offpeak) patch_lines=14 | spent peak $0.170, projection $2.270
+- 2026-12-08 19:44:55 Asia/Shanghai run A django__django-11179 ...
+- 2026-12-08 19:45:42 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: A/django__django-12747, B/matplotlib__matplotlib-25079
+- 2026-12-08 19:47:30 Asia/Shanghai [graded] A/django__django-12747 resolved=True status=cap_exceeded wall=2800.1s $0.0398 peak ($0.0199 actual) patch_lines=14
+- 2026-12-08 19:47:30 Asia/Shanghai [graded] B/matplotlib__matplotlib-25079 resolved=False status=cap_exceeded wall=3423.0s $0.0721 peak ($0.0361 actual) patch_lines=110
+- 2026-12-08 19:47:40 Asia/Shanghai done A django__django-11179 status=completed wall=165.7s tok miss/hit/out=24239/648192/12411 $0.0248 peak ($0.0124 offpeak) patch_lines=12 | spent peak $0.195, projection $1.950
+- 2026-12-08 19:47:40 Asia/Shanghai run A sympy__sympy-14024 ...
+- 2026-12-08 19:49:01 Asia/Shanghai done B django__django-12747 status=completed wall=246.7s tok miss/hit/out=19552/806784/11319 $0.0231 peak ($0.0116 offpeak) patch_lines=21 | spent peak $0.218, projection $1.745
+- 2026-12-08 19:49:01 Asia/Shanghai run B django__django-11179 ...
+- 2026-12-08 19:49:33 Asia/Shanghai done B django__django-11179 status=completed wall=31.9s tok miss/hit/out=4644/86912/2101 $0.0042 peak ($0.0021 offpeak) patch_lines=0 | spent peak $0.222, projection $1.483
+- 2026-12-08 19:49:33 Asia/Shanghai run B sympy__sympy-14024 ...
+- 2026-12-08 19:50:30 Asia/Shanghai [grader] grading 3 finished run(s) with the official harness: A/django__django-11179, B/django__django-11179, B/django__django-12747
+- 2026-12-08 19:51:22 Asia/Shanghai [graded] A/django__django-11179 resolved=True status=completed wall=165.7s $0.0248 peak ($0.0124 actual) patch_lines=12
+- 2026-12-08 19:51:22 Asia/Shanghai [graded] B/django__django-11179 resolved=False status=completed wall=31.9s $0.0042 peak ($0.0021 actual) patch_lines=0 EMPTY_PATCH
+- 2026-12-08 19:51:22 Asia/Shanghai [graded] B/django__django-12747 resolved=False status=completed wall=246.7s $0.0231 peak ($0.0116 actual) patch_lines=21
+- 2026-12-08 19:51:22 Asia/Shanghai [heartbeat] finished A 3/20, B 3/20; graded resolved so far A 2, B 0; spent (finished runs, standard price) $0.222; in-flight $0.069; cumulative incl. in-flight $0.291 / cap $5.00
+- 2026-12-08 19:52:14 Asia/Shanghai done B sympy__sympy-14024 status=completed wall=161.0s tok miss/hit/out=27773/1326080/12299 $0.0296 peak ($0.0148 offpeak) patch_lines=21 | spent peak $0.252, projection $1.440
+- 2026-12-08 19:52:14 Asia/Shanghai run B django__django-11848 ...
+- 2026-12-08 19:53:06 Asia/Shanghai done B django__django-11848 status=completed wall=51.8s tok miss/hit/out=9594/235136/4331 $0.0090 peak ($0.0045 offpeak) patch_lines=32 | spent peak $0.261, projection $1.305
+- 2026-12-08 19:53:06 Asia/Shanghai run B django__django-11583 ...
+- 2026-12-08 19:54:22 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: B/django__django-11848, B/sympy__sympy-14024
+- 2026-12-08 19:55:06 Asia/Shanghai [graded] B/django__django-11848 resolved=True status=completed wall=51.8s $0.0090 peak ($0.0045 actual) patch_lines=32
+- 2026-12-08 19:55:06 Asia/Shanghai [graded] B/sympy__sympy-14024 resolved=False status=completed wall=161.0s $0.0296 peak ($0.0148 actual) patch_lines=21
+- 2026-12-08 20:18:06 Asia/Shanghai done B django__django-11583 status=completed wall=1500.4s tok miss/hit/out=37508/2026752/19538 $0.0446 peak ($0.0223 offpeak) patch_lines=32 | spent peak $0.306, projection $1.358
+- 2026-12-08 20:18:07 Asia/Shanghai run B mwaskom__seaborn-3407 ...
+- 2026-12-08 20:18:16 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: B/django__django-11583
+- 2026-12-08 20:18:43 Asia/Shanghai [graded] B/django__django-11583 resolved=True status=completed wall=1500.4s $0.0446 peak ($0.0223 actual) patch_lines=32
+- 2026-12-08 20:19:17 Asia/Shanghai done A sympy__sympy-14024 status=cap_exceeded wall=1896.6s tok miss/hit/out=88907/12215680/60517 $0.1644 peak ($0.0822 offpeak) patch_lines=88 | spent peak $0.470, projection $1.880
+- 2026-12-08 20:19:17 Asia/Shanghai run A django__django-11848 ...
+- 2026-12-08 20:41:42 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/sympy__sympy-14024
+- 2026-12-08 20:42:09 Asia/Shanghai [graded] A/sympy__sympy-14024 resolved=False status=cap_exceeded wall=1896.6s $0.1644 peak ($0.0822 actual) patch_lines=88
+- 2026-12-08 20:42:09 Asia/Shanghai [heartbeat] finished A 4/20, B 6/20; graded resolved so far A 2, B 2; spent (finished runs, standard price) $0.470; in-flight $0.047; cumulative incl. in-flight $0.517 / cap $5.00
+- 2026-12-08 20:42:25 Asia/Shanghai done A django__django-11848 status=completed wall=1388.2s tok miss/hit/out=22185/387456/9423 $0.0193 peak ($0.0097 offpeak) patch_lines=19 | spent peak $0.489, projection $1.779
+- 2026-12-08 20:42:25 Asia/Shanghai run A django__django-11583 ...
+- 2026-12-08 20:44:28 Asia/Shanghai done A django__django-11583 status=completed wall=122.3s tok miss/hit/out=21246/389248/11031 $0.0209 peak ($0.0105 offpeak) patch_lines=33 | spent peak $0.510, projection $1.701
+- 2026-12-08 20:44:28 Asia/Shanghai run A mwaskom__seaborn-3407 ...
+- 2026-12-08 20:45:09 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: A/django__django-11583, A/django__django-11848
+- 2026-12-08 20:45:58 Asia/Shanghai [graded] A/django__django-11583 resolved=True status=completed wall=122.3s $0.0209 peak ($0.0105 actual) patch_lines=33
+- 2026-12-08 20:45:58 Asia/Shanghai [graded] A/django__django-11848 resolved=True status=completed wall=1388.2s $0.0193 peak ($0.0097 actual) patch_lines=19
+- 2026-12-08 21:14:03 Asia/Shanghai done B mwaskom__seaborn-3407 status=cap_exceeded wall=3356.1s tok miss/hit/out=55662/5141632/26308 $0.0754 peak ($0.0377 offpeak) patch_lines=271 | spent peak $0.586, projection $1.802
+- 2026-12-08 21:14:03 Asia/Shanghai run B sympy__sympy-17655 ...
+- 2026-12-08 21:15:01 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: B/mwaskom__seaborn-3407
+- 2026-12-08 21:16:13 Asia/Shanghai done A mwaskom__seaborn-3407 status=completed wall=1905.5s tok miss/hit/out=49261/964864/17073 $0.0391 peak ($0.0196 offpeak) patch_lines=132 | spent peak $0.625, projection $1.785
+- 2026-12-08 21:16:13 Asia/Shanghai run A sympy__sympy-17655 ...
+- 2026-12-08 21:20:58 Asia/Shanghai [graded] B/mwaskom__seaborn-3407 resolved=False status=cap_exceeded wall=3356.1s $0.0754 peak ($0.0377 actual) patch_lines=271
+- 2026-12-08 21:20:58 Asia/Shanghai [heartbeat] finished A 6/20, B 7/20; graded resolved so far A 4, B 2; spent (finished runs, standard price) $0.586; in-flight $0.022; cumulative incl. in-flight $0.607 / cap $5.00
+- 2026-12-08 21:23:48 Asia/Shanghai done B sympy__sympy-17655 status=completed wall=585.6s tok miss/hit/out=22627/892800/10479 $0.0235 peak ($0.0118 offpeak) patch_lines=105 | spent peak $0.648, projection $1.729
+- 2026-12-08 21:23:48 Asia/Shanghai run B django__django-13933 ...
+- 2026-12-08 21:23:58 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: A/mwaskom__seaborn-3407, B/sympy__sympy-17655
+- 2026-12-08 21:29:39 Asia/Shanghai [graded] A/mwaskom__seaborn-3407 resolved=False status=completed wall=1905.5s $0.0391 peak ($0.0196 actual) patch_lines=132
+- 2026-12-08 21:29:39 Asia/Shanghai [graded] B/sympy__sympy-17655 resolved=True status=completed wall=585.6s $0.0235 peak ($0.0118 actual) patch_lines=105
+- 2026-12-08 21:31:09 Asia/Shanghai done A sympy__sympy-17655 status=completed wall=895.4s tok miss/hit/out=43855/1339392/26173 $0.0501 peak ($0.0250 offpeak) patch_lines=110 | spent peak $0.698, projection $1.746
+- 2026-12-08 21:31:09 Asia/Shanghai run A django__django-13933 ...
+- 2026-12-08 21:31:29 Asia/Shanghai done B django__django-13933 status=completed wall=460.6s tok miss/hit/out=22965/988672/11080 $0.0249 peak ($0.0124 offpeak) patch_lines=144 | spent peak $0.723, projection $1.702
+- 2026-12-08 21:31:29 Asia/Shanghai run B sympy__sympy-15308 ...
+- 2026-12-08 21:33:17 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: A/sympy__sympy-17655, B/django__django-13933
+- 2026-12-08 21:34:16 Asia/Shanghai [graded] A/sympy__sympy-17655 resolved=True status=completed wall=895.4s $0.0501 peak ($0.0250 actual) patch_lines=110
+- 2026-12-08 21:34:16 Asia/Shanghai [graded] B/django__django-13933 resolved=True status=completed wall=460.6s $0.0249 peak ($0.0124 actual) patch_lines=144
+- 2026-12-08 21:34:18 Asia/Shanghai done B sympy__sympy-15308 status=completed wall=168.8s tok miss/hit/out=11995/422272/7069 $0.0139 peak ($0.0070 offpeak) patch_lines=30 | spent peak $0.737, projection $1.638
+- 2026-12-08 21:34:18 Asia/Shanghai run B matplotlib__matplotlib-25442 ...
+- 2026-12-08 21:41:26 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: B/sympy__sympy-15308
+- 2026-12-08 21:41:37 Asia/Shanghai done A django__django-13933 status=completed wall=628.6s tok miss/hit/out=47898/1459456/31071 $0.0575 peak ($0.0288 offpeak) patch_lines=41 | spent peak $0.795, projection $1.673
+- 2026-12-08 21:41:37 Asia/Shanghai run A sympy__sympy-15308 ...
+- 2026-12-08 21:41:51 Asia/Shanghai [graded] B/sympy__sympy-15308 resolved=False status=completed wall=168.8s $0.0139 peak ($0.0070 actual) patch_lines=30
+- 2026-12-08 21:45:11 Asia/Shanghai done B matplotlib__matplotlib-25442 status=completed wall=652.8s tok miss/hit/out=13408/386432/7852 $0.0150 peak ($0.0075 offpeak) patch_lines=58 | spent peak $0.810, projection $1.619
+- 2026-12-08 21:45:11 Asia/Shanghai run B sphinx-doc__sphinx-10325 ...
+- 2026-12-08 21:46:35 Asia/Shanghai done B sphinx-doc__sphinx-10325 status=completed wall=84.1s tok miss/hit/out=13179/384512/5578 $0.0123 peak ($0.0062 offpeak) patch_lines=56 | spent peak $0.822, projection $1.566
+- 2026-12-08 21:46:35 Asia/Shanghai run B sphinx-doc__sphinx-8801 ...
+- 2026-12-08 21:47:23 Asia/Shanghai [grader] grading 3 finished run(s) with the official harness: A/django__django-13933, B/matplotlib__matplotlib-25442, B/sphinx-doc__sphinx-10325
+- 2026-12-08 21:47:56 Asia/Shanghai done B sphinx-doc__sphinx-8801 status=completed wall=81.1s tok miss/hit/out=14354/383872/5501 $0.0126 peak ($0.0063 offpeak) patch_lines=27 | spent peak $0.835, projection $1.517
+- 2026-12-08 21:47:56 Asia/Shanghai run B sympy__sympy-17022 ...
+- 2026-12-08 21:49:19 Asia/Shanghai done A sympy__sympy-15308 status=completed wall=461.7s tok miss/hit/out=30814/898048/16395 $0.0327 peak ($0.0163 offpeak) patch_lines=28 | spent peak $0.867, projection $1.508
+- 2026-12-08 21:49:19 Asia/Shanghai run A matplotlib__matplotlib-25442 ...
+- 2026-12-08 21:49:37 Asia/Shanghai [graded] A/django__django-13933 resolved=True status=completed wall=628.6s $0.0575 peak ($0.0288 actual) patch_lines=41
+- 2026-12-08 21:49:37 Asia/Shanghai [graded] B/matplotlib__matplotlib-25442 resolved=True status=completed wall=652.8s $0.0150 peak ($0.0075 actual) patch_lines=58
+- 2026-12-08 21:49:37 Asia/Shanghai [graded] B/sphinx-doc__sphinx-10325 resolved=True status=completed wall=84.1s $0.0123 peak ($0.0062 actual) patch_lines=56
+- 2026-12-08 21:53:52 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: A/sympy__sympy-15308, B/sphinx-doc__sphinx-8801
+- 2026-12-08 21:54:41 Asia/Shanghai [graded] A/sympy__sympy-15308 resolved=False status=completed wall=461.7s $0.0327 peak ($0.0163 actual) patch_lines=28
+- 2026-12-08 21:54:41 Asia/Shanghai [graded] B/sphinx-doc__sphinx-8801 resolved=True status=completed wall=81.1s $0.0126 peak ($0.0063 actual) patch_lines=27
+- 2026-12-08 21:54:41 Asia/Shanghai [heartbeat] finished A 10/20, B 13/20; graded resolved so far A 6, B 7; spent (finished runs, standard price) $0.867; in-flight $0.080; cumulative incl. in-flight $0.948 / cap $5.00
+- 2026-12-08 21:57:14 Asia/Shanghai done B sympy__sympy-17022 status=completed wall=557.7s tok miss/hit/out=47545/3808128/24556 $0.0634 peak ($0.0317 offpeak) patch_lines=127 | spent peak $0.931, projection $1.551
+- 2026-12-08 21:57:14 Asia/Shanghai run B scikit-learn__scikit-learn-10949 ...
+- 2026-12-08 21:57:41 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: B/sympy__sympy-17022
+- 2026-12-08 21:58:05 Asia/Shanghai [graded] B/sympy__sympy-17022 resolved=True status=completed wall=557.7s $0.0634 peak ($0.0317 actual) patch_lines=127
+- 2026-12-08 22:16:08 Asia/Shanghai done A matplotlib__matplotlib-25442 status=completed wall=1608.7s tok miss/hit/out=75207/3154944/33616 $0.0779 peak ($0.0390 offpeak) patch_lines=57 | spent peak $1.009, projection $1.614
+- 2026-12-08 22:16:08 Asia/Shanghai run A sphinx-doc__sphinx-10325 ...
+- 2026-12-08 22:18:04 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/matplotlib__matplotlib-25442
+- 2026-12-08 22:18:29 Asia/Shanghai done B scikit-learn__scikit-learn-10949 status=completed wall=1275.0s tok miss/hit/out=12872/415744/6814 $0.0138 peak ($0.0069 offpeak) patch_lines=48 | spent peak $1.022, projection $1.573
+- 2026-12-08 22:18:29 Asia/Shanghai run B pytest-dev__pytest-5413 ...
+- 2026-12-08 22:19:40 Asia/Shanghai [graded] A/matplotlib__matplotlib-25442 resolved=True status=completed wall=1608.7s $0.0779 peak ($0.0390 actual) patch_lines=57
+- 2026-12-08 22:21:21 Asia/Shanghai done B pytest-dev__pytest-5413 status=completed wall=171.9s tok miss/hit/out=18913/782208/9252 $0.0204 peak ($0.0102 offpeak) patch_lines=22 | spent peak $1.043, projection $1.545
+- 2026-12-08 22:21:21 Asia/Shanghai run B sympy__sympy-23191 ...
+- 2026-12-08 22:22:40 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: B/pytest-dev__pytest-5413, B/scikit-learn__scikit-learn-10949
+- 2026-12-08 22:22:50 Asia/Shanghai done A sphinx-doc__sphinx-10325 status=completed wall=402.0s tok miss/hit/out=64448/3397760/34016 $0.0767 peak ($0.0384 offpeak) patch_lines=204 | spent peak $1.120, projection $1.599
+- 2026-12-08 22:22:50 Asia/Shanghai run A sphinx-doc__sphinx-8801 ...
+- 2026-12-08 22:23:26 Asia/Shanghai [graded] B/pytest-dev__pytest-5413 resolved=False status=completed wall=171.9s $0.0204 peak ($0.0102 actual) patch_lines=22
+- 2026-12-08 22:23:26 Asia/Shanghai [graded] B/scikit-learn__scikit-learn-10949 resolved=False status=completed wall=1275.0s $0.0138 peak ($0.0069 actual) patch_lines=48
+- 2026-12-08 22:26:26 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/sphinx-doc__sphinx-10325
+- 2026-12-08 22:26:34 Asia/Shanghai done B sympy__sympy-23191 status=completed wall=313.2s tok miss/hit/out=28072/1424768/15607 $0.0340 peak ($0.0170 offpeak) patch_lines=49 | spent peak $1.154, projection $1.591
+- 2026-12-08 22:26:34 Asia/Shanghai run B matplotlib__matplotlib-25311 ...
+- 2026-12-08 22:26:51 Asia/Shanghai [graded] A/sphinx-doc__sphinx-10325 resolved=True status=completed wall=402.0s $0.0767 peak ($0.0384 actual) patch_lines=204
+- 2026-12-08 22:26:51 Asia/Shanghai [heartbeat] finished A 12/20, B 16/20; graded resolved so far A 8, B 8; spent (finished runs, standard price) $1.120; in-flight $0.058; cumulative incl. in-flight $1.177 / cap $5.00
+- 2026-12-08 22:29:51 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: B/sympy__sympy-23191
+- 2026-12-08 22:30:02 Asia/Shanghai done A sphinx-doc__sphinx-8801 status=completed wall=431.9s tok miss/hit/out=69874/4542336/37687 $0.0890 peak ($0.0445 offpeak) patch_lines=163 | spent peak $1.243, projection $1.657
+- 2026-12-08 22:30:02 Asia/Shanghai run A sympy__sympy-17022 ...
+- 2026-12-08 22:30:17 Asia/Shanghai [graded] B/sympy__sympy-23191 resolved=False status=completed wall=313.2s $0.0340 peak ($0.0170 actual) patch_lines=49
+- 2026-12-08 22:32:10 Asia/Shanghai done B matplotlib__matplotlib-25311 status=completed wall=335.9s tok miss/hit/out=26777/1708416/17460 $0.0374 peak ($0.0187 offpeak) patch_lines=115 | spent peak $1.280, projection $1.652
+- 2026-12-08 22:32:10 Asia/Shanghai run B sympy__sympy-20590 ...
+- 2026-12-08 22:33:17 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: A/sphinx-doc__sphinx-8801, B/matplotlib__matplotlib-25311
+- 2026-12-08 22:35:06 Asia/Shanghai [graded] A/sphinx-doc__sphinx-8801 resolved=True status=completed wall=431.9s $0.0890 peak ($0.0445 actual) patch_lines=163
+- 2026-12-08 22:35:06 Asia/Shanghai [graded] B/matplotlib__matplotlib-25311 resolved=True status=completed wall=335.9s $0.0374 peak ($0.0187 actual) patch_lines=115
+- 2026-12-08 22:36:23 Asia/Shanghai done B sympy__sympy-20590 status=completed wall=252.8s tok miss/hit/out=25684/1419008/13466 $0.0308 peak ($0.0154 offpeak) patch_lines=44 | spent peak $1.311, projection $1.638
+- 2026-12-08 22:36:23 Asia/Shanghai run B matplotlib__matplotlib-23476 ...
+- 2026-12-08 22:37:57 Asia/Shanghai done B matplotlib__matplotlib-23476 status=completed wall=94.8s tok miss/hit/out=12536/250496/3959 $0.0095 peak ($0.0048 offpeak) patch_lines=29 | spent peak $1.320, projection $1.600
+- 2026-12-08 22:38:06 Asia/Shanghai [grader] grading 2 finished run(s) with the official harness: B/matplotlib__matplotlib-23476, B/sympy__sympy-20590
+- 2026-12-08 22:39:11 Asia/Shanghai [graded] B/matplotlib__matplotlib-23476 resolved=False status=completed wall=94.8s $0.0095 peak ($0.0048 actual) patch_lines=29
+- 2026-12-08 22:39:11 Asia/Shanghai [graded] B/sympy__sympy-20590 resolved=True status=completed wall=252.8s $0.0308 peak ($0.0154 actual) patch_lines=44
+- 2026-12-08 22:39:58 Asia/Shanghai done A sympy__sympy-17022 status=completed wall=595.7s tok miss/hit/out=56812/3212928/32241 $0.0714 peak ($0.0357 offpeak) patch_lines=99 | spent peak $1.392, projection $1.637
+- 2026-12-08 22:39:58 Asia/Shanghai run A scikit-learn__scikit-learn-10949 ...
+- 2026-12-08 22:42:11 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/sympy__sympy-17022
+- 2026-12-08 22:42:36 Asia/Shanghai [graded] A/sympy__sympy-17022 resolved=True status=completed wall=595.7s $0.0714 peak ($0.0357 actual) patch_lines=99
+- 2026-12-08 22:45:43 Asia/Shanghai done A scikit-learn__scikit-learn-10949 status=completed wall=345.3s tok miss/hit/out=35666/1528320/27209 $0.0500 peak ($0.0250 offpeak) patch_lines=21 | spent peak $1.442, projection $1.648
+- 2026-12-08 22:45:43 Asia/Shanghai run A pytest-dev__pytest-5413 ...
+- 2026-12-08 23:00:21 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/scikit-learn__scikit-learn-10949
+- 2026-12-08 23:00:50 Asia/Shanghai [graded] A/scikit-learn__scikit-learn-10949 resolved=False status=completed wall=345.3s $0.0500 peak ($0.0250 actual) patch_lines=21
+- 2026-12-08 23:00:50 Asia/Shanghai [heartbeat] finished A 15/20, B 20/20; graded resolved so far A 10, B 10; spent (finished runs, standard price) $1.442; in-flight $0.033; cumulative incl. in-flight $1.474 / cap $5.00
+- 2026-12-08 23:14:15 Asia/Shanghai done A pytest-dev__pytest-5413 status=completed wall=1712.0s tok miss/hit/out=43133/1246720/18519 $0.0406 peak ($0.0203 offpeak) patch_lines=43 | spent peak $1.482, projection $1.647
+- 2026-12-08 23:14:15 Asia/Shanghai run A sympy__sympy-23191 ...
+- 2026-12-08 23:14:55 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/pytest-dev__pytest-5413
+- 2026-12-08 23:15:23 Asia/Shanghai [graded] A/pytest-dev__pytest-5413 resolved=False status=completed wall=1712.0s $0.0406 peak ($0.0203 actual) patch_lines=43
+- 2026-12-08 23:37:40 Asia/Shanghai [heartbeat] finished A 16/20, B 20/20; graded resolved so far A 10, B 10; spent (finished runs, standard price) $1.482; in-flight $0.041; cumulative incl. in-flight $1.523 / cap $5.00
+- 2026-12-09 00:06:24 Asia/Shanghai done A sympy__sympy-23191 status=cap_exceeded wall=3128.2s tok miss/hit/out=66742/5869824/38015 $0.0961 peak ($0.0480 offpeak) patch_lines=87 | spent peak $1.578, projection $1.706
+- 2026-12-09 00:06:24 Asia/Shanghai run A matplotlib__matplotlib-25311 ...
+- 2026-12-09 00:08:06 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/sympy__sympy-23191
+- 2026-12-09 00:08:33 Asia/Shanghai [graded] A/sympy__sympy-23191 resolved=False status=cap_exceeded wall=3128.2s $0.0961 peak ($0.0480 actual) patch_lines=87
+- 2026-12-09 00:08:33 Asia/Shanghai [heartbeat] finished A 17/20, B 20/20; graded resolved so far A 10, B 10; spent (finished runs, standard price) $1.578; in-flight $0.021; cumulative incl. in-flight $1.599 / cap $5.00
+- 2026-12-09 00:40:16 Asia/Shanghai [heartbeat] finished A 17/20, B 20/20; graded resolved so far A 10, B 10; spent (finished runs, standard price) $1.578; in-flight $0.035; cumulative incl. in-flight $1.614 / cap $5.00
+- 2026-12-09 00:46:00 Asia/Shanghai done A matplotlib__matplotlib-25311 status=completed wall=2376.1s tok miss/hit/out=54673/2318336/35403 $0.0693 peak ($0.0347 offpeak) patch_lines=92 | spent peak $1.648, projection $1.734
+- 2026-12-09 00:46:00 Asia/Shanghai run A sympy__sympy-20590 ...
+- 2026-12-09 01:14:23 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/matplotlib__matplotlib-25311
+- 2026-12-09 01:15:49 Asia/Shanghai [graded] A/matplotlib__matplotlib-25311 resolved=True status=completed wall=2376.1s $0.0693 peak ($0.0347 actual) patch_lines=92
+- 2026-12-09 01:15:49 Asia/Shanghai [heartbeat] finished A 18/20, B 20/20; graded resolved so far A 11, B 10; spent (finished runs, standard price) $1.648; in-flight $0.016; cumulative incl. in-flight $1.664 / cap $5.00
+- 2026-12-09 01:29:38 Asia/Shanghai done A sympy__sympy-20590 status=cap_exceeded wall=2617.9s tok miss/hit/out=18732/340864/8234 $0.0167 peak ($0.0084 offpeak) patch_lines=13 | spent peak $1.664, projection $1.707
+- 2026-12-09 01:29:38 Asia/Shanghai run A matplotlib__matplotlib-23476 ...
+- 2026-12-09 01:32:04 Asia/Shanghai [grader] grading 1 finished run(s) with the official harness: A/sympy__sympy-20590
+- 2026-12-09 01:32:29 Asia/Shanghai [graded] A/sympy__sympy-20590 resolved=True status=cap_exceeded wall=2617.9s $0.0167 peak ($0.0084 actual) patch_lines=13
+- 2026-12-09 01:53:25 Asia/Shanghai [heartbeat] finished A 19/20, B 20/20; graded resolved so far A 12, B 10; spent (finished runs, standard price) $1.664; in-flight $0.035; cumulative incl. in-flight $1.700 / cap $5.00
+- 2026-12-09 02:09:44 Asia/Shanghai done A matplotlib__matplotlib-23476 status=cap_exceeded wall=2405.9s tok miss/hit/out=60527/1850624/18994 $0.0496 peak ($0.0248 offpeak) patch_lines=29 | spent peak $1.714, projection $1.714
+- 2026-12-09 02:09:54 Asia/Shanghai [orchestrator] run.sh exit code 0; finished runs 40/40
+- 2026-12-09 02:10:00 Asia/Shanghai [heartbeat] finished A 20/20, B 20/20; graded resolved so far A 12, B 10; spent (finished runs, standard price) $1.714; in-flight $0.000; cumulative incl. in-flight $1.714 / cap $5.00
+- 2026-12-09 02:10:00 Asia/Shanghai [orchestrator] final grading + report

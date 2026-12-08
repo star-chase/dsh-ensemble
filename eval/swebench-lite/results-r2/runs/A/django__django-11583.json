@@ -1,0 +1,174 @@
+{
+ "instance_id": "django__django-11583",
+ "group": "A",
+ "repo": "django/django",
+ "started_at": "2026-12-08 20:42:25 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "3ac82999626730f4fce1da2bedc7b8b288608222",
+ "dispatcher_session": "session-184ffeb8-ed7e-493a-af7b-dc5ffc7fd812",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 122.3,
+ "finished_at": "2026-12-08 20:44:28 Asia/Shanghai",
+ "dispatcher_final": "修复已完成，并通过验收。\n\n- **改动**：`django/utils/autoreload.py`。`iter_modules_and_files` 中 `path.resolve()` 调用处新增了 `except (OSError, ValueError)` 分支：遇到无法解析的路径（例如含 NUL 字节导致的 `ValueError: embedded null byte`、损坏的符号链接、不可访问的挂载点）时，记录 warning 后跳过该项，不再让 autoreload 循环崩溃；原有对已存在文件的过滤逻辑，以及 `_error_files`、`sys.modules` 的处理都没有改变。此外，对同样调用了 `resolve()` 的 `sys_path_directories` 也加了同样的异常捕获（成员已主动申报这属于超出原任务范围的补充）。\n- **测试**：在官方容器内运行 `utils_tests.test_autoreload`，得到 `Ran 72 tests, OK (skipped=21)`，与修复前基线一致（现有测试未覆盖该 bug）；另外还用含 NUL 字节的路径手工验证，确认这类路径会被跳过，正常文件仍会被收集。\n- 未修改或删除任何已有测试文件，也未修改其他文件。\n\n注：这些成员反馈，在 `GIT_CONFIG_COUNT` 环境变量异常时，",
+ "usage": {
+  "total": {
+   "miss": 21246,
+   "hit": 389248,
+   "out": 11031,
+   "calls": 45,
+   "usd": 0.010451,
+   "usd_peak_list": 0.020901,
+   "turns": 5,
+   "tool_calls": 44
+  },
+  "dispatcher": {
+   "miss": 6457,
+   "hit": 88320,
+   "out": 2397,
+   "calls": 7,
+   "usd": 0.002544,
+   "usd_peak_list": 0.005089,
+   "turns": 3,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 7588,
+   "hit": 154624,
+   "out": 4192,
+   "calls": 20,
+   "usd": 0.003921,
+   "usd_peak_list": 0.007842,
+   "turns": 1,
+   "tool_calls": 19
+  },
+  "verifier": {
+   "miss": 7201,
+   "hit": 146304,
+   "out": 4442,
+   "calls": 18,
+   "usd": 0.003985,
+   "usd_peak_list": 0.00797,
+   "turns": 1,
+   "tool_calls": 21
+  }
+ },
+ "sessions": {
+  "session-184ffeb8-ed7e-493a-af7b-dc5ffc7fd812": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 6457,
+    "hit": 88320,
+    "out": 2397,
+    "calls": 7
+   },
+   "max_call_input": 17741,
+   "mean_call_input": 13540,
+   "source": "live"
+  },
+  "session-77dae0d9-c100-4a0f-97d9-650a1ec5c9bb": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 19,
+   "usage": {
+    "miss": 7588,
+    "hit": 154624,
+    "out": 4192,
+    "calls": 20
+   },
+   "max_call_input": 12429,
+   "mean_call_input": 8111,
+   "source": "live"
+  },
+  "session-3a5e04e5-cc12-4ed0-8af5-c9ce582b91f5": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 21,
+   "usage": {
+    "miss": 7201,
+    "hit": 146304,
+    "out": 4442,
+    "calls": 18
+   },
+   "max_call_input": 12467,
+   "mean_call_input": 8528,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-48c79544-5f15-4657-bde4-368523ebe310",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django/django 中 autoreload 的 \"ValueError: embedded null byte\" 崩溃（issue #30789 / django__django-11583）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-django-django-11583",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-a18cb5c8-b8c9-4220-b3fb-5fb1a3094753",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "改动只涉及 django/utils/autoreload.py：iter_modules_and_files 和 sys_path_directories 两处 Path.resolve() 都加了 except (OSError, ValueError) 跳过无法解析的路径；utils_tests.test_autoreload 用 django runtests.py 在 testbed 容器里跑，72 个测试 OK（21 skipped），另外手动构造含 NUL 字节的路径验证不再崩溃，且正常文件仍被收集，达标。",
+      "tests": "1) swebtest 因本机 GIT_CONFIG_COUNT 损坏而失败；改用镜像 map 直接 docker run（image swebench/sweb.eval.x86_64.django_1776_django-11583:latest）跑 `python runtests.py utils_tests.test_autoreload` → Ran 72 tests, OK (skipped=21)。2) 容器内脚本验证：iter_modules_and_files((), frozenset({\"/tmp/x\\0y\", 正常文件})) → frozenset({PosixPat",
+      "at": "2026-12-08T12:44:00.406Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T12:44:00.407Z"
+   },
+   "prompt_chars": 1535,
+   "report": "在 django/utils/autoreload.py 中为 Path.resolve() 调用加了 try/except (OSError, ValueError)，遇到无法解析的路径（含 NUL 字节的 ValueError、OSError 等）时跳过该文件/目录而不是让 autoreload 崩溃；已存在文件过滤与 _error_files/sys.modules 逻辑不变。utils_tests.test_autoreload 全过（72 tests, OK, 21 skipped）。",
+   "verdict": null
+  },
+  {
+   "id": "task-a18cb5c8-b8c9-4220-b3fb-5fb1a3094753",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-48c79544-5f15-4657-bde4-368523ebe310（第 1 轮）：修复 django/django 中 autoreload 的 \"ValueError: embedded null b…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1242,
+   "report": "改动只涉及 django/utils/autoreload.py：iter_modules_and_files 和 sys_path_directories 两处 Path.resolve() 都加了 except (OSError, ValueError) 跳过无法解析的路径；utils_tests.test_autoreload 用 django runtests.py 在 testbed 容器里跑，72 个测试 OK（21 skipped），另外手动构造含 NUL 字节的路径验证不再崩溃，且正常文件仍被收集，达标。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py\nindex 25c3b44250..b2518dd4a1 100755\n--- a/django/utils/autoreload.py\n+++ b/django/utils/autoreload.py\n@@ -143,6 +143,17 @@ def iter_modules_and_files(modules, extra_files):\n             # The module could have been removed, don't fail loudly if this\n             # is the case.\n             continue\n+        except (OSError, ValueError) as err:\n+            # An error can be raised here when a module is loaded from a\n+            # path that can't be resolved (e.g. a broken symlink, an\n+            # unmounted/inaccessible location, or a path containing a null\n+            # byte, which raises ValueError). Ignore these files instead of\n+            # crashing the autoreload loop.\n+            logger.warning(\n+                'Unable to resolve a module path: %s', path,\n+                exc_info=err,\n+            )\n+            continue\n         results.add(resolved_path)\n     return frozenset(results)\n \n@@ -189,6 +200,10 @@ def sys_path_directories():\n             resolved_path = path.resolve(strict=True).absolute()\n         except FileNotFoundError:\n             continue\n+        except (OSError, ValueError):\n+            # Ignore sys.path entries that can't be resolved (e.g. paths\n+            # containing a null byte) instead of crashing the reloader.\n+            continue\n         # If the path is a file (like a zip file), watch the parent directory.\n         if resolved_path.is_file():\n             yield resolved_path.parent\n",
+ "patch_lines": 33
+}

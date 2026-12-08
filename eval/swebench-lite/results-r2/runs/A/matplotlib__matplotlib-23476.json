@@ -1,0 +1,166 @@
+{
+ "instance_id": "matplotlib__matplotlib-23476",
+ "group": "A",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-09 01:29:38 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 2405s > 2400s"
+ ],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "c5cea6fb3a73b2395871dbea800dfde41c018e18",
+ "dispatcher_session": "session-54fe2212-5bac-47ac-9600-7ac75913d0a3",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 2405.9,
+ "finished_at": "2026-12-09 02:09:44 Asia/Shanghai",
+ "dispatcher_final": "fixer 已有实际进展：它修改了 `lib/matplotlib/figure.py`，正在逐个运行回归测试套件；`test_backend_bases.py` 在原始代码上也收集失败，说明这个失败与本次改动无关。这个任务正在正常运行，我不再打断它。",
+ "usage": {
+  "total": {
+   "miss": 60527,
+   "hit": 1850624,
+   "out": 18994,
+   "calls": 92,
+   "usd": 0.024788,
+   "usd_peak_list": 0.049576,
+   "turns": 6,
+   "tool_calls": 101
+  },
+  "dispatcher": {
+   "miss": 17508,
+   "hit": 149888,
+   "out": 2026,
+   "calls": 10,
+   "usd": 0.004087,
+   "usd_peak_list": 0.008174,
+   "turns": 4,
+   "tool_calls": 6
+  },
+  "fixer": {
+   "miss": 32374,
+   "hit": 1433600,
+   "out": 13251,
+   "calls": 56,
+   "usd": 0.016293,
+   "usd_peak_list": 0.032586,
+   "turns": 1,
+   "tool_calls": 68
+  },
+  "verifier": {
+   "miss": 10645,
+   "hit": 267136,
+   "out": 3717,
+   "calls": 26,
+   "usd": 0.004408,
+   "usd_peak_list": 0.008816,
+   "turns": 1,
+   "tool_calls": 27
+  }
+ },
+ "sessions": {
+  "session-54fe2212-5bac-47ac-9600-7ac75913d0a3": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 6,
+   "usage": {
+    "miss": 17508,
+    "hit": 149888,
+    "out": 2026,
+    "calls": 10
+   },
+   "max_call_input": 28463,
+   "mean_call_input": 16740,
+   "source": "live"
+  },
+  "session-ff1bf0ca-695a-4cc7-81f6-e77c3e997bfa": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 68,
+   "usage": {
+    "miss": 32374,
+    "hit": 1433600,
+    "out": 13251,
+    "calls": 56
+   },
+   "max_call_input": 42159,
+   "mean_call_input": 26178,
+   "source": "live"
+  },
+  "session-e5a9f9f0-12d0-46a2-ac54-289f15020d7f": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 27,
+   "usage": {
+    "miss": 10645,
+    "hit": 267136,
+    "out": 3717,
+    "calls": 26
+   },
+   "max_call_input": 14956,
+   "mean_call_input": 10684,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-2a62fb83-fd61-4578-8f76-9e3fadddac6b",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 matplotlib figure 在 unpickle 后 DPI 被翻倍的问题（gh-23476）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "cancelled",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-matplotlib-matplotlib-23476",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [],
+    "updatedAt": "2026-12-08T18:09:43.812Z",
+    "reason": "eval cap"
+   },
+   "prompt_chars": 1755,
+   "report": "修复 Figure pickle 后 DPI 被重复放大的问题：仅在 lib/matplotlib/figure.py 的 Figure.__getstate__/__setstate__ 增加 11 行。根因：FigureCanvasBase.__init__ 会把当前（可能已被 hidpi 缩放过的）dpi 记为 figure._original_dpi，而 canvas 不被 pickle；反序列化时按 state 恢复的 _dpi/_original_dpi 都是缩放后的值，于是 _set_device_pixel_ratio 再乘一次比率 → 200→400→800…。现序列化时把 _dpi 还原为 _original_dpi，反序列化重建 canvas 后再设 dpi=_original_dpi 并按 dpi 重建 dpi_scale_trans。复现脚本（含模拟 2x hid",
+   "verdict": null
+  },
+  {
+   "id": "task-db0e0a93-8ec1-4f90-bf5b-1830ef249881",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "cancelled",
+   "goal": "验收 task-2a62fb83-fd61-4578-8f76-9e3fadddac6b（第 1 轮）：修复 matplotlib figure 在 unpickle 后 DPI 被翻倍的问题（gh-23476）",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1150,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "cancelled"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py\nindex c55864243a..589b31d247 100755\n--- a/lib/matplotlib/figure.py\n+++ b/lib/matplotlib/figure.py\n@@ -3023,6 +3023,11 @@ class Figure(FigureBase):\n         # Set cached renderer to None -- it can't be pickled.\n         state[\"_cachedRenderer\"] = None\n \n+        # Discard any changes to the dpi due to pixel ratio changes: the\n+        # canvas (and hence the device pixel ratio) is not pickled, so the\n+        # figure must be restored with its original dpi, not the scaled one.\n+        state[\"_dpi\"] = state.get('_original_dpi', state['_dpi'])\n+\n         # add version information to the state\n         state['__mpl_version__'] = mpl.__version__\n \n@@ -3045,6 +3050,12 @@ class Figure(FigureBase):\n \n         # re-initialise some of the unstored state information\n         FigureCanvasBase(self)  # Set self.canvas.\n+        # Undo any high-dpi scaling, so that creating the new canvas/manager\n+        # does not scale the dpi by the (unpickled) device pixel ratio again.\n+        self.dpi = self._original_dpi\n+        # The transforms pickled with the figure still describe the dpi at\n+        # the time of pickling; make sure they match the restored dpi.\n+        self.dpi_scale_trans.clear().scale(self._dpi)\n \n         if restore_to_pylab:\n             # lazy import to avoid circularity\n",
+ "patch_lines": 29
+}

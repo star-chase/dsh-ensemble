@@ -1,0 +1,124 @@
+{
+ "instance_id": "django__django-12747",
+ "group": "A",
+ "repo": "django/django",
+ "started_at": "2026-12-08 18:58:14 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 2799s > 2400s"
+ ],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "dbdee892bd04176772f16295f60cf005e97f6426",
+ "dispatcher_session": "session-b13763b8-fd40-4947-92a4-b15e0a8fe093",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 2800.1,
+ "finished_at": "2026-12-08 19:44:54 Asia/Shanghai",
+ "dispatcher_final": "fixer 目前被那条全量测试命令拖住（超时上限 10 分钟），我已连发两条指示：放弃全量测试、立刻收尾汇报。等它回话或超时后我会给你最终结论。",
+ "usage": {
+  "total": {
+   "miss": 44081,
+   "hit": 1517056,
+   "out": 16178,
+   "calls": 74,
+   "usd": 0.019876,
+   "usd_peak_list": 0.039753,
+   "turns": 5,
+   "tool_calls": 76
+  },
+  "dispatcher": {
+   "miss": 18030,
+   "hit": 174592,
+   "out": 2520,
+   "calls": 11,
+   "usd": 0.004515,
+   "usd_peak_list": 0.009029,
+   "turns": 4,
+   "tool_calls": 7
+  },
+  "fixer": {
+   "miss": 26051,
+   "hit": 1342464,
+   "out": 13658,
+   "calls": 63,
+   "usd": 0.015362,
+   "usd_peak_list": 0.030724,
+   "turns": 1,
+   "tool_calls": 69
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-b13763b8-fd40-4947-92a4-b15e0a8fe093": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 7,
+   "usage": {
+    "miss": 18030,
+    "hit": 174592,
+    "out": 2520,
+    "calls": 11
+   },
+   "max_call_input": 28519,
+   "mean_call_input": 17511,
+   "source": "live"
+  },
+  "session-ff6c77b6-4640-4620-ad06-de6c78eb2674": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 69,
+   "usage": {
+    "miss": 26051,
+    "hit": 1342464,
+    "out": 13658,
+    "calls": 63
+   },
+   "max_call_input": 36063,
+   "mean_call_input": 21722,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-c6a74516-60fa-400f-a70e-dcfccf5c0ab2",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 django/django 中 QuerySet.delete() 在零对象被删除时返回值不一致的 bug",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1645,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/db/models/deletion.py b/django/db/models/deletion.py\nindex 16dff6a1cd..d45b9a0215 100755\n--- a/django/db/models/deletion.py\n+++ b/django/db/models/deletion.py\n@@ -408,7 +408,8 @@ class Collector:\n             # fast deletes\n             for qs in self.fast_deletes:\n                 count = qs._raw_delete(using=self.using)\n-                deleted_counter[qs.model._meta.label] += count\n+                if count:\n+                    deleted_counter[qs.model._meta.label] += count\n \n             # update fields\n             for model, instances_for_fieldvalues in self.field_updates.items():\n",
+ "patch_lines": 14
+}

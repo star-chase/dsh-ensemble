@@ -1,0 +1,122 @@
+{
+ "instance_id": "sympy__sympy-15308",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 21:31:29 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "c9e2fec9793acf1c508ac03f593349c74a088bdb",
+ "owner_session": "session-052decd3-766b-48d6-9efc-d312075714b4",
+ "direct_task": "task-b1e4bacd-49ab-4a98-9d0e-9c0ba7a74fd9",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 168.8,
+ "finished_at": "2026-12-08 21:34:18 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 11995,
+   "hit": 422272,
+   "out": 7069,
+   "calls": 39,
+   "usd": 0.006959,
+   "usd_peak_list": 0.013919,
+   "turns": 1,
+   "tool_calls": 43
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 11995,
+   "hit": 422272,
+   "out": 7069,
+   "calls": 39,
+   "usd": 0.006959,
+   "usd_peak_list": 0.013919,
+   "turns": 1,
+   "tool_calls": 43
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-052decd3-766b-48d6-9efc-d312075714b4": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-71d8379a-d609-4291-ad8d-72ae7a3acedc": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 43,
+   "usage": {
+    "miss": 11995,
+    "hit": 422272,
+    "out": 7069,
+    "calls": 39
+   },
+   "max_call_input": 18150,
+   "mean_call_input": 11135,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-b1e4bacd-49ab-4a98-9d0e-9c0ba7a74fd9",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-15308 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 626,
+   "report": "在 sympy/printing/latex.py 中为 Trace、MatrixSymbol 和 Determinant 增加了 LaTeX 打印方法，使 latex(trace(A**2)) 输出 '\\mathrm{tr} \\left(A^{2}\\right)'（内部表达式回落到 LaTeX 打印机），Determinant 输出 '\\det \\left|{A^{2}}\\right|'。latex 测试文件 120 通过（另有 2 个因环境 Python 版本导致的 parse_expr 异常，与本次改动无关），matrices/str/pretty/simplify 测试均通过。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/printing/latex.py b/sympy/printing/latex.py\nindex a0eb97792..e6d298387 100755\n--- a/sympy/printing/latex.py\n+++ b/sympy/printing/latex.py\n@@ -862,7 +862,6 @@ def _print_Abs(self, expr, exp=None):\n             return r\"%s^{%s}\" % (tex, exp)\n         else:\n             return tex\n-    _print_Determinant = _print_Abs\n \n     def _print_re(self, expr, exp=None):\n         tex = r\"\\Re{%s}\" % self.parenthesize(expr.args[0], PRECEDENCE['Atom'])\n@@ -1454,6 +1453,17 @@ def latexslice(x):\n     def _print_BlockMatrix(self, expr):\n         return self._print(expr.blocks)\n \n+    def _print_MatrixSymbol(self, expr):\n+        return self._print_Symbol(expr)\n+\n+    def _print_Determinant(self, expr):\n+        tex = r\"\\det \\left|{%s}\\right|\" % self._print(expr.args[0])\n+        return tex\n+\n+    def _print_Trace(self, expr):\n+        tex = r\"\\mathrm{tr} \\left(%s\\right)\" % self._print(expr.args[0])\n+        return tex\n+\n     def _print_Transpose(self, expr):\n         mat = expr.arg\n         from sympy.matrices import MatrixSymbol\n",
+ "patch_lines": 30
+}

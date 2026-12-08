@@ -1,0 +1,122 @@
+{
+ "instance_id": "matplotlib__matplotlib-23476",
+ "group": "B",
+ "repo": "matplotlib/matplotlib",
+ "started_at": "2026-12-08 22:36:23 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "c5cea6fb3a73b2395871dbea800dfde41c018e18",
+ "owner_session": "session-23888ee6-c08e-44b0-9777-51d322d96c13",
+ "direct_task": "task-272cfca8-d0dd-42ed-bb9a-9b6d48e31671",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 94.8,
+ "finished_at": "2026-12-08 22:37:57 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 12536,
+   "hit": 250496,
+   "out": 3959,
+   "calls": 22,
+   "usd": 0.004769,
+   "usd_peak_list": 0.009538,
+   "turns": 1,
+   "tool_calls": 21
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 12536,
+   "hit": 250496,
+   "out": 3959,
+   "calls": 22,
+   "usd": 0.004769,
+   "usd_peak_list": 0.009538,
+   "turns": 1,
+   "tool_calls": 21
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-23888ee6-c08e-44b0-9777-51d322d96c13": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-2b60a666-dd3d-4949-90ee-10fff24bbba5": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 21,
+   "usage": {
+    "miss": 12536,
+    "hit": 250496,
+    "out": 3959,
+    "calls": 22
+   },
+   "max_call_input": 16839,
+   "mean_call_input": 11956,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-272cfca8-d0dd-42ed-bb9a-9b6d48e31671",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 matplotlib__matplotlib-23476 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 3594,
+   "report": "修复了 figure 反序列化后 DPI 翻倍的问题。原因是 FigureCanvasBase.__init__ 把 figure.dpi（在 HiDPI 下已被 device_pixel_ratio 放大过，如 200）记为 _original_dpi，而 Figure.__init__ 里的 self._dpi = dpi 发生在 canvas 创建之前、且之后没有再被复位；于是 unpickle 时 canvas 用已放大的 dpi 作为 _original_dpi，_set_device_pixel_ratio(2) 再乘一次，导致每轮翻倍。现在在 canvas 初始化时同时把 figure._dpi 复位成 _original_dpi，并让 Figure.__init__ 用 self._dpi 设置 dpi_scale_trans。用 Agg 后端模拟 device_pixel",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/lib/matplotlib/backend_bases.py b/lib/matplotlib/backend_bases.py\nindex 9ae2982c62..49094db5d6 100755\n--- a/lib/matplotlib/backend_bases.py\n+++ b/lib/matplotlib/backend_bases.py\n@@ -1654,6 +1654,9 @@ class FigureCanvasBase:\n         self._is_idle_drawing = False\n         # We don't want to scale up the figure DPI more than once.\n         figure._original_dpi = figure.dpi\n+        # The logical (unscaled) DPI of the figure, kept separate from\n+        # figure.dpi when a device pixel ratio (e.g. HiDPI) is applied.\n+        figure._dpi = figure._original_dpi\n         self._device_pixel_ratio = 1\n         super().__init__()  # Typically the GUI widget init (if any).\n \ndiff --git a/lib/matplotlib/figure.py b/lib/matplotlib/figure.py\nindex c55864243a..7df106df1f 100755\n--- a/lib/matplotlib/figure.py\n+++ b/lib/matplotlib/figure.py\n@@ -2403,9 +2403,8 @@ class Figure(FigureBase):\n                              f'{figsize}')\n         self.bbox_inches = Bbox.from_bounds(0, 0, *figsize)\n \n-        self.dpi_scale_trans = Affine2D().scale(dpi)\n-        # do not use property as it will trigger\n         self._dpi = dpi\n+        self.dpi_scale_trans = Affine2D().scale(self._dpi)\n         self.bbox = TransformedBbox(self.bbox_inches, self.dpi_scale_trans)\n         self.figbbox = self.bbox\n         self.transFigure = BboxTransformTo(self.bbox)\n",
+ "patch_lines": 29
+}

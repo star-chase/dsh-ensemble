@@ -1,0 +1,122 @@
+{
+ "instance_id": "sphinx-doc__sphinx-8801",
+ "group": "B",
+ "repo": "sphinx-doc/sphinx",
+ "started_at": "2026-12-08 21:46:35 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "806d10d6a66c884868b02f27c46cbaa0b24ffd8a",
+ "owner_session": "session-d3d152b3-32cd-40d6-a4fe-3cb2a6a0bbb7",
+ "direct_task": "task-687e21d3-12ed-4247-86c2-f60f8d048767",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 81.1,
+ "finished_at": "2026-12-08 21:47:56 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 14354,
+   "hit": 383872,
+   "out": 5501,
+   "calls": 33,
+   "usd": 0.006291,
+   "usd_peak_list": 0.012582,
+   "turns": 1,
+   "tool_calls": 32
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 14354,
+   "hit": 383872,
+   "out": 5501,
+   "calls": 33,
+   "usd": 0.006291,
+   "usd_peak_list": 0.012582,
+   "turns": 1,
+   "tool_calls": 32
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-d3d152b3-32cd-40d6-a4fe-3cb2a6a0bbb7": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-e59eed0d-9cac-4be0-8d1c-3b8d99d97859": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 32,
+   "usage": {
+    "miss": 14354,
+    "hit": 383872,
+    "out": 5501,
+    "calls": 33
+   },
+   "max_call_input": 18480,
+   "mean_call_input": 12067,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-687e21d3-12ed-4247-86c2-f60f8d048767",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sphinx-doc__sphinx-8801 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1234,
+   "report": "修复了 autodoc 将超类中仅有注解、带 `#:` 注释的成员判定为 undocumented 的问题。根因：get_class_members 只对「当前遍历的类 cls」用 ModuleAnalyzer 抓取 attr_docs 并注入 docstring；而 annotation-only 成员在 dir()/getannotations 扫描阶段就以 ObjectMember(INSTANCEATTR, class_=cls) 加入 members，后续 attr_docs 循环的 `name not in members` 判断把已存在的成员跳过，导致超类成员没有 docstring，filter_members 因 has_doc=False 将其丢弃。修复：在 get_class_members 末尾对仍为 INSTANCEATTR 且无 docstring 的成员，按其",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sphinx/ext/autodoc/importer.py b/sphinx/ext/autodoc/importer.py\nindex 477aae247..545baec8d 100755\n--- a/sphinx/ext/autodoc/importer.py\n+++ b/sphinx/ext/autodoc/importer.py\n@@ -315,6 +315,22 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n     except AttributeError:\n         pass\n \n+    # annotation only member (ex. attr: int) defined in super classes are\n+    # not attached to the class itself.  Attach the docstring to them here so\n+    # that they are not treated as undocumented members.\n+    for member in members.values():\n+        if member.object is INSTANCEATTR and member.docstring is None:\n+            try:\n+                modname = safe_getattr(member.class_, '__module__')\n+                qualname = safe_getattr(member.class_, '__qualname__')\n+                analyzer = ModuleAnalyzer.for_module(modname)\n+                analyzer.analyze()\n+                if (qualname, member.__name__) in analyzer.attr_docs:\n+                    docstring = analyzer.attr_docs[(qualname, member.__name__)]\n+                    member.docstring = '\\n'.join(docstring)\n+            except (AttributeError, PycodeError):\n+                pass\n+\n     return members\n \n \n",
+ "patch_lines": 27
+}

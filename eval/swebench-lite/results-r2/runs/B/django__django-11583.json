@@ -1,0 +1,122 @@
+{
+ "instance_id": "django__django-11583",
+ "group": "B",
+ "repo": "django/django",
+ "started_at": "2026-12-08 19:53:06 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "3ac82999626730f4fce1da2bedc7b8b288608222",
+ "owner_session": "session-aa17370e-fcd0-421d-bc6d-7ab5d27eda5b",
+ "direct_task": "task-e4d0fe8d-0a1b-475d-856f-7f5a40a980eb",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1500.4,
+ "finished_at": "2026-12-08 20:18:06 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 37508,
+   "hit": 2026752,
+   "out": 19538,
+   "calls": 77,
+   "usd": 0.022314,
+   "usd_peak_list": 0.044627,
+   "turns": 1,
+   "tool_calls": 76
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 37508,
+   "hit": 2026752,
+   "out": 19538,
+   "calls": 77,
+   "usd": 0.022314,
+   "usd_peak_list": 0.044627,
+   "turns": 1,
+   "tool_calls": 76
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-aa17370e-fcd0-421d-bc6d-7ab5d27eda5b": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-edeb917e-df74-43b4-8ecf-ef46c8e6c3cf": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 76,
+   "usage": {
+    "miss": 37508,
+    "hit": 2026752,
+    "out": 19538,
+    "calls": 77
+   },
+   "max_call_input": 50761,
+   "mean_call_input": 26809,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-e4d0fe8d-0a1b-475d-856f-7f5a40a980eb",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django__django-11583 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 5000,
+   "report": "修复 StatReloader 在解析路径时抛 \"ValueError: embedded null byte\"（以及挂载点失效时的 OSError）导致 autoreload 崩溃的问题：在 django/utils/autoreload.py 的 iter_modules_and_files() 与 sys_path_directories() 中跳过无法 resolve 的路径，而不是让异常冒泡。tests/runtests.py utils_tests.test_autoreload utils_tests.test_module_loading 共 88 个测试通过（21 个跳过），并用 mock 模拟 resolve 抛 ValueError(\"embedded null byte\") / OSError 验证不再崩溃。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py\nindex 25c3b44250..1cfd4e254c 100755\n--- a/django/utils/autoreload.py\n+++ b/django/utils/autoreload.py\n@@ -143,7 +143,17 @@ def iter_modules_and_files(modules, extra_files):\n             # The module could have been removed, don't fail loudly if this\n             # is the case.\n             continue\n-        results.add(resolved_path)\n+        except OSError:\n+            continue\n+        except ValueError:\n+            # File names with null bytes in them may raise a ValueError\n+            # (\"embedded null byte\") when the path is resolved. Paths that\n+            # can't be resolved (e.g. because they contain null bytes or are\n+            # part of an unreachable mount point) can't be watched, so skip\n+            # them instead of crashing the reloader.\n+            continue\n+        else:\n+            results.add(resolved_path)\n     return frozenset(results)\n \n \n@@ -187,7 +197,7 @@ def sys_path_directories():\n         path = Path(path)\n         try:\n             resolved_path = path.resolve(strict=True).absolute()\n-        except FileNotFoundError:\n+        except (FileNotFoundError, ValueError, OSError):\n             continue\n         # If the path is a file (like a zip file), watch the parent directory.\n         if resolved_path.is_file():\n",
+ "patch_lines": 32
+}

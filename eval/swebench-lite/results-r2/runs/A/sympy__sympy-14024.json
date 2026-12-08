@@ -1,0 +1,124 @@
+{
+ "instance_id": "sympy__sympy-14024",
+ "group": "A",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 19:47:40 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: input tokens 12304587 > 12000000"
+ ],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "3b49c3bc4d129471dd4fe5eceffb5b01019f203a",
+ "dispatcher_session": "session-abdeab32-7370-4c79-8353-04cc24e33abb",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1896.6,
+ "finished_at": "2026-12-08 20:19:17 Asia/Shanghai",
+ "dispatcher_final": "成员还在积极推进，上一次工具调用刚返回，目前正在迭代 `powsimp` 的修改，并没有真正卡死；因此我不催办，也不重复派单，继续等待验收结果。\n\n另补充：此前我在小队里自行新增了一个只读成员 researcher（audit-81094eda），这个成员目前没有派上用场。",
+ "usage": {
+  "total": {
+   "miss": 88907,
+   "hit": 12215680,
+   "out": 60517,
+   "calls": 199,
+   "usd": 0.082184,
+   "usd_peak_list": 0.164368,
+   "turns": 4,
+   "tool_calls": 199
+  },
+  "dispatcher": {
+   "miss": 12762,
+   "hit": 126592,
+   "out": 2651,
+   "calls": 10,
+   "usd": 0.0037,
+   "usd_peak_list": 0.007399,
+   "turns": 3,
+   "tool_calls": 7
+  },
+  "fixer": {
+   "miss": 76145,
+   "hit": 12089088,
+   "out": 57866,
+   "calls": 189,
+   "usd": 0.078484,
+   "usd_peak_list": 0.156969,
+   "turns": 1,
+   "tool_calls": 192
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-abdeab32-7370-4c79-8353-04cc24e33abb": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 7,
+   "usage": {
+    "miss": 12762,
+    "hit": 126592,
+    "out": 2651,
+    "calls": 10
+   },
+   "max_call_input": 24329,
+   "mean_call_input": 13935,
+   "source": "live"
+  },
+  "session-350b2644-2061-456d-b2a3-9ab0d7285a2f": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 192,
+   "usage": {
+    "miss": 76145,
+    "hit": 12089088,
+    "out": 57866,
+    "calls": 189
+   },
+   "max_call_input": 115644,
+   "mean_call_input": 64366,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-96588cb3-fd04-4a98-a5d0-aac96fce91b8",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 sympy 中简化 (-a)**x * a**(-x) 时把底数模长信息丢掉的 bug（GitHub issue，正数整数 a 情况下结果不一致）",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1506,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/simplify/powsimp.py b/sympy/simplify/powsimp.py\nindex a7fd30e11..c8145a0d5 100755\n--- a/sympy/simplify/powsimp.py\n+++ b/sympy/simplify/powsimp.py\n@@ -1,4 +1,5 @@\n from __future__ import print_function, division\n+import sys\n \n from collections import defaultdict\n \n@@ -8,7 +9,7 @@\n from sympy.core.numbers import Integer, Rational\n from sympy.core.mul import prod, _keep_coeff\n from sympy.core.rules import Transform\n-from sympy.functions import exp_polar, exp, log, root, polarify, unpolarify\n+from sympy.functions import Abs, exp_polar, exp, log, root, polarify, unpolarify\n from sympy.polys import lcm, gcd\n from sympy.ntheory.factor_ import multiplicity\n \n@@ -203,7 +204,20 @@ def recurse(arg, **kwargs):\n         _n = S.NegativeOne\n         for i, (b, e) in enumerate(be):\n             if ((-b).is_Symbol or b.is_Add) and -b in c_powers:\n-                if (b.is_positive in (0, 1) or e.is_integer):\n+                # b**(-e)*(-b)**e == (-1)**e is only valid when the\n+                # magnitude of b can be factored out of the result, i.e.\n+                # when b is a number whose magnitude is 1 (e.g. -1 or I)\n+                # or when b is known to be positive (the sign of b then\n+                # carries no information which could be lost). When e is\n+                # an integer the exponents combine to b**(-e)*(-b)**e\n+                # -> (-1)**e*|b|**(2*e) which is only (-1)**e for |b| == 1,\n+                # so e.is_integer alone does not allow the merge.\n+                if b.is_Number:\n+                    valid = fuzzy_bool(abs(b).is_positive) and \\\n+                        fuzzy_bool((abs(b) - 1).is_zero)\n+                else:\n+                    valid = b.is_positive is True\n+                if valid:\n                     c_powers[-b] += c_powers.pop(b)\n                     if _n in c_powers:\n                         c_powers[_n] += e\n@@ -412,8 +426,44 @@ def update(b):\n \n             if len(bases) == 1:\n                 new_base = bases[0]\n-            elif e.is_integer or force:\n-                new_base = expr.func(*bases)\n+            elif not force and e.is_integer and any(\n+                    bi.is_integer for bi in bases) and not all(\n+                    bi.is_integer for bi in bases) and all(\n+                    bi.is_number for bi in bases):\n+                # All bases are numbers and the exponent is an integer, but\n+                # one base is an integer while another one is not, so a\n+                # symbol with a non-integer exponent is involved (x is only\n+                # known to be an integer when e is). Joining the bases would\n+                # put their signs into the exponent, b**(-e)*(-b)**e ->\n+                # (-1)**e, which loses the factor |b|**(2*e) and is therefore\n+                # invalid for a non-integer exponent, e.g.\n+                # 2**(-x)*(-2)**x != (-1)**x when x = -10/3. Instead, the\n+                # sign of each base is pulled out (the signs enter the\n+                # exponent of the -1 built below) and the magnitudes are\n+                # combined, e.g. 2**(-x)*(-2)**x -> 2**x*(1/2)**x*(-1)**x\n+                # -> (-1)**x.\n+                mags = [Abs(bi) for bi in bases]\n+                if any(b.is_Integer and b.is_negative for b in bases):\n+                    # |b| of an integer is not an integer, so the magnitudes\n+                    # can't all be joined as (1/2)**x*2**x which relies on\n+                    # the exponent being an integer; drop the magnitudes\n+                    # instead (e.g. 3**x -> 1 for 3**(-x)*2**x)\n+                    mags = [Abs(bi) for bi in bases\n+                        if not (bi.is_Integer and bi.is_negative)]\n+                if mags is not None:\n+                    nonneg.extend(mags)\n+                    neg = []\n+                    new_base = expr.func(*(nonneg + neg))\n+                else:\n+                    # keep the signs of the bases (as the generic joining\n+                    # below does) by not cancelling them with -1\n+                    for b in bases:\n+                        if b.is_negative is True:\n+                            c_powers[b].append(e)\n+                        else:\n+                            nonneg.append(b)\n+                    neg = []\n+                    new_base = expr.func(*nonneg)\n             else:\n                 # see which ones can be joined\n                 unk = []\n",
+ "patch_lines": 88
+}

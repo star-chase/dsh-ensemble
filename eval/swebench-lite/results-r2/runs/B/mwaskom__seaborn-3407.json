@@ -1,0 +1,124 @@
+{
+ "instance_id": "mwaskom__seaborn-3407",
+ "group": "B",
+ "repo": "mwaskom/seaborn",
+ "started_at": "2026-12-08 20:18:07 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "cap_exceeded",
+ "notes": [
+  "cap: wall 3356s > 2400s"
+ ],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "5b447f283e4acf37e8519f333a8e4c26d296d35d",
+ "owner_session": "session-55511a8e-63f6-422d-ab97-7f02f852a7c4",
+ "direct_task": "task-704c4c43-1480-49a8-8bab-0a83d909bfa6",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 3356.1,
+ "finished_at": "2026-12-08 21:14:03 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 55662,
+   "hit": 5141632,
+   "out": 26308,
+   "calls": 124,
+   "usd": 0.037675,
+   "usd_peak_list": 0.07535,
+   "turns": 1,
+   "tool_calls": 124
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 55662,
+   "hit": 5141632,
+   "out": 26308,
+   "calls": 124,
+   "usd": 0.037675,
+   "usd_peak_list": 0.07535,
+   "turns": 1,
+   "tool_calls": 124
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-55511a8e-63f6-422d-ab97-7f02f852a7c4": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-92cf9f86-67a2-4cb6-9219-bc43161c9171": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 124,
+   "usage": {
+    "miss": 55662,
+    "hit": 5141632,
+    "out": 26308,
+    "calls": 124
+   },
+   "max_call_input": 74363,
+   "mean_call_input": 41914,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-704c4c43-1480-49a8-8bab-0a83d909bfa6",
+   "kind": null,
+   "role": "fixer",
+   "status": "cancelled",
+   "goal": "修复 mwaskom__seaborn-3407 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 3159,
+   "report": null,
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/seaborn/axisgrid.py b/seaborn/axisgrid.py\nindex 75349099..8441d131 100755\n--- a/seaborn/axisgrid.py\n+++ b/seaborn/axisgrid.py\n@@ -24,6 +24,25 @@ from ._docstrings import (\n __all__ = [\"FacetGrid\", \"PairGrid\", \"JointGrid\", \"pairplot\", \"jointplot\"]\n \n \n+# Temporary column name used internally when working with the hue variable\n+_HUE_KEY = \"_hue_tmp_\"\n+\n+\n+def aeq(a, b):\n+    \"\"\"Check whether two variables refer to the same thing, safely.\"\"\"\n+    try:\n+        return bool(a == b)\n+    except (TypeError, ValueError):\n+        return a is b\n+\n+\n+def hue_in_list(hue, columns):\n+    \"\"\"Check whether the hue is a name of one of the data columns.\"\"\"\n+    if hue is None or not np.isscalar(hue):\n+        return False\n+    return any(aeq(hue, col) for col in columns)\n+\n+\n _param_docs = DocstringComponents.from_nested_components(\n     core=_core_docs[\"params\"],\n )\n@@ -158,6 +177,9 @@ class Grid(_BaseGrid):\n         blank_handle = mpl.patches.Patch(alpha=0, linewidth=0)\n         handles = [legend_data.get(l, blank_handle) for l in label_order]\n         title = self._hue_var if title is None else title\n+        if title is not None and not isinstance(title, (str, tuple, bytes)):\n+            # A vector of hue values does not provide a meaningful legend title\n+            title = None\n         title_size = mpl.rcParams[\"legend.title_fontsize\"]\n \n         # Unpack nested labels from a hierarchical legend\n@@ -181,7 +203,8 @@ class Grid(_BaseGrid):\n             figlegend = self._figure.legend(handles, labels, **kwargs)\n \n             self._legend = figlegend\n-            figlegend.set_title(title, prop={\"size\": title_size})\n+            if title is not None:\n+                figlegend.set_title(title, prop={\"size\": title_size})\n \n             if adjust_subtitles:\n                 adjust_legend_subtitles(figlegend)\n@@ -247,7 +270,19 @@ class Grid(_BaseGrid):\n             palette = color_palette(n_colors=1)\n \n         else:\n-            hue_names = categorical_order(data[hue], hue_order)\n+            # Use positional indexing when the hue is a column of the data,\n+            # to avoid ambiguity with MultiIndex (or duplicated) columns\n+            data_columns = list(data.columns) if isinstance(data, pd.DataFrame) else []\n+            if hue_in_list(hue, data_columns):\n+                hue_values = data.iloc[:, data_columns.index(hue)]\n+            elif hasattr(data, \"columns\"):\n+                try:\n+                    hue_values = data[hue]\n+                except KeyError:\n+                    hue_values = hue\n+            else:\n+                hue_values = hue\n+            hue_names = categorical_order(hue_values, hue_order)\n             n_colors = len(hue_names)\n \n             # By default use either the current color palette or HUSL\n@@ -1242,24 +1277,46 @@ class PairGrid(Grid):\n         super().__init__()\n \n         # Sort out the variables that define the grid\n-        numeric_cols = self._find_numeric_cols(data)\n-        if hue in numeric_cols:\n-            numeric_cols.remove(hue)\n+        # Columns are identified by position whenever possible so that\n+        # tuple-valued labels (e.g. from a MultiIndex) and duplicated labels\n+        # are handled correctly.\n+        columns = list(data.columns)\n+\n+        # Resolve the hue variable, which may be a column name or a vector\n+        if hue_in_list(hue, columns):\n+            hue_position = columns.index(hue)\n+            hue_values = data.iloc[:, hue_position]\n+            hue_name = hue\n+        else:\n+            hue_position = None\n+            hue_values = hue\n+            hue_name = None\n+\n         if vars is not None:\n             x_vars = list(vars)\n             y_vars = list(vars)\n         if x_vars is None:\n-            x_vars = numeric_cols\n+            x_vars = self._find_numeric_cols(data)\n         if y_vars is None:\n-            y_vars = numeric_cols\n+            y_vars = self._find_numeric_cols(data)\n \n         if np.isscalar(x_vars):\n             x_vars = [x_vars]\n         if np.isscalar(y_vars):\n             y_vars = [y_vars]\n \n-        self.x_vars = x_vars = list(x_vars)\n-        self.y_vars = y_vars = list(y_vars)\n+        x_vars = list(x_vars)\n+        y_vars = list(y_vars)\n+\n+        if vars is None and x_vars == y_vars and hue_name is not None:\n+            if hue_name in x_vars:\n+                x_vars = [v for v in x_vars if not aeq(v, hue_name)]\n+                y_vars = [v for v in y_vars if not aeq(v, hue_name)]\n+\n+        self.x_vars = x_vars\n+        self.y_vars = y_vars\n+        self._x_positions = [columns.index(v) for v in x_vars]\n+        self._y_positions = [columns.index(v) for v in y_vars]\n         self.square_grid = self.x_vars == self.y_vars\n \n         if not x_vars:\n@@ -1304,6 +1361,9 @@ class PairGrid(Grid):\n         self._add_axis_labels()\n \n         # Sort out the hue variable\n+        # When the hue variable is a column of the data, keep track of its\n+        # position so that it can be accessed without ambiguity\n+        self._hue_position = hue_position\n         self._hue_var = hue\n         if hue is None:\n             self.hue_names = hue_order = [\"_nolegend_\"]\n@@ -1318,12 +1378,12 @@ class PairGrid(Grid):\n             # (and was originally written exclusively that way) but now can delegate\n             # to the axes-level functions, while always handling legend creation.\n             # See GH2307\n-            hue_names = hue_order = categorical_order(data[hue], hue_order)\n+            hue_names = hue_order = categorical_order(hue_values, hue_order)\n             if dropna:\n                 # Filter NA from the list of unique hue names\n                 hue_names = list(filter(pd.notnull, hue_names))\n             self.hue_names = hue_names\n-            self.hue_vals = data[hue]\n+            self.hue_vals = hue_values\n \n         # Additional dict of kwarg -> list of values for mapping the hue var\n         self.hue_kws = hue_kws if hue_kws is not None else {}\n@@ -1442,6 +1502,7 @@ class PairGrid(Grid):\n         # Add special diagonal axes for the univariate plot\n         if self.diag_axes is None:\n             diag_vars = []\n+            diag_positions = []\n             diag_axes = []\n             for i, y_var in enumerate(self.y_vars):\n                 for j, x_var in enumerate(self.x_vars):\n@@ -1449,6 +1510,7 @@ class PairGrid(Grid):\n \n                         # Make the density axes\n                         diag_vars.append(x_var)\n+                        diag_positions.append(self._x_positions[j])\n                         ax = self.axes[i, j]\n                         diag_ax = ax.twinx()\n                         diag_ax.set_axis_off()\n@@ -1473,13 +1535,14 @@ class PairGrid(Grid):\n                     share_axis(diag_axes[0], ax, \"y\")\n \n             self.diag_vars = np.array(diag_vars, np.object_)\n+            self._diag_positions = list(diag_positions)\n             self.diag_axes = np.array(diag_axes, np.object_)\n \n         if \"hue\" not in signature(func).parameters:\n             return self._map_diag_iter_hue(func, **kwargs)\n \n         # Loop over diagonal variables and axes, making one plot in each\n-        for var, ax in zip(self.diag_vars, self.diag_axes):\n+        for i, (var, ax) in enumerate(zip(self.diag_vars, self.diag_axes)):\n \n             plot_kwargs = kwargs.copy()\n             if str(func.__module__).startswith(\"seaborn\"):\n@@ -1487,9 +1550,11 @@ class PairGrid(Grid):\n             else:\n                 plt.sca(ax)\n \n-            vector = self.data[var]\n-            if self._hue_var is not None:\n-                hue = self.data[self._hue_var]\n+            vector = self.data.iloc[:, self._diag_positions[i]]\n+            if self._hue_position is not None:\n+                hue = self.data.iloc[:, self._hue_position]\n+            elif self._hue_var is not None:\n+                hue = self._hue_var\n             else:\n                 hue = None\n \n@@ -1515,8 +1580,8 @@ class PairGrid(Grid):\n         # Plot on each of the diagonal axes\n         fixed_color = kwargs.pop(\"color\", None)\n \n-        for var, ax in zip(self.diag_vars, self.diag_axes):\n-            hue_grouped = self.data[var].groupby(self.hue_vals)\n+        for i, (var, ax) in enumerate(zip(self.diag_vars, self.diag_axes)):\n+            hue_grouped = self.data.iloc[:, self._diag_positions[i]].groupby(self.hue_vals)\n \n             plot_kwargs = kwargs.copy()\n             if str(func.__module__).startswith(\"seaborn\"):\n@@ -1588,19 +1653,23 @@ class PairGrid(Grid):\n         else:\n             axes_vars = [x_var, y_var]\n \n-        if self._hue_var is not None and self._hue_var not in axes_vars:\n-            axes_vars.append(self._hue_var)\n+        # Use positional indexing so that MultiIndex columns are not subject\n+        # to partial (level) selection semantics\n+        columns = list(self.data.columns)\n+        axes_positions = [columns.index(v) for v in axes_vars]\n \n-        data = self.data[axes_vars]\n+        data = self._select_columns(axes_vars, axes_positions)\n         if self._dropna:\n             data = data.dropna()\n \n         x = data[x_var]\n         y = data[y_var]\n-        if self._hue_var is None:\n+        if self._hue_position is None and self._hue_var is not None:\n+            hue = self._hue_var\n+        elif self._hue_position is None:\n             hue = None\n         else:\n-            hue = data.get(self._hue_var)\n+            hue = data[_HUE_KEY]\n \n         if \"hue\" not in kwargs:\n             kwargs.update({\n@@ -1654,6 +1723,22 @@ class PairGrid(Grid):\n \n         self._update_legend_data(ax)\n \n+    def _select_columns(self, names, positions):\n+        \"\"\"Return the columns of the data at the given positions, renamed by name.\n+\n+        Indexing by position avoids the partial (level) selection semantics of\n+        MultiIndex columns, and disambiguates duplicated column labels. When the\n+        position of the hue variable is given, the corresponding column is\n+        renamed to a temporary key so that it can be appended to the selection.\n+\n+        \"\"\"\n+        if self._hue_position is not None:\n+            names = list(names) + [_HUE_KEY]\n+            positions = list(positions) + [self._hue_position]\n+        data = self.data.iloc[:, positions].copy()\n+        data.columns = list(names)\n+        return data\n+\n     def _add_axis_labels(self):\n         \"\"\"Add labels to the left and bottom Axes.\"\"\"\n         for ax, label in zip(self.axes[-1, :], self.x_vars):\n@@ -1664,8 +1749,8 @@ class PairGrid(Grid):\n     def _find_numeric_cols(self, data):\n         \"\"\"Find which variables in a DataFrame are numeric.\"\"\"\n         numeric_cols = []\n-        for col in data:\n-            if variable_type(data[col]) == \"numeric\":\n+        for i, col in enumerate(data.columns):\n+            if variable_type(data.iloc[:, i]) == \"numeric\":\n                 numeric_cols.append(col)\n         return numeric_cols\n \n",
+ "patch_lines": 271
+}

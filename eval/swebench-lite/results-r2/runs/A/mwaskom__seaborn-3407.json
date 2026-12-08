@@ -1,0 +1,174 @@
+{
+ "instance_id": "mwaskom__seaborn-3407",
+ "group": "A",
+ "repo": "mwaskom/seaborn",
+ "started_at": "2026-12-08 20:44:28 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "5b447f283e4acf37e8519f333a8e4c26d296d35d",
+ "dispatcher_session": "session-3c151e49-3c38-40f6-9e5a-08fb132d43a1",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1905.5,
+ "finished_at": "2026-12-08 21:16:13 Asia/Shanghai",
+ "dispatcher_final": "修复已完成并已通过验收（第 1/2 轮，verifier 给出 pass，没有必需修复的问题）。\n\n**只改了一个文件：`seaborn/axisgrid.py`**\n- 根因有两层：`PairGrid` 直接把列名当作 `data[var]` 的键取出数据，当列是 `MultiIndex` 时，pandas 会把元组键拆成多级索引去查找，于是报 `KeyError: \"['1'] not in index\"`；另外 `np.isscalar` / `list(vars)` 会把单个元组列名 `('A','1')` 拆成 `'A'`、`'1'` 两个变量。\n- 修法：用 `data.columns.get_loc(...)` 把列名（包括元组列名）转成整数位置，内部统一用 `data.iloc[:, pos]` 取值（`x_var_positions` / `y_var_positions` / `_hue_position`，`map_diag`、hue、legend、`plot_kws[\"style\"]` 也一并改为按位置取值）；并去掉 `np.isscalar` 拆分元组的逻辑，把单个元组名统一包装成列表。\n- 测试：`swebtest python -m pytest tests/test_axisgrid.py -q` 得到 120 passed；issue 的 MRE ",
+ "usage": {
+  "total": {
+   "miss": 49261,
+   "hit": 964864,
+   "out": 17073,
+   "calls": 65,
+   "usd": 0.01955,
+   "usd_peak_list": 0.0391,
+   "turns": 6,
+   "tool_calls": 63
+  },
+  "dispatcher": {
+   "miss": 16684,
+   "hit": 169088,
+   "out": 2602,
+   "calls": 11,
+   "usd": 0.004353,
+   "usd_peak_list": 0.008707,
+   "turns": 4,
+   "tool_calls": 8
+  },
+  "fixer": {
+   "miss": 19660,
+   "hit": 513536,
+   "out": 8316,
+   "calls": 31,
+   "usd": 0.009028,
+   "usd_peak_list": 0.018056,
+   "turns": 1,
+   "tool_calls": 33
+  },
+  "verifier": {
+   "miss": 12917,
+   "hit": 282240,
+   "out": 6155,
+   "calls": 23,
+   "usd": 0.006169,
+   "usd_peak_list": 0.012338,
+   "turns": 1,
+   "tool_calls": 22
+  }
+ },
+ "sessions": {
+  "session-3c151e49-3c38-40f6-9e5a-08fb132d43a1": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 8,
+   "usage": {
+    "miss": 16684,
+    "hit": 169088,
+    "out": 2602,
+    "calls": 11
+   },
+   "max_call_input": 27881,
+   "mean_call_input": 16888,
+   "source": "live"
+  },
+  "session-71c50454-c791-4519-a827-af0b35892c01": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 33,
+   "usage": {
+    "miss": 19660,
+    "hit": 513536,
+    "out": 8316,
+    "calls": 31
+   },
+   "max_call_input": 26473,
+   "mean_call_input": 17200,
+   "source": "live"
+  },
+  "session-4784b244-f107-4cf5-accc-939da18a23e3": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 22,
+   "usage": {
+    "miss": 12917,
+    "hit": 282240,
+    "out": 6155,
+    "calls": 23
+   },
+   "max_call_input": 19309,
+   "mean_call_input": 12833,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-2c848fcb-e3b7-4dc3-9f12-80e147ca88e7",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 pairplot/MultiIndex DataFrame 列名元组导致 KeyError 的问题（mwaskom/seaborn，提交 515286e02b）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-mwaskom-seaborn-3407",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-898709b5-3b4c-4f12-b72f-9cc1f2db1a3c",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "验收通过。快照唯一改动 seaborn/axisgrid.py：PairGrid 用 data.columns.get_loc 把列名（含元组）换成位置，内部用 data.iloc[:, pos] 取值，并去掉 np.isscalar 拆元组的逻辑；map_diag/legend/style 也改走位置，避免 pandas 把元组当多级索引查找。MultiIndex 列 DataFrame 上 sns.pairplot 各场景均不再抛 KeyError；tests/test_axisgrid.py 120 passed。",
+      "tests": "swebtest python -m pytest -p no:cacheprovider tests/test_axisgrid.py -q → 120 passed, 42 warnings (82s)。另在 swebtest 环境跑 MRE（MultiIndex.from_tuples([(\"a\",\"x\"),(\"a\",\"y\"),(\"b\",\"x\"),(\"h\",\"c\")]) 列）：pairplot 全数值 / hue=(\"h\",\"c\") / hue+markers / vars=[元组] / x_vars,y_vars 元组 / diag_kind=None / corner+hist / ",
+      "at": "2026-12-08T13:15:40.978Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T13:15:40.978Z"
+   },
+   "prompt_chars": 1120,
+   "report": "修复 pairplot/PairGrid 在 MultiIndex 列（列名为元组）时抛 KeyError 的问题：改用列的位置（整数索引）取数据，并把单变量名统一规整为列表，避免 np.isscalar 拆开元组、pandas 把元组当多级索引查找。MRE 已通过，tests/test_axisgrid.py 全量 120 passed。",
+   "verdict": null
+  },
+  {
+   "id": "task-898709b5-3b4c-4f12-b72f-9cc1f2db1a3c",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-2c848fcb-e3b7-4dc3-9f12-80e147ca88e7（第 1 轮）：修复 pairplot/MultiIndex DataFrame 列名元组导致 KeyError 的问题（mwaskom…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1102,
+   "report": "验收通过。快照唯一改动 seaborn/axisgrid.py：PairGrid 用 data.columns.get_loc 把列名（含元组）换成位置，内部用 data.iloc[:, pos] 取值，并去掉 np.isscalar 拆元组的逻辑；map_diag/legend/style 也改走位置，避免 pandas 把元组当多级索引查找。MultiIndex 列 DataFrame 上 sns.pairplot 各场景均不再抛 KeyError；tests/test_axisgrid.py 120 passed。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/seaborn/axisgrid.py b/seaborn/axisgrid.py\nindex 75349099..7077fc6b 100755\n--- a/seaborn/axisgrid.py\n+++ b/seaborn/axisgrid.py\n@@ -1245,21 +1245,36 @@ class PairGrid(Grid):\n         numeric_cols = self._find_numeric_cols(data)\n         if hue in numeric_cols:\n             numeric_cols.remove(hue)\n+\n+        # Handle single variable names (e.g. tuple keys in a MultiIndex) as lists\n+        def _as_list(v):\n+            if v is None:\n+                return None\n+            if isinstance(v, (list, np.ndarray, pd.Index)):\n+                return list(v)\n+            return [v]\n+\n         if vars is not None:\n-            x_vars = list(vars)\n-            y_vars = list(vars)\n+            x_vars = _as_list(vars)\n+            y_vars = _as_list(vars)\n+        x_vars = _as_list(x_vars)\n+        y_vars = _as_list(y_vars)\n         if x_vars is None:\n             x_vars = numeric_cols\n         if y_vars is None:\n             y_vars = numeric_cols\n \n-        if np.isscalar(x_vars):\n-            x_vars = [x_vars]\n-        if np.isscalar(y_vars):\n-            y_vars = [y_vars]\n-\n         self.x_vars = x_vars = list(x_vars)\n         self.y_vars = y_vars = list(y_vars)\n+\n+        # Translate any variable names into their integer positions in the data\n+        # columns, so that tuple keys in a MultiIndex are not misinterpreted\n+        # by pandas as multilevel lookups (see GH3078)\n+        self.x_var_positions = [data.columns.get_loc(x) for x in x_vars]\n+        self.y_var_positions = [data.columns.get_loc(y) for y in y_vars]\n+        self._hue_position = None\n+        if hue is not None:\n+            self._hue_position = data.columns.get_loc(hue)\n         self.square_grid = self.x_vars == self.y_vars\n \n         if not x_vars:\n@@ -1318,12 +1333,14 @@ class PairGrid(Grid):\n             # (and was originally written exclusively that way) but now can delegate\n             # to the axes-level functions, while always handling legend creation.\n             # See GH2307\n-            hue_names = hue_order = categorical_order(data[hue], hue_order)\n+            hue_names = hue_order = categorical_order(\n+                data.iloc[:, self._hue_position], hue_order\n+            )\n             if dropna:\n                 # Filter NA from the list of unique hue names\n                 hue_names = list(filter(pd.notnull, hue_names))\n             self.hue_names = hue_names\n-            self.hue_vals = data[hue]\n+            self.hue_vals = data.iloc[:, self._hue_position]\n \n         # Additional dict of kwarg -> list of values for mapping the hue var\n         self.hue_kws = hue_kws if hue_kws is not None else {}\n@@ -1442,6 +1459,7 @@ class PairGrid(Grid):\n         # Add special diagonal axes for the univariate plot\n         if self.diag_axes is None:\n             diag_vars = []\n+            diag_var_indices = []\n             diag_axes = []\n             for i, y_var in enumerate(self.y_vars):\n                 for j, x_var in enumerate(self.x_vars):\n@@ -1449,6 +1467,7 @@ class PairGrid(Grid):\n \n                         # Make the density axes\n                         diag_vars.append(x_var)\n+                        diag_var_indices.append(j)\n                         ax = self.axes[i, j]\n                         diag_ax = ax.twinx()\n                         diag_ax.set_axis_off()\n@@ -1474,12 +1493,16 @@ class PairGrid(Grid):\n \n             self.diag_vars = np.array(diag_vars, np.object_)\n             self.diag_axes = np.array(diag_axes, np.object_)\n+            self.diag_var_positions = np.array(\n+                [self.x_var_positions[idx] for idx in diag_var_indices],\n+                np.intp,\n+            )\n \n         if \"hue\" not in signature(func).parameters:\n             return self._map_diag_iter_hue(func, **kwargs)\n \n         # Loop over diagonal variables and axes, making one plot in each\n-        for var, ax in zip(self.diag_vars, self.diag_axes):\n+        for var_pos, ax in zip(self.diag_var_positions, self.diag_axes):\n \n             plot_kwargs = kwargs.copy()\n             if str(func.__module__).startswith(\"seaborn\"):\n@@ -1487,9 +1510,9 @@ class PairGrid(Grid):\n             else:\n                 plt.sca(ax)\n \n-            vector = self.data[var]\n-            if self._hue_var is not None:\n-                hue = self.data[self._hue_var]\n+            vector = self.data.iloc[:, var_pos]\n+            if self._hue_position is not None:\n+                hue = self.data.iloc[:, self._hue_position]\n             else:\n                 hue = None\n \n@@ -1515,8 +1538,8 @@ class PairGrid(Grid):\n         # Plot on each of the diagonal axes\n         fixed_color = kwargs.pop(\"color\", None)\n \n-        for var, ax in zip(self.diag_vars, self.diag_axes):\n-            hue_grouped = self.data[var].groupby(self.hue_vals)\n+        for var_pos, ax in zip(self.diag_var_positions, self.diag_axes):\n+            hue_grouped = self.data.iloc[:, var_pos].groupby(self.hue_vals)\n \n             plot_kwargs = kwargs.copy()\n             if str(func.__module__).startswith(\"seaborn\"):\n@@ -2134,7 +2157,7 @@ def pairplot(\n             if isinstance(markers, str):\n                 plot_kws[\"marker\"] = markers\n             elif hue is not None:\n-                plot_kws[\"style\"] = data[hue]\n+                plot_kws[\"style\"] = data.iloc[:, grid._hue_position]\n                 plot_kws[\"markers\"] = markers\n \n     # Draw the marginal plots on the diagonal\n",
+ "patch_lines": 132
+}

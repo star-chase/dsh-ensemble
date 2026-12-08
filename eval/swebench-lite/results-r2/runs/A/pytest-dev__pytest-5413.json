@@ -1,0 +1,174 @@
+{
+ "instance_id": "pytest-dev__pytest-5413",
+ "group": "A",
+ "repo": "pytest-dev/pytest",
+ "started_at": "2026-12-08 22:45:43 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "c08daa5908fdcedc912b07801adc12c428f352d7",
+ "dispatcher_session": "session-e0b6dd44-52c9-483d-8e12-b0b07cee08de",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 1712.0,
+ "finished_at": "2026-12-08 23:14:15 Asia/Shanghai",
+ "dispatcher_final": "修复完成并通过验收。\n\n**改动**：只改了 `src/_pytest/_code/code.py` 一个文件——`ExceptionInfo.__str__` 现在对多行异常消息返回 `str(self.value)` 原文（换行完整保留，不再被截成 `<console>:3: LookupError: A` 一行），单行非空消息也直接返回消息本身；只有空消息异常（如 `raise ValueError()`）仍回退到原来的 `<file>:<lineno>: TypeError` 形式。另加了模块级助手 `_is_single_line()`。`runner.py` 无需改动。\n\n**测试**：在官方 swebtest 容器内跑 `testing/code/test_excinfo.py`、`testing/code/test_code.py`、`testing/python/raises.py` 共 131 passed / 2 skipped；`test_runner.py`、`test_reports.py`、`test_terminal.py`、`test_skipping.py` 共 270 passed / 18 skipped / 1 xfailed。手动验证：`raise LookupError(\"A\\nB\\nC\")` 的 `str(e)` 输出 `'A\\nB\\",
+ "usage": {
+  "total": {
+   "miss": 43133,
+   "hit": 1246720,
+   "out": 18519,
+   "calls": 91,
+   "usd": 0.020306,
+   "usd_peak_list": 0.040612,
+   "turns": 6,
+   "tool_calls": 96
+  },
+  "dispatcher": {
+   "miss": 12841,
+   "hit": 172160,
+   "out": 2866,
+   "calls": 12,
+   "usd": 0.003964,
+   "usd_peak_list": 0.007928,
+   "turns": 4,
+   "tool_calls": 8
+  },
+  "fixer": {
+   "miss": 17135,
+   "hit": 692992,
+   "out": 9298,
+   "calls": 45,
+   "usd": 0.009741,
+   "usd_peak_list": 0.019482,
+   "turns": 1,
+   "tool_calls": 49
+  },
+  "verifier": {
+   "miss": 13157,
+   "hit": 381568,
+   "out": 6355,
+   "calls": 34,
+   "usd": 0.006601,
+   "usd_peak_list": 0.013202,
+   "turns": 1,
+   "tool_calls": 39
+  }
+ },
+ "sessions": {
+  "session-e0b6dd44-52c9-483d-8e12-b0b07cee08de": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 4,
+   "tool_calls": 8,
+   "usage": {
+    "miss": 12841,
+    "hit": 172160,
+    "out": 2866,
+    "calls": 12
+   },
+   "max_call_input": 23848,
+   "mean_call_input": 15417,
+   "source": "live"
+  },
+  "session-add6f1f7-7a28-488b-b80a-487770aadab6": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 49,
+   "usage": {
+    "miss": 17135,
+    "hit": 692992,
+    "out": 9298,
+    "calls": 45
+   },
+   "max_call_input": 24737,
+   "mean_call_input": 15781,
+   "source": "live"
+  },
+  "session-81326024-0b94-4bbe-ae4e-5a837dcc1506": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 39,
+   "usage": {
+    "miss": 13157,
+    "hit": 381568,
+    "out": 6355,
+    "calls": 34
+   },
+   "max_call_input": 18623,
+   "mean_call_input": 11610,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-f062fdc5-27c5-40dc-9659-bddb000b39ba",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 pytest.raises 上下文的 str() 行为，使其与普通 try/except 一致（返回异常消息而非 <console>:3: LookupError: A）",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-pytest-dev-pytest-5413",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-baa0d906-8b70-4def-bd00-dd6da9dab0cb",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "改动仅 src/_pytest/_code/code.py：ExceptionInfo.__str__ 对多行消息返回 str(self.value) 原文（保留 \\n），单行非空消息返回消息本身，无消息异常仍返回 <file>:<lineno>: TypeError；新增 _is_single_line 助手。testing/ 与 tests/ 下无任何测试文件改动。相关测试在 swebtest 容器内全部通过，手动构造 pytest.raises 用例行为符合目标，判定通过。",
+      "tests": "均在 swebtest（swebench 官方镜像 conda testbed, py3.9）内运行：1) `python -m pytest -p no:cacheprovider testing/code/test_excinfo.py testing/python/raises.py -q` → 116 passed, 2 skipped（跳过因缺 decorator/jinja2 模块，非本改动）。2) `python -m pytest -p no:cacheprovider testing/code/test_excinfo.py testing/code/test_code.py",
+      "at": "2026-12-08T15:13:42.459Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T15:13:42.459Z"
+   },
+   "prompt_chars": 1660,
+   "report": "修改了 src/_pytest/_code/code.py 的 ExceptionInfo.__str__：多行/单行异常消息现在返回 str(e.value) 原文（多行完整保留，不再被截成一行），无消息的空异常仍保留 `<file>:<lineno>: TypeError` 形式。新增模块级助手 _is_single_line()。runner.py 无需改动（其中没有依赖 str(ExceptionInfo) 的地方）。测试：testing/code/test_excinfo.py + testing/code/test_code.py + testing/python/raises.py = 131 passed, 2 skipped；testing/test_runner.py + test_reports.py + test_terminal.py + test_skippin",
+   "verdict": null
+  },
+  {
+   "id": "task-baa0d906-8b70-4def-bd00-dd6da9dab0cb",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-f062fdc5-27c5-40dc-9659-bddb000b39ba（第 1 轮）：修复 pytest.raises 上下文的 str() 行为，使其与普通 try/except 一致（返回异常消息而非 …",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1164,
+   "report": "改动仅 src/_pytest/_code/code.py：ExceptionInfo.__str__ 对多行消息返回 str(self.value) 原文（保留 \\n），单行非空消息返回消息本身，无消息异常仍返回 <file>:<lineno>: TypeError；新增 _is_single_line 助手。testing/ 与 tests/ 下无任何测试文件改动。相关测试在 swebtest 容器内全部通过，手动构造 pytest.raises 用例行为符合目标，判定通过。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/src/_pytest/_code/code.py b/src/_pytest/_code/code.py\nindex c4ed961ac..30cf495f1 100755\n--- a/src/_pytest/_code/code.py\n+++ b/src/_pytest/_code/code.py\n@@ -370,6 +370,16 @@ co_equal = compile(\n )\n \n \n+def _is_single_line(message):\n+    \"\"\"Return True if ``message`` can be shown on a single line.\n+\n+    Messages containing newlines are truncated when they end up in position\n+    based representations (the ``path:lineno: message`` form), so for those\n+    ``str(excinfo)`` returns the message as-is instead.\n+    \"\"\"\n+    return \"\\n\" not in message and \"\\r\" not in message\n+\n+\n @attr.s(repr=False)\n class ExceptionInfo:\n     \"\"\" wraps sys.exc_info() objects and offers\n@@ -535,11 +545,20 @@ class ExceptionInfo:\n         return fmt.repr_excinfo(self)\n \n     def __str__(self):\n+        # Return the exception message, just like the ``except`` statement and\n+        # ``str(some_exception_value)`` would do, so ``str(excinfo)`` doesn't\n+        # silently truncate multi-line messages (#5413).\n         if self._excinfo is None:\n             return repr(self)\n+        message = str(self.value)\n+        if not _is_single_line(message):\n+            return message\n         entry = self.traceback[-1]\n         loc = ReprFileLocation(entry.path, entry.lineno + 1, self.exconly())\n-        return str(loc)\n+        if not message:\n+            # no message to lose, keep the file/line information\n+            return str(loc)\n+        return message\n \n     def match(self, regexp):\n         \"\"\"\n",
+ "patch_lines": 43
+}

@@ -1,0 +1,122 @@
+{
+ "instance_id": "sphinx-doc__sphinx-10325",
+ "group": "B",
+ "repo": "sphinx-doc/sphinx",
+ "started_at": "2026-12-08 21:45:11 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "52c82666d03f0f58cb7463564a2898cd34b6c63d",
+ "owner_session": "session-9ce669b4-f242-4bf4-890f-70a1df200ffc",
+ "direct_task": "task-75cbdb7a-8546-48d2-ac19-61fb4e7e1ea5",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 84.1,
+ "finished_at": "2026-12-08 21:46:35 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 13179,
+   "hit": 384512,
+   "out": 5578,
+   "calls": 31,
+   "usd": 0.006169,
+   "usd_peak_list": 0.012337,
+   "turns": 1,
+   "tool_calls": 30
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 13179,
+   "hit": 384512,
+   "out": 5578,
+   "calls": 31,
+   "usd": 0.006169,
+   "usd_peak_list": 0.012337,
+   "turns": 1,
+   "tool_calls": 30
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-9ce669b4-f242-4bf4-890f-70a1df200ffc": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-4d772517-4a6b-4b3b-8326-79d63a6aa3a4": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 30,
+   "usage": {
+    "miss": 13179,
+    "hit": 384512,
+    "out": 5578,
+    "calls": 31
+   },
+   "max_call_input": 17978,
+   "mean_call_input": 12829,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-75cbdb7a-8546-48d2-ac19-61fb4e7e1ea5",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sphinx-doc__sphinx-10325 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1467,
+   "report": "修复了 autodoc 的 :inherited-members: 选项，使其支持以逗号分隔的多个基类名（如 ``:inherited-members: list, set``），同时保持已有的单类名与 ``None`` 语义。相关测试通过：tests/test_ext_autodoc.py（70 passed）、tests/test_ext_autodoc_configs.py + tests/test_ext_autosummary.py + tests/test_ext_autodoc_autoclass.py（71 passed）。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/doc/usage/extensions/autodoc.rst b/doc/usage/extensions/autodoc.rst\nindex e3d551dd4..28cde3d07 100755\n--- a/doc/usage/extensions/autodoc.rst\n+++ b/doc/usage/extensions/autodoc.rst\n@@ -255,11 +255,15 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,\n      It can take an ancestor class not to document inherited members from it.\n      By default, members of ``object`` class are not documented.  To show them\n      all, give ``None`` to the option.\n+     It also accepts multiple classes, separated by comma.  For example, if\n+     your class ``Foo`` is derived from ``list, set`` and you don't want to\n+     document members (methods and attributes) inherited from those classes,\n+     use ``:inherited-members: list, set``.\n \n-     For example; If your class ``Foo`` is derived from ``list`` class and\n-     you don't want to document ``list.__len__()``, you should specify a\n-     option ``:inherited-members: list`` to avoid special members of list\n-     class.\n+     .. versionchanged:: 5.0\n+\n+        The option now accepts multiple ancestor classes, separated by comma\n+        (e.g. ``:inherited-members: list, set``).\n \n      Another example; If your class Foo has ``__str__`` special method and\n      autodoc directive has both ``inherited-members`` and ``special-members``,\ndiff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py\nindex 62631f7ff..06ec88ce6 100755\n--- a/sphinx/ext/autodoc/__init__.py\n+++ b/sphinx/ext/autodoc/__init__.py\n@@ -110,11 +110,11 @@ def exclude_members_option(arg: Any) -> Union[object, Set[str]]:\n \n \n def inherited_members_option(arg: Any) -> Union[object, Set[str]]:\n-    \"\"\"Used to convert the :members: option to auto directives.\"\"\"\n+    \"\"\"Used to convert the :inherited-members: option to auto directives.\"\"\"\n     if arg in (None, True):\n         return 'object'\n     else:\n-        return arg\n+        return {x.strip() for x in arg.split(',') if x.strip()}\n \n \n def member_order_option(arg: Any) -> Optional[str]:\n@@ -681,8 +681,12 @@ class Documenter:\n         \"\"\"\n         def is_filtered_inherited_member(name: str, obj: Any) -> bool:\n             if inspect.isclass(self.object):\n+                inherited_members = self.options.inherited_members or set()\n+                if inherited_members == {'None'}:\n+                    # :inherited-members: None means \"do not filter anything\"\n+                    return False\n                 for cls in self.object.__mro__:\n-                    if cls.__name__ == self.options.inherited_members and cls != self.object:\n+                    if cls.__name__ in inherited_members and cls != self.object:\n                         # given member is a member of specified *super class*\n                         return True\n                     elif name in cls.__dict__:\n",
+ "patch_lines": 56
+}

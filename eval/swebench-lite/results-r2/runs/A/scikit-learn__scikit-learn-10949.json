@@ -1,0 +1,174 @@
+{
+ "instance_id": "scikit-learn__scikit-learn-10949",
+ "group": "A",
+ "repo": "scikit-learn/scikit-learn",
+ "started_at": "2026-12-08 22:39:58 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "9d6c84301c137ed80ca83be0abddd26c20838115",
+ "dispatcher_session": "session-46bc273d-2125-4e39-99fd-c1c03f5c214d",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 345.3,
+ "finished_at": "2026-12-08 22:45:43 Asia/Shanghai",
+ "dispatcher_final": "issue #10949 已修复，并已通过验收。\n\n- **改动文件**：只改了 `sklearn/utils/validation.py`。pandas DataFrame 没有单一的 `.dtype`，导致 `dtype_orig` 变成 `None`，`warn_on_dtype` 分支永远不会触发。现在当对象没有单一 dtype 但带有 `.values` 时，就改用 `array.values.dtype` 作为原始 dtype。这样，object 型 DataFrame 转换到 float64 时会正确抛出 `DataConversionWarning: Data with input dtype object was converted to float64.`；float 型 DataFrame、混合列 DataFrame 和 object 型 ndarray 的行为不变。测试文件未改动。\n- **测试**：复现脚本已按预期报出警告；`test_validation.py` 为 42 passed / 10 failed。这 10 个失败集中在 `test_check_array_force_all_finiteinvalid`，原因是环境中的 pytest 版本不支持 `pytest.raises(message=...)`；修复前后结果完全一致，与本次改动无关。",
+ "usage": {
+  "total": {
+   "miss": 35666,
+   "hit": 1528320,
+   "out": 27209,
+   "calls": 105,
+   "usd": 0.02501,
+   "usd_peak_list": 0.05002,
+   "turns": 5,
+   "tool_calls": 100
+  },
+  "dispatcher": {
+   "miss": 7710,
+   "hit": 183168,
+   "out": 2733,
+   "calls": 15,
+   "usd": 0.003186,
+   "usd_peak_list": 0.006373,
+   "turns": 3,
+   "tool_calls": 12
+  },
+  "fixer": {
+   "miss": 18352,
+   "hit": 1051776,
+   "out": 17763,
+   "calls": 62,
+   "usd": 0.015777,
+   "usd_peak_list": 0.031554,
+   "turns": 1,
+   "tool_calls": 61
+  },
+  "verifier": {
+   "miss": 9604,
+   "hit": 293376,
+   "out": 6713,
+   "calls": 28,
+   "usd": 0.006046,
+   "usd_peak_list": 0.012092,
+   "turns": 1,
+   "tool_calls": 27
+  }
+ },
+ "sessions": {
+  "session-46bc273d-2125-4e39-99fd-c1c03f5c214d": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 12,
+   "usage": {
+    "miss": 7710,
+    "hit": 183168,
+    "out": 2733,
+    "calls": 15
+   },
+   "max_call_input": 18443,
+   "mean_call_input": 12725,
+   "source": "live"
+  },
+  "session-0074c462-8ab1-4059-ab37-0c1a951f38b5": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 61,
+   "usage": {
+    "miss": 18352,
+    "hit": 1051776,
+    "out": 17763,
+    "calls": 62
+   },
+   "max_call_input": 30495,
+   "mean_call_input": 17260,
+   "source": "live"
+  },
+  "session-bdf20023-3b72-4af3-9cdc-7667420b42ed": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 27,
+   "usage": {
+    "miss": 9604,
+    "hit": 293376,
+    "out": 6713,
+    "calls": 28
+   },
+   "max_call_input": 16993,
+   "mean_call_input": 10821,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-bdea91ad-2190-4a5e-852d-f00b6cf228fe",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "Fix issue #10949: warn_on_dtype has no effect when check_array input is a pandas DataFrame",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-scikit-learn-scikit-learn-10949",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-25e9d516-ebb8-41b0-b3dc-4f5cc609fac0",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "验收通过。sklearn/utils/validation.py 中 check_array 现在在 DataFrame 未暴露单一 dtype 时改用 array.values.dtype 作为 dtype_orig，因此 object-dtype DataFrame 被转换时会正确触发 DataConversionWarning（#10949 已修复），且数值 dtype、不转换、warn_on_dtype=False、ndarray 等既有行为均未回归。test_validation.py 的 10 个失败与本次改动无关（pytest 6.2.4 已移除 pytest.raises(message=) 参数，全部集中在 test_check_array_force_all_finiteinvalid 一个用例）。",
+      "tests": "环境说明：宿主机无 Python 3.6（仅有 3.13），仓库内 .so 为 cpython-36 编译；因此用本任务对应的 Docker 镜像 swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-10949:latest 以 -v repo:/testbed:ro 只读挂载运行（Python 3.6.13 / numpy 1.19.2 / pandas 1.1.5），未改动仓库。 1) 行为验证脚本：object-dtype DataFrame + dtype=np.float64 + warn_on_dtype=True ->",
+      "at": "2026-12-08T14:45:18.130Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T14:45:18.130Z"
+   },
+   "prompt_chars": 2329,
+   "report": "修复 #10949：check_array 在输入为 pandas DataFrame 时改用 `array.values.dtype` 作为原始 dtype，使 warn_on_dtype 对 object 型 DataFrame 正确抛出 DataConversionWarning（消息同上游：Data with input dtype object was converted to float64.）。修复后 test_validation.py 42 passed / 10 failed，这 10 个失败与未打修复前完全一致（pytest 版本不兼容的 `raises(..., message=...)`），属既有环境问题。",
+   "verdict": null
+  },
+  {
+   "id": "task-25e9d516-ebb8-41b0-b3dc-4f5cc609fac0",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-bdea91ad-2190-4a5e-852d-f00b6cf228fe（第 1 轮）：Fix issue #10949: warn_on_dtype has no effect when check_arr…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1288,
+   "report": "验收通过。sklearn/utils/validation.py 中 check_array 现在在 DataFrame 未暴露单一 dtype 时改用 array.values.dtype 作为 dtype_orig，因此 object-dtype DataFrame 被转换时会正确触发 DataConversionWarning（#10949 已修复），且数值 dtype、不转换、warn_on_dtype=False、ndarray 等既有行为均未回归。test_validation.py 的 10 个失败与本次改动无关（pytest 6.2.4 已移除 pytest.raises(message=) 参数，全部集中在 test_check_array_force_all_finiteinvalid 一个用例）。",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sklearn/utils/validation.py b/sklearn/utils/validation.py\nindex fe1f7236e..12b9f4313 100755\n--- a/sklearn/utils/validation.py\n+++ b/sklearn/utils/validation.py\n@@ -462,6 +462,16 @@ def check_array(array, accept_sparse=False, accept_large_sparse=True,\n     dtype_numeric = isinstance(dtype, six.string_types) and dtype == \"numeric\"\n \n     dtype_orig = getattr(array, \"dtype\", None)\n+    if isinstance(dtype_orig, tuple):  # pragma: no cover\n+        # for pandas DataFrames with columns of different dtypes,\n+        # `dtype` is a tuple. This is not a numpy dtype, so we ignore it.\n+        dtype_orig = None\n+    if dtype_orig is None and hasattr(array, \"values\"):\n+        # pandas DataFrames (and Series) do not always expose a single\n+        # `dtype` (e.g. when the columns have different dtypes), but the\n+        # values that check_array converts are in `array.values`. Record\n+        # their dtype so that warn_on_dtype can detect a conversion.\n+        dtype_orig = getattr(array.values, \"dtype\", None)\n     if not hasattr(dtype_orig, 'kind'):\n         # not a data type (e.g. a column named dtype in a pandas DataFrame)\n         dtype_orig = None\n",
+ "patch_lines": 21
+}

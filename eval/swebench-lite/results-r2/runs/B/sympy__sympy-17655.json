@@ -1,0 +1,122 @@
+{
+ "instance_id": "sympy__sympy-17655",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 21:14:03 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "9c28170b2b065837a8cfaffa5dab95eff73e73ef",
+ "owner_session": "session-98298c29-140c-4f85-9c2e-00f1e8c48183",
+ "direct_task": "task-7670da40-17a8-4f33-894e-18a70dd87997",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 585.6,
+ "finished_at": "2026-12-08 21:23:48 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 22627,
+   "hit": 892800,
+   "out": 10479,
+   "calls": 52,
+   "usd": 0.011771,
+   "usd_peak_list": 0.023543,
+   "turns": 1,
+   "tool_calls": 51
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 22627,
+   "hit": 892800,
+   "out": 10479,
+   "calls": 52,
+   "usd": 0.011771,
+   "usd_peak_list": 0.023543,
+   "turns": 1,
+   "tool_calls": 51
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-98298c29-140c-4f85-9c2e-00f1e8c48183": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 2,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 2
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-39927592-bed0-495c-b46c-5c35be00f4cd": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 51,
+   "usage": {
+    "miss": 22627,
+    "hit": 892800,
+    "out": 10479,
+    "calls": 52
+   },
+   "max_call_input": 30970,
+   "mean_call_input": 17604,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-7670da40-17a8-4f33-894e-18a70dd87997",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-17655 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 2291,
+   "report": "修复了 `point1 + sympy.sympify(2.0) * point2` 抛 GeometryError 的问题：现在与 `point1 + point2 * sympy.sympify(2.0)` 结果一致（Point2D(2.0, 2.0)）。做法是给 Point 加 `__rmul__`（float/非 Mul 因子乘以 Point 时直接返回缩放后的 Point），并让 `Point.__add__` 能把 Mul/Add 里的 Point 与系数分离后再相加。geometry 测试 98 passed / 4 skipped，point.py+entity.py doctest 40 passed，core 的 test_arit/test_expr 180 passed / 6 xfail。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/geometry/entity.py b/sympy/geometry/entity.py\nindex ee5c910268..ea7fd01dbe 100755\n--- a/sympy/geometry/entity.py\n+++ b/sympy/geometry/entity.py\n@@ -23,6 +23,7 @@\n from __future__ import division, print_function\n \n from sympy.core.basic import Basic\n+from sympy.core.singleton import S\n from sympy.core.compatibility import is_sequence\n from sympy.core.containers import Tuple\n from sympy.core.sympify import sympify\n@@ -124,6 +125,24 @@ def is_seq_and_not_point(a):\n         args = [Tuple(*a) if is_seq_and_not_point(a) else sympify(a) for a in args]\n         return Basic.__new__(cls, *args)\n \n+    def as_coeff_Mul(self, rational=False):\n+        \"\"\"Efficiently extract the coefficient of a product.\n+\n+        Geometry entities are not `Expr` and thus do not support\n+        assumptions like `is_Number`, so they are treated as an\n+        opaque multiplicand with coefficient one.  This is needed\n+        e.g. when a `Point` ends up in a `Mul` (see\n+        `sympy.geometry.point.Point.__rmul__`).\n+        \"\"\"\n+        return S.One, self\n+\n+    def _new_rawargs(self, *args, **kwargs):\n+        \"\"\"Create an object of same type as self from raw args (an object\n+        of the same type as self from raw args).  `AssocOp` subclasses are\n+        called instead so that the assumptions of the operation are used.\n+        \"\"\"\n+        return type(self)(*args)\n+\n     def __radd__(self, a):\n         \"\"\"Implementation of reverse add method.\"\"\"\n         return a.__add__(self)\ndiff --git a/sympy/geometry/point.py b/sympy/geometry/point.py\nindex 7c978c47be..9b3c82c879 100755\n--- a/sympy/geometry/point.py\n+++ b/sympy/geometry/point.py\n@@ -32,6 +32,8 @@\n from sympy.core.numbers import Float\n from sympy.core.evaluate import global_evaluate\n from sympy.core.add import Add\n+from sympy.core.mul import Mul\n+from sympy.core.operations import AssocOp\n from sympy.utilities.iterables import uniq\n from sympy.utilities.misc import filldedent, func_name, Undecidable\n \n@@ -213,6 +215,23 @@ def __add__(self, other):\n         sympy.geometry.point.Point.translate\n \n         \"\"\"\n+        if isinstance(other, AssocOp):\n+            # `other` may be a product like `factor*Point(x, y)` where the\n+            # Point was extracted from a product of the factor with a\n+            # Point that does not evaluate to a Mul (e.g. `2.0*Point(1, 1)`).\n+            # In that case, rebuild the scaled Point, since\n+            # `Point(Mul(...), evaluate=False)` raises a TypeError.\n+            args = list(other.args)\n+            points = [i for i in args if isinstance(i, Point)]\n+            if len(points) == 1 and isinstance(other, Mul):\n+                factor = Mul(*[i for i in args if i is not points[0]])\n+                other = points[0]*factor\n+            elif len(points) == 1 and other.func is Add:\n+                # `Point(a, b) + 1`, `1 + Point(a, b)`, ...\n+                others = [i for i in args if i is not points[0]]\n+                if len(others) == 1:\n+                    other = points[0].__add__(others[0])\n+\n         try:\n             s, o = Point._normalize_dimension(self, Point(other, evaluate=False))\n         except TypeError:\n@@ -278,6 +297,30 @@ def __mul__(self, factor):\n         coords = [simplify(x*factor) for x in self.args]\n         return Point(coords, evaluate=False)\n \n+    def __rmul__(self, factor):\n+        \"\"\"Multiply point's coordinates by a factor.\n+\n+        This is needed because Python's float (and other non-SymPy\n+        numbers) cannot absorb a Point when evaluating a product like\n+        `2.0*Point(1, 1)`; the scaled Point is returned instead.\n+\n+        Examples\n+        ========\n+\n+        >>> from sympy import Point\n+        >>> 2.0*Point(1, 1)\n+        Point2D(2.0, 2.0)\n+\n+        See Also\n+        ========\n+\n+        sympy.geometry.point.Point.scale\n+        \"\"\"\n+        factor = sympify(factor)\n+        # return self.__mul__ so that the coordinates are computed\n+        # exactly the same way as for `Point(...)*factor`\n+        return self*factor\n+\n     def __neg__(self):\n         \"\"\"Negate the point.\"\"\"\n         coords = [-x for x in self.args]\n",
+ "patch_lines": 105
+}

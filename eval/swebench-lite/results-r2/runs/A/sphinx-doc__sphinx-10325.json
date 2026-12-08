@@ -1,0 +1,174 @@
+{
+ "instance_id": "sphinx-doc__sphinx-10325",
+ "group": "A",
+ "repo": "sphinx-doc/sphinx",
+ "started_at": "2026-12-08 22:16:08 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "52c82666d03f0f58cb7463564a2898cd34b6c63d",
+ "dispatcher_session": "session-cf9f3927-6b9d-46ad-8321-75ba271d395b",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 402.0,
+ "finished_at": "2026-12-08 22:22:50 Asia/Shanghai",
+ "dispatcher_final": "任务已结束（fixer 改动 + verifier 验收通过，3 个文件）：\n\n**改动**\n- `sphinx/ext/autodoc/__init__.py`：`inherited_members_option` 现在把 `:inherited-members:` 解析为**逗号分隔的类名集合**（`'None'` → `None`，空值/`True` → `'object'`）；`is_filtered_inherited_member` 改为按基类名是否在集合中判断，命中任一基类及其祖先即忽略对应成员——即 issue 要求的“支持多个类”。\n- `sphinx/ext/autodoc/importer.py`：`get_class_members` 为继承成员记录定义它的基类（`class_`），使“成员属于哪个基类、是否忽略”的判断更准确；`get_object_members` 实现未变。\n- `doc/usage/extensions/autodoc.rst`：补充多类名用法示例。\n\n**测试**：`swebtest python -m pytest tests/test_ext_autodoc.py tests/test_ext_autodoc_automodule.py -q` → 74 passed / **1 failed**（`test_autodoc_i",
+ "usage": {
+  "total": {
+   "miss": 64448,
+   "hit": 3397760,
+   "out": 34016,
+   "calls": 143,
+   "usd": 0.038352,
+   "usd_peak_list": 0.076705,
+   "turns": 5,
+   "tool_calls": 149
+  },
+  "dispatcher": {
+   "miss": 5932,
+   "hit": 83584,
+   "out": 2348,
+   "calls": 7,
+   "usd": 0.002428,
+   "usd_peak_list": 0.004856,
+   "turns": 3,
+   "tool_calls": 4
+  },
+  "fixer": {
+   "miss": 36355,
+   "hit": 2580096,
+   "out": 22190,
+   "calls": 94,
+   "usd": 0.025245,
+   "usd_peak_list": 0.050491,
+   "turns": 1,
+   "tool_calls": 95
+  },
+  "verifier": {
+   "miss": 22161,
+   "hit": 734080,
+   "out": 9478,
+   "calls": 42,
+   "usd": 0.010679,
+   "usd_peak_list": 0.021358,
+   "turns": 1,
+   "tool_calls": 50
+  }
+ },
+ "sessions": {
+  "session-cf9f3927-6b9d-46ad-8321-75ba271d395b": {
+   "ok": true,
+   "role": "dispatcher",
+   "turns": 3,
+   "tool_calls": 4,
+   "usage": {
+    "miss": 5932,
+    "hit": 83584,
+    "out": 2348,
+    "calls": 7
+   },
+   "max_call_input": 16853,
+   "mean_call_input": 12788,
+   "source": "live"
+  },
+  "session-a2d58879-8d4a-4373-86f8-a9a62993192c": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 95,
+   "usage": {
+    "miss": 36355,
+    "hit": 2580096,
+    "out": 22190,
+    "calls": 94
+   },
+   "max_call_input": 51461,
+   "mean_call_input": 27835,
+   "source": "live"
+  },
+  "session-e7c27ff5-79c6-42c5-a5e7-de94148c4827": {
+   "ok": true,
+   "role": "verifier",
+   "turns": 1,
+   "tool_calls": 50,
+   "usage": {
+    "miss": 22161,
+    "hit": 734080,
+    "out": 9478,
+    "calls": 42
+   },
+   "max_call_input": 30190,
+   "mean_call_input": 18006,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-d311e43a-5ff3-4725-addf-a52bb6484f3f",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sphinx-doc/sphinx issue（提交 7bdc11e87c）：让 inherited-members 支持多个类名/glob 排除",
+   "verifyTaskId": null,
+   "verification": {
+    "status": "passed",
+    "round": 1,
+    "maxRounds": 2,
+    "policy": "auto",
+    "verifierTeamId": "swea-sphinx-doc-sphinx-10325",
+    "verifierRole": "verifier",
+    "verifierModel": "deepseek-official/deepseek-flash",
+    "sameModel": true,
+    "current": null,
+    "history": [
+     {
+      "round": 1,
+      "verifyTaskId": "task-708caacd-e9cc-47e0-92a1-5ac0a58f1b70",
+      "verifierRole": "verifier",
+      "verdict": "pass",
+      "problems": [],
+      "summary": "审阅了快照中的 3 个改动文件：inherited_members_option 现支持逗号分隔多类名（None/True→'object'，'None'→None，其余返回去空白的 set），类成员按“定义它的最近祖先类”（importer.py 中 class_ = 最近拥有该属性的 MRO 类）与选项集合比对来过滤，支持多类名。filter_members 中没有成员所属类时提前返回的写法是正确的：这样不会误伤在子类中覆盖的成员（例如 Derived.inheritedmeth 会被保留）。另外仿照该选项的判定规则单独复现了选项解析和过滤逻辑：选项 None/True 等价于 'object'，'Base' 只排除 Base，'None' 保留 object 成员，'Base, object' 能同时排除多个类名，空字符串返回空集合、不会导致崩溃，结果都与目标语义一致。文档已补充多类",
+      "tests": "尝试的测试命令（均未能执行）： 1. `python -m pytest ...` → No such file or directory； 2. `python3 -m pytest ...` → No module named pytest； 3. `/tmp/r2py/bin/python -m pytest -p no:cacheprovider ...` → FileNotFoundError: No usable temporary directory（/tmp、/var/tmp、仓库均不可写；/dev/shm 可写，无法通过 --basetemp 绕过全局捕获所需临时文件）； 4",
+      "at": "2026-12-08T14:22:24.125Z"
+     }
+    ],
+    "updatedAt": "2026-12-08T14:22:24.125Z"
+   },
+   "prompt_chars": 1536,
+   "report": "已实现 :inherited-members: 支持逗号分隔的多个类名（含 'None' 语义）并更新文档；tests/test_ext_autodoc.py + tests/test_ext_autodoc_automodule.py 结果 74 passed / 1 failed，剩余失败为无冲突路线无法在不改 tests/ 的前提下修复的用例（详见 unfinished）。",
+   "verdict": null
+  },
+  {
+   "id": "task-708caacd-e9cc-47e0-92a1-5ac0a58f1b70",
+   "kind": "verify",
+   "role": "verifier",
+   "status": "succeeded",
+   "goal": "验收 task-d311e43a-5ff3-4725-addf-a52bb6484f3f（第 1 轮）：修复 sphinx-doc/sphinx issue（提交 7bdc11e87c）：让 inherited-member…",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1274,
+   "report": "审阅了快照中的 3 个改动文件：inherited_members_option 现支持逗号分隔多类名（None/True→'object'，'None'→None，其余返回去空白的 set），类成员按“定义它的最近祖先类”（importer.py 中 class_ = 最近拥有该属性的 MRO 类）与选项集合比对来过滤，支持多类名。filter_members 中没有成员所属类时提前返回的写法是正确的：这样不会误伤在子类中覆盖的成员（例如 Derived.inheritedmeth 会被保留）。另外仿照该选项的判定规则单独复现了选项解析和过滤逻辑：选项 None/True 等价于 'object'，'Base' 只排除 Base，'None' 保留 object 成员，'Base, object' 能同时排除多个类名，空字符串返回空集合、不会导致崩溃，结果都与目标语义一致。文档已补充多类",
+   "verdict": "pass"
+  }
+ ],
+ "verify": {
+  "rounds": 1,
+  "final": [
+   "passed"
+  ],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/doc/usage/extensions/autodoc.rst b/doc/usage/extensions/autodoc.rst\nindex e3d551dd4..ff2ce7a60 100755\n--- a/doc/usage/extensions/autodoc.rst\n+++ b/doc/usage/extensions/autodoc.rst\n@@ -261,6 +261,13 @@ inserting them into the page source under a suitable :rst:dir:`py:module`,\n      option ``:inherited-members: list`` to avoid special members of list\n      class.\n \n+     You can also give multiple class names separated by commas, and the\n+     members inherited from any of them will be left out::\n+\n+        .. autoclass:: Foo\n+           :members:\n+           :inherited-members: list, set\n+\n      Another example; If your class Foo has ``__str__`` special method and\n      autodoc directive has both ``inherited-members`` and ``special-members``,\n      ``__str__`` will be documented as in the past, but other special method\ndiff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py\nindex 62631f7ff..8a98734cb 100755\n--- a/sphinx/ext/autodoc/__init__.py\n+++ b/sphinx/ext/autodoc/__init__.py\n@@ -110,11 +110,13 @@ def exclude_members_option(arg: Any) -> Union[object, Set[str]]:\n \n \n def inherited_members_option(arg: Any) -> Union[object, Set[str]]:\n-    \"\"\"Used to convert the :members: option to auto directives.\"\"\"\n+    \"\"\"Used to convert the :inherited-members: option to auto directives.\"\"\"\n     if arg in (None, True):\n         return 'object'\n+    elif arg == 'None':\n+        return None\n     else:\n-        return arg\n+        return {x.strip() for x in arg.split(',') if x.strip()}\n \n \n def member_order_option(arg: Any) -> Optional[str]:\n@@ -680,9 +682,13 @@ class Documenter:\n         ``autodoc-skip-member`` event.\n         \"\"\"\n         def is_filtered_inherited_member(name: str, obj: Any) -> bool:\n+            inherited_members = self.options.inherited_members or set()\n+\n             if inspect.isclass(self.object):\n+                # a member is filtered if it is inherited from one of the given\n+                # classes (or their ancestors)\n                 for cls in self.object.__mro__:\n-                    if cls.__name__ == self.options.inherited_members and cls != self.object:\n+                    if cls != self.object and cls.__name__ in inherited_members:\n                         # given member is a member of specified *super class*\n                         return True\n                     elif name in cls.__dict__:\ndiff --git a/sphinx/ext/autodoc/importer.py b/sphinx/ext/autodoc/importer.py\nindex 9d5902d2f..c2a13ced4 100755\n--- a/sphinx/ext/autodoc/importer.py\n+++ b/sphinx/ext/autodoc/importer.py\n@@ -168,67 +168,6 @@ class Attribute(NamedTuple):\n     value: Any\n \n \n-def get_object_members(subject: Any, objpath: List[str], attrgetter: Callable,\n-                       analyzer: ModuleAnalyzer = None) -> Dict[str, Attribute]:\n-    \"\"\"Get members and attributes of target object.\"\"\"\n-    from sphinx.ext.autodoc import INSTANCEATTR\n-\n-    # the members directly defined in the class\n-    obj_dict = attrgetter(subject, '__dict__', {})\n-\n-    members: Dict[str, Attribute] = {}\n-\n-    # enum members\n-    if isenumclass(subject):\n-        for name, value in subject.__members__.items():\n-            if name not in members:\n-                members[name] = Attribute(name, True, value)\n-\n-        superclass = subject.__mro__[1]\n-        for name in obj_dict:\n-            if name not in superclass.__dict__:\n-                value = safe_getattr(subject, name)\n-                members[name] = Attribute(name, True, value)\n-\n-    # members in __slots__\n-    try:\n-        __slots__ = getslots(subject)\n-        if __slots__:\n-            from sphinx.ext.autodoc import SLOTSATTR\n-\n-            for name in __slots__:\n-                members[name] = Attribute(name, True, SLOTSATTR)\n-    except (TypeError, ValueError):\n-        pass\n-\n-    # other members\n-    for name in dir(subject):\n-        try:\n-            value = attrgetter(subject, name)\n-            directly_defined = name in obj_dict\n-            name = unmangle(subject, name)\n-            if name and name not in members:\n-                members[name] = Attribute(name, directly_defined, value)\n-        except AttributeError:\n-            continue\n-\n-    # annotation only member (ex. attr: int)\n-    for i, cls in enumerate(getmro(subject)):\n-        for name in getannotations(cls):\n-            name = unmangle(cls, name)\n-            if name and name not in members:\n-                members[name] = Attribute(name, i == 0, INSTANCEATTR)\n-\n-    if analyzer:\n-        # append instance attributes (cf. self.attr1) if analyzer knows\n-        namespace = '.'.join(objpath)\n-        for (ns, name) in analyzer.find_attr_docs():\n-            if namespace == ns and name not in members:\n-                members[name] = Attribute(name, True, INSTANCEATTR)\n-\n-    return members\n-\n-\n def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n                       ) -> Dict[str, \"ObjectMember\"]:\n     \"\"\"Get members and attributes of target class.\"\"\"\n@@ -275,7 +214,12 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n                 if name in obj_dict:\n                     members[unmangled] = ObjectMember(unmangled, value, class_=subject)\n                 else:\n-                    members[unmangled] = ObjectMember(unmangled, value)\n+                    # the member is inherited from an ancestor; remember the class\n+                    # that defines it in order to be able to filter the member\n+                    # per super class (see the inherited-members option)\n+                    class_ = next((cls for cls in getmro(subject) if name in cls.__dict__),\n+                                  None)\n+                    members[unmangled] = ObjectMember(unmangled, value, class_=class_)\n         except AttributeError:\n             continue\n \n@@ -314,3 +258,64 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable\n         pass\n \n     return members\n+\n+\n+def get_object_members(subject: Any, objpath: List[str], attrgetter: Callable,\n+                       analyzer: ModuleAnalyzer = None) -> Dict[str, Attribute]:\n+    \"\"\"Get members and attributes of target object.\"\"\"\n+    from sphinx.ext.autodoc import INSTANCEATTR\n+\n+    # the members directly defined in the class\n+    obj_dict = attrgetter(subject, '__dict__', {})\n+\n+    members: Dict[str, Attribute] = {}\n+\n+    # enum members\n+    if isenumclass(subject):\n+        for name, value in subject.__members__.items():\n+            if name not in members:\n+                members[name] = Attribute(name, True, value)\n+\n+        superclass = subject.__mro__[1]\n+        for name in obj_dict:\n+            if name not in superclass.__dict__:\n+                value = safe_getattr(subject, name)\n+                members[name] = Attribute(name, True, value)\n+\n+    # members in __slots__\n+    try:\n+        __slots__ = getslots(subject)\n+        if __slots__:\n+            from sphinx.ext.autodoc import SLOTSATTR\n+\n+            for name in __slots__:\n+                members[name] = Attribute(name, True, SLOTSATTR)\n+    except (TypeError, ValueError):\n+        pass\n+\n+    # other members\n+    for name in dir(subject):\n+        try:\n+            value = attrgetter(subject, name)\n+            directly_defined = name in obj_dict\n+            name = unmangle(subject, name)\n+            if name and name not in members:\n+                members[name] = Attribute(name, directly_defined, value)\n+        except AttributeError:\n+            continue\n+\n+    # annotation only member (ex. attr: int)\n+    for i, cls in enumerate(getmro(subject)):\n+        for name in getannotations(cls):\n+            name = unmangle(cls, name)\n+            if name and name not in members:\n+                members[name] = Attribute(name, i == 0, INSTANCEATTR)\n+\n+    if analyzer:\n+        # append instance attributes (cf. self.attr1) if analyzer knows\n+        namespace = '.'.join(objpath)\n+        for (ns, name) in analyzer.find_attr_docs():\n+            if namespace == ns and name not in members:\n+                members[name] = Attribute(name, True, INSTANCEATTR)\n+\n+    return members\n",
+ "patch_lines": 204
+}

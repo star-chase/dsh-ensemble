@@ -1,0 +1,122 @@
+{
+ "instance_id": "sympy__sympy-17022",
+ "group": "B",
+ "repo": "sympy/sympy",
+ "started_at": "2026-12-08 21:47:56 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "4f45d1413d131ce914900faa86a055dbe55ba623",
+ "owner_session": "session-ba904d5b-e36e-4dbd-b9e3-acd03bf6ac66",
+ "direct_task": "task-5665c418-300d-432a-8e1a-311babc4120f",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 557.7,
+ "finished_at": "2026-12-08 21:57:14 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 47545,
+   "hit": 3808128,
+   "out": 24556,
+   "calls": 105,
+   "usd": 0.031705,
+   "usd_peak_list": 0.063409,
+   "turns": 1,
+   "tool_calls": 110
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 47545,
+   "hit": 3808128,
+   "out": 24556,
+   "calls": 105,
+   "usd": 0.031705,
+   "usd_peak_list": 0.063409,
+   "turns": 1,
+   "tool_calls": 110
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-ba904d5b-e36e-4dbd-b9e3-acd03bf6ac66": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-5f7d7270-23f3-48ad-b8ff-aaff1340fcae": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 110,
+   "usage": {
+    "miss": 47545,
+    "hit": 3808128,
+    "out": 24556,
+    "calls": 105
+   },
+   "max_call_input": 64234,
+   "mean_call_input": 36721,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-5665c418-300d-432a-8e1a-311babc4120f",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 sympy__sympy-17022 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 1298,
+   "report": "修复了 lambdify 对 Identity/矩阵表达式误打印的问题：numpy 打印器现在把 Identity 打印成 numpy.eye(...)、ZeroMatrix/OneMatrix 打印成 numpy.zeros/numpy.ones、MatAdd 打印成 numpy.add(...)，且借用了已有的 PythonCodePrinter._print_MatMul/_print_MatPow（元素级运算，符合 SymPy 矩阵表达式的语义）；同时让 _module_format 不再对模块中不存在的名字（如 sympy.ImmutableDenseMatrix / numpy.linalg.eye）输出裸名，避免被 Python 内建同名对象误解释。容器内（无 numpy/scipy）跑 sympy/printing、sympy/utilities/tests/test_la",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/sympy/printing/pycode.py b/sympy/printing/pycode.py\nindex 6ec7bd891..cc59d8126 100755\n--- a/sympy/printing/pycode.py\n+++ b/sympy/printing/pycode.py\n@@ -88,6 +88,16 @@ class AbstractPythonCodePrinter(CodePrinter):\n     ))\n     _kc = {k: 'math.'+v for k, v in _known_constants_math.items()}\n     _operators = {'and': 'and', 'or': 'or', 'not': 'not'}\n+    # Names which are available from the ``sympy`` module through\n+    # ``from sympy import *``. Almost everything is exportable, so only the\n+    # known exceptions are listed here.\n+    _star_import_missing = {\n+        'sympy': {\n+            'DenseMatrix', 'ImmutableDenseMatrix',\n+            'ImmutableSparseMatrix', 'MatrixBase',\n+            'MutableDenseMatrix', 'MutableSparseMatrix', 'SparseMatrix',\n+        },\n+    }\n     _default_settings = dict(\n         CodePrinter._default_settings,\n         user_functions={},\n@@ -108,6 +118,21 @@ def __init__(self, settings=None):\n     def _declare_number_const(self, name, value):\n         return \"%s = %s\" % (name, value)\n \n+    def _is_importable(self, fqn):\n+        \"\"\"Whether the bare name of ``fqn`` is bound in the target namespace.\n+\n+        Names are registered in ``module_imports`` and bound through\n+        ``from <module> import <name>`` statements, which is the only way\n+        ``lambdify`` makes them available (it does not use star imports).\n+        A bare name therefore must not be used for names which are known to\n+        be absent from the module, e.g. ``numpy.linalg.eye``.\n+        \"\"\"\n+        parts = fqn.split('.')\n+        if len(parts) < 2 or parts[-1] == '*':\n+            return False\n+        path = '.'.join(parts[:-1])\n+        return parts[-1] not in self._star_import_missing.get(path, ())\n+\n     def _module_format(self, fqn, register=True):\n         parts = fqn.split('.')\n         if register and len(parts) > 1:\n@@ -115,8 +140,11 @@ def _module_format(self, fqn, register=True):\n \n         if self._settings['fully_qualified_modules']:\n             return fqn\n-        else:\n-            return fqn.split('(')[0].split('[')[0].split('.')[-1]\n+\n+        if register and not self._is_importable(fqn):\n+            return fqn\n+\n+        return fqn.split('(')[0].split('[')[0].split('.')[-1]\n \n     def _format_code(self, lines):\n         return lines\n@@ -284,9 +312,16 @@ def _print_ImaginaryUnit(self, expr):\n         return '1j'\n \n     def _print_MatrixBase(self, expr):\n-        name = expr.__class__.__name__\n-        func = self.known_functions.get(name, name)\n-        return \"%s(%s)\" % (func, self._print(expr.tolist()))\n+        return \"[%s]\" % (self._print(expr.tolist()))\n+\n+    def _print_Identity(self, expr):\n+        return \"eye(%s)\" % self._print(expr.shape[0])\n+\n+    def _print_ZeroMatrix(self, expr):\n+        return \"zeros(%s)\" % self._print(expr.shape)\n+\n+    def _print_OneMatrix(self, expr):\n+        return \"ones(%s)\" % self._print(expr.shape)\n \n     _print_SparseMatrix = \\\n         _print_MutableSparseMatrix = \\\n@@ -608,6 +643,26 @@ def _print_MatrixBase(self, expr):\n             func = self._module_format('numpy.array')\n         return \"%s(%s)\" % (func, self._print(expr.tolist()))\n \n+    # Note: ``_print_MatMul`` and ``_print_MatPow`` are inherited from\n+    # ``PythonCodePrinter``, they delegate to the (elementwise) Python\n+    # operators.\n+    def _print_MatAdd(self, expr):\n+        \"Matrix addition printer\"\n+        return self._module_format('numpy.add') + \"(\" + ', '.join(\n+            self._print(i) for i in expr.args) + \")\"\n+\n+    def _print_Identity(self, expr):\n+        return \"%s(%s)\" % (self._module_format('numpy.eye'),\n+                           self._print(expr.shape[0]))\n+\n+    def _print_ZeroMatrix(self, expr):\n+        return \"%s(%s)\" % (self._module_format('numpy.zeros'),\n+                           self._print([self._print(d) for d in expr.shape]))\n+\n+    def _print_OneMatrix(self, expr):\n+        return \"%s(%s)\" % (self._module_format('numpy.ones'),\n+                           self._print([self._print(d) for d in expr.shape]))\n+\n     def _print_BlockMatrix(self, expr):\n         return '{0}({1})'.format(self._module_format('numpy.block'),\n                                  self._print(expr.args[0].tolist()))\n@@ -754,3 +809,22 @@ def _print_Function(self, expr):\n         mod = expr.func.__module__ or ''\n         return '%s(%s)' % (self._module_format(mod + ('.' if mod else '') + expr.func.__name__),\n                            ', '.join(map(lambda arg: self._print(arg), expr.args)))\n+\n+    def _print_MatrixBase(self, expr):\n+        # ``from sympy import *`` does not export the matrix classes, so a\n+        # fully qualified name is printed for them (the printer is expected\n+        # to be used together with the 'sympy' module, in which case the\n+        # 'sympy' name is available).\n+        func = self.known_functions.get(expr.__class__.__name__, None)\n+        if func is None:\n+            func = 'sympy.' + expr.__class__.__name__\n+        return \"%s(%s)\" % (func, self._print(expr.tolist()))\n+\n+    def _print_Identity(self, expr):\n+        return \"eye(%s)\" % self._print(expr.shape[0])\n+\n+    def _print_ZeroMatrix(self, expr):\n+        return \"zeros(%s)\" % self._print(expr.shape)\n+\n+    def _print_OneMatrix(self, expr):\n+        return \"ones(%s)\" % self._print(expr.shape)\n",
+ "patch_lines": 127
+}

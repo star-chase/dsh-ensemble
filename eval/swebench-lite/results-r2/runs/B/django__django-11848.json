@@ -1,0 +1,122 @@
+{
+ "instance_id": "django__django-11848",
+ "group": "B",
+ "repo": "django/django",
+ "started_at": "2026-12-08 19:52:14 Asia/Shanghai",
+ "price_tier": "offpeak",
+ "provider": "deepseek-official",
+ "model": "deepseek-flash",
+ "mock": false,
+ "status": "completed",
+ "notes": [],
+ "caps": {
+  "run_usd_peak": 0.4,
+  "run_input_tokens": 12000000,
+  "run_wall_s": 2400,
+  "total_usd_peak": 5.0,
+  "no_task_s": 180
+ },
+ "plugin_commit": "fb435f2",
+ "base_commit": "6a374674a0768e9234e87ee286127f4cac412a14",
+ "owner_session": "session-34399196-958a-4d43-ad60-b0fb5394942d",
+ "direct_task": "task-8f0f654e-ead6-4eed-8441-83640bf812f5",
+ "approvals": [],
+ "nudged": false,
+ "wall_s": 51.8,
+ "finished_at": "2026-12-08 19:53:06 Asia/Shanghai",
+ "usage": {
+  "total": {
+   "miss": 9594,
+   "hit": 235136,
+   "out": 4331,
+   "calls": 25,
+   "usd": 0.004517,
+   "usd_peak_list": 0.009034,
+   "turns": 1,
+   "tool_calls": 26
+  },
+  "dispatcher": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  },
+  "fixer": {
+   "miss": 9594,
+   "hit": 235136,
+   "out": 4331,
+   "calls": 25,
+   "usd": 0.004517,
+   "usd_peak_list": 0.009034,
+   "turns": 1,
+   "tool_calls": 26
+  },
+  "verifier": {
+   "miss": 0,
+   "hit": 0,
+   "out": 0,
+   "calls": 0,
+   "usd": 0.0,
+   "usd_peak_list": 0.0,
+   "turns": 0,
+   "tool_calls": 0
+  }
+ },
+ "sessions": {
+  "session-34399196-958a-4d43-ad60-b0fb5394942d": {
+   "ok": true,
+   "role": "owner_stub",
+   "turns": 1,
+   "tool_calls": 0,
+   "usage": {
+    "miss": 0,
+    "hit": 0,
+    "out": 0,
+    "calls": 1
+   },
+   "max_call_input": 0,
+   "mean_call_input": 0,
+   "source": "live"
+  },
+  "session-7f3cbcd5-5c52-40c9-89e4-d1397c3ef7ae": {
+   "ok": true,
+   "role": "fixer",
+   "turns": 1,
+   "tool_calls": 26,
+   "usage": {
+    "miss": 9594,
+    "hit": 235136,
+    "out": 4331,
+    "calls": 25
+   },
+   "max_call_input": 13937,
+   "mean_call_input": 9789,
+   "source": "live"
+  }
+ },
+ "tasks": [
+  {
+   "id": "task-8f0f654e-ead6-4eed-8441-83640bf812f5",
+   "kind": null,
+   "role": "fixer",
+   "status": "succeeded",
+   "goal": "修复 django__django-11848 的 issue",
+   "verifyTaskId": null,
+   "verification": null,
+   "prompt_chars": 961,
+   "report": "按 RFC 7231 修正 parse_http_date 的两位年份解析：不再硬编码 70 分界，改为以当前年份（datetime.datetime.utcnow().year）计算世纪基准，两位年份比当前年份超出 50 年（MAX_AGE=50）时回退到上一个世纪（过去最近的同尾数年份）。test_http 全部 45 个测试通过，手工 mock 2019 年验证 19→2019、69→2069、70→1970。",
+   "verdict": null
+  }
+ ],
+ "verify": {
+  "rounds": 0,
+  "final": [],
+  "fail_verdicts": 0
+ },
+ "model_patch": "diff --git a/django/utils/http.py b/django/utils/http.py\nindex 572cfb4347..083631edd9 100755\n--- a/django/utils/http.py\n+++ b/django/utils/http.py\n@@ -43,6 +43,8 @@ RFC3986_SUBDELIMS = \"!$&'()*+,;=\"\n \n FIELDS_MATCH = re.compile('[&;]')\n \n+MAX_AGE = 50\n+\n \n @keep_lazy_text\n def urlquote(url, safe='/'):\n@@ -176,10 +178,15 @@ def parse_http_date(date):\n     try:\n         year = int(m.group('year'))\n         if year < 100:\n-            if year < 70:\n-                year += 2000\n+            current_year = datetime.datetime.utcnow().year\n+            current_century = current_year - (current_year % 100)\n+            if year - (current_year % 100) > MAX_AGE:\n+                # A year that appears to be more than 50 years in the future\n+                # is interpreted as representing the most recent year in the\n+                # past that had the same last two digits.\n+                year += current_century - 100\n             else:\n-                year += 1900\n+                year += current_century\n         month = MONTHS.index(m.group('mon').lower()) + 1\n         day = int(m.group('day'))\n         hour = int(m.group('hour'))\n",
+ "patch_lines": 32
+}
