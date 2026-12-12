@@ -19,7 +19,7 @@ import {
 import { composeWorkerPrompt } from '../memory.js'
 import { DEFAULT_MODE, isMemberMode, normalizeGlobs, normalizeMode } from '../modes.js'
 import { denyOwner, pathsOverlap } from '../ownership.js'
-import { clipAtBoundary, normalizeReport, reportLine } from '../report.js'
+import { clipAtBoundary, MEMBER_SUMMARY_MAX_CHARS, normalizeReport, reportLine } from '../report.js'
 import { changesLine, compareWithReport, diffSnapshots, pruneSnapshotFiles, takeSnapshot } from '../snapshot.js'
 import { canVerify, normalizeVerifyPolicy } from '../verify.js'
 import {
@@ -1448,6 +1448,17 @@ export function createTaskLifecycle(core: BoardCore) {
     const hit = reportTargetOf(sid)
     if (!hit) return { ok: false, code: 'not-a-member', error: '这个会话不是插件托管的成员，没有任务可汇报。' }
     const { task, index } = hit
+    // Reject before anything is stored: an over-long summary must not be recorded or change the task.
+    const summaryLen = String(args.summary ?? '').trim().length
+    if (summaryLen > MEMBER_SUMMARY_MAX_CHARS) {
+      return {
+        ok: false,
+        code: 'summary-too-long',
+        error: `summary 现在 ${summaryLen} 字，上限 ${MEMBER_SUMMARY_MAX_CHARS} 字，本次汇报未记录，任务状态不变。请把 summary 精简成一两句话（做了什么、结果如何，含测试结果）后重新调用 member_report；细节放到 unfinished、notes、filesChanged 等字段里。`,
+        summaryLength: summaryLen,
+        maxChars: MEMBER_SUMMARY_MAX_CHARS,
+      }
+    }
     const norm: any = normalizeReport(args, { cwd: task.cwd })
     if (!norm.ok) return norm
     const record: Record<string, any> = {

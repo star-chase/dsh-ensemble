@@ -147,6 +147,13 @@ export function relPath(p: unknown, cwd?: string | null): string {
   return s.replace(/^\.\//, '').replace(/\/+$/, '')
 }
 
+/**
+ * Hard cap (after trim, by string length) for the `summary` a member submits via member_report.
+ * The summary is what the dispatcher sees in the short [dispatch-milestone] notice (clipAtBoundary),
+ * so an over-long summary is rejected and sent back to the member to rewrite, instead of being cut.
+ */
+export const MEMBER_SUMMARY_MAX_CHARS = 200
+
 export function normalizeReport(args: Record<string, any> = {}, { cwd }: { cwd?: string | null } = {}) {
   const status = String(args.status || '')
     .trim()
