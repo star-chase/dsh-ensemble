@@ -1645,6 +1645,97 @@ safe('dag_unit_client_workflow_view_and_i18n_wired', () => {
   })
 }
 
+// ---------------- member_report summary length ----------------
+{
+  const { createStore } = await lib('store.js')
+  const { createBoard } = await lib('board.js')
+  const proj = mkdtempSync(join(tmpdir(), 'sumlen-proj-'))
+  const dataDir = mkdtempSync(join(tmpdir(), 'sumlen-data-'))
+  let store
+  try {
+    const sessions = new Map()
+    let seq = 0
+    sessions.set('disp-sum', { id: 'disp-sum', session: { id: 'disp-sum', header: { cwd: proj }, events: [] } })
+    const ctx = {
+      agents: { get: (id) => sessions.get(id) || null },
+      sessionController: {
+        async create({ cwd, agentPreset }) {
+          const id = `sum-sess-${++seq}`
+          sessions.set(id, { id, session: { id, header: { cwd, agentPreset }, events: [] } })
+          return { sessionId: id, cwd, agentPreset }
+        },
+        async prompt() { return { ok: true } },
+        async cancel() { return { ok: true } },
+        async archive() { return { ok: true } },
+        async list() { return [] },
+      },
+    }
+    store = createStore(dataDir)
+    const board = createBoard({ ctx, store, config: {} })
+    await board.createTeam({
+      id: 'team-sum',
+      name: 'Summary Team',
+      project: proj,
+      ownerId: 'disp-sum',
+      verify: { policy: 'off', maxRounds: 1 },
+      members: [{ role: 'dev', mode: 'write', maxConcurrent: 3, description: 'writes code' }],
+    })
+    const max = report.MEMBER_SUMMARY_MAX_CHARS
+    const mk = async (goal) => (await board.createTask({ actor: 'disp-sum', team: 'team-sum', role: 'dev', goal })).task
+    const snap = (id) => JSON.stringify(store.getTask(id))
+
+    // 1. over the limit: rejected, nothing stored, task unchanged
+    const t1 = await mk('too long summary')
+    const before1 = snap(t1.id)
+    const long = '改'.repeat(max + 1)
+    const r1 = await board.memberReport({ sessionId: t1.workerSessionId, status: 'done', summary: `  ${long}  ` })
+    const after1 = store.getTask(t1.id)
+    rec(
+      'member_report_summary_over_limit_rejected_task_unchanged',
+      max === 200 && r1.ok === false && r1.code === 'summary-too-long'
+        && r1.error.includes(`${max + 1} 字`) && r1.error.includes(`上限 ${max} 字`)
+        && !after1.report && !(after1.reports || []).length
+        && after1.status === t1.status && snap(t1.id) === before1,
+      { r1, statusBefore: t1.status, statusAfter: after1.status, unchanged: snap(t1.id) === before1 },
+    )
+
+    // 2. exactly at the limit (surrounding whitespace ignored): accepted
+    const t2 = await mk('exactly at limit')
+    const exact = '好'.repeat(max)
+    const r2 = await board.memberReport({ sessionId: t2.workerSessionId, status: 'done', summary: `\n${exact} \n` })
+    const after2 = store.getTask(t2.id)
+    rec(
+      'member_report_summary_at_limit_accepted',
+      r2.ok === true && r2.recorded === true && after2.report?.summary === exact && after2.status === t2.status,
+      { r2, len: after2.report?.summary?.length, status: after2.status },
+    )
+
+    // 3. normal short summary: accepted as before
+    const t3 = await mk('short summary')
+    const r3 = await board.memberReport({ sessionId: t3.workerSessionId, status: 'done', summary: '修复登录空指针，3 个测试全部通过' })
+    const after3 = store.getTask(t3.id)
+    rec(
+      'member_report_summary_short_accepted',
+      r3.ok === true && r3.recorded === true && after3.report?.summary === '修复登录空指针，3 个测试全部通过',
+      { r3, report: after3.report },
+    )
+
+    // 4. after a rejection the member can resubmit a short summary
+    const r4 = await board.memberReport({ sessionId: t1.workerSessionId, status: 'done', summary: '精简后的总结' })
+    rec(
+      'member_report_summary_retry_after_rejection_accepted',
+      r4.ok === true && store.getTask(t1.id).report?.summary === '精简后的总结',
+      { r4 },
+    )
+  } catch (error) {
+    rec('member_report_summary_length', false, { threw: String(error && error.stack || error).slice(0, 600) })
+  } finally {
+    try { store?.close() } catch {}
+    rmSync(proj, { recursive: true, force: true })
+    rmSync(dataDir, { recursive: true, force: true })
+  }
+}
+
 const failed = results.filter((r) => !r.ok)
 if (process.argv.includes('--json')) console.log(JSON.stringify(results))
 else for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : '  ' + JSON.stringify(r.evidence).slice(0, 600)}`)
